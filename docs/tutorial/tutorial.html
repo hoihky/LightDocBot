@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LightDocBot Tutorial · LightDocBot Tutorial</title>
+  <meta name="description" content="Generated documentation site">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/vendor/atom-one-dark.min.css">
+</head>
+<body>
+  <div class="site">
+    <header class="topbar">
+      <button class="sidebar-toggle" id="sidebar-toggle" aria-label="Toggle navigation">☰</button>
+      <a href="tutorial.html" class="brand">LightDocBot Tutorial</a>
+      <div class="search-wrap">
+        <input type="search" id="search" placeholder="Search docs…" autocomplete="off">
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="sidebar" id="sidebar">
+        <nav class="nav" aria-label="Documentation">
+          <ul class="nav-list">
+            
+                        <li class="nav-item depth-0 is-active">
+                          
+                            <a href="tutorial.html" class="nav-link">LightDocBot Tutorial</a>
+                            
+                        </li>
+                        
+          </ul>
+        </nav>
+      </aside>
+
+      <main class="content">
+        <article class="doc">
+          <header class="doc-header">
+            <h1>LightDocBot Tutorial</h1>
+          </header>
+          <div class="doc-body"><p>This tutorial walks through designing and implementing <strong>LightDocBot</strong>, an AI documentation agent that reads a source tree (Python, C#, C++), extracts a structured API model, writes Markdown API references, and renders HTML with <strong>MDWeb</strong>.</p>
+<p>We use <strong>Python</strong>, <strong>Pydantic</strong>, <strong>LangChain</strong>, <strong>LangGraph</strong>, <strong>deepagents</strong>, <strong>FastAPI</strong>, <strong>Typer</strong>, and <strong>llama.cpp</strong> (via an OpenAI-compatible HTTP server).</p>
+<hr />
+<h2 id="table-of-contents">Table of Contents</h2>
+<ol>
+<li><a href="#1-what-were-building">What We're Building</a></li>
+<li><a href="#2-architecture-design">Architecture Design</a></li>
+<li><a href="#3-development-plan">Development Plan</a></li>
+<li><a href="#4-step-1-project-scaffold">Step 1: Project Scaffold</a></li>
+<li><a href="#5-step-2-core-domain-layer">Step 2: Core Domain Layer</a></li>
+<li><a href="#6-step-3-scanning--language-parsers">Step 3: Scanning &amp; Language Parsers</a></li>
+<li><a href="#7-step-4-llm-provider-factory">Step 4: LLM Provider Factory</a></li>
+<li><a href="#8-step-5-langgraph-pipeline--deepagents-writer">Step 5: LangGraph Pipeline &amp; deepagents Writer</a></li>
+<li><a href="#9-step-6-mdweb-integration">Step 6: MDWeb Integration</a></li>
+<li><a href="#10-step-7-cli--fastapi">Step 7: CLI &amp; FastAPI</a></li>
+<li><a href="#11-design-patterns-reference">Design Patterns Reference</a></li>
+<li><a href="#12-running--extending">Running &amp; Extending</a></li>
+</ol>
+<hr />
+<h2 id="what-were-building">1. What We're Building</h2>
+<h3 id="goals">Goals</h3>
+<table class="table">
+<thead>
+<tr>
+<th>Goal</th>
+<th>How we achieve it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Read multi-language source trees</td>
+<td><code>ProjectScanner</code> + exclude rules</td>
+</tr>
+<tr>
+<td>Accurate API signatures</td>
+<td>Deterministic language parsers (Strategy)</td>
+</tr>
+<tr>
+<td>Narrative documentation</td>
+<td>deepagents writer with tool access to the API model</td>
+</tr>
+<tr>
+<td>Markdown + HTML output</td>
+<td>MDWeb-compatible MD emitter + MDWeb CLI adapter</td>
+</tr>
+<tr>
+<td>Local-first LLM</td>
+<td>OpenAI-compatible llama.cpp endpoint (default)</td>
+</tr>
+<tr>
+<td>Teachable design</td>
+<td>Clean architecture + explicit design patterns</td>
+</tr>
+</tbody>
+</table>
+<h3 id="high-level-flow">High-Level Flow</h3>
+<pre class="mermaid">flowchart LR
+    A[Source Tree] --> B[Scan]
+    B --> C[Parse Symbols]
+    C --> D[Plan Pages]
+    D --> E[Write Markdown]
+    E --> F[Validate]
+    F --> G[MDWeb HTML]
+</pre>
+<h3 id="hybrid-extraction-why-not-llm-only">Hybrid extraction (why not LLM-only?)</h3>
+<p>Large repositories confuse pure “read every file with an LLM” agents. LightDocBot separates <strong>truth</strong> from <strong>prose</strong>:</p>
+<ul>
+<li>Parsers extract modules, types, methods, parameters, and existing doc comments.</li>
+<li>The LLM improves explanations and page structure using those facts as tools.</li>
+</ul>
+<p>Offline mode (<code>--skip-llm</code>) still produces useful signature-accurate docs.</p>
+<hr />
+<h2 id="architecture-design">2. Architecture Design</h2>
+<p>We follow <strong>Clean Architecture</strong> with clear dependency direction:</p>
+<pre><code>┌─────────────────────────────────────────────────────────┐
+│                 CLI (Typer) / FastAPI                   │
+│                   composition root                       │
+└────────────────────────┬────────────────────────────────┘
+                         │
+┌────────────────────────▼────────────────────────────────┐
+│                     application                          │
+│  Orchestrator, LangGraph pipeline, deepagents writer     │
+└────────────────────────┬────────────────────────────────┘
+                         │ depends on ports
+┌────────────────────────▼────────────────────────────────┐
+│                        core                              │
+│         models (Pydantic), enums, port ABCs              │
+└────────────────────────▲────────────────────────────────┘
+                         │ implements
+┌────────────────────────┴────────────────────────────────┐
+│                   infrastructure                         │
+│   scanner, parsers, LLM adapters, markdown, MDWeb CLI    │
+└─────────────────────────────────────────────────────────┘
+</code></pre>
+<p><strong>Rule:</strong> <code>core</code> never imports infrastructure. Adapters implement ports.</p>
+<h3 id="package-map">Package map</h3>
+<pre><code>src/lightdocbot/
+core/             # domain
+application/      # use-cases + graph + agents
+infrastructure/   # I/O + third-party
+composition/      # DI wiring
+api/              # FastAPI
+main.py           # Typer CLI
+</code></pre>
+<hr />
+<h2 id="development-plan">3. Development Plan</h2>
+<table class="table">
+<thead>
+<tr>
+<th>Phase</th>
+<th>Deliverable</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Scaffold, config, samples</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Core models + ports</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Scanner + Python/C#/C++ parsers</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Local/cloud LLM factory</td>
+</tr>
+<tr>
+<td>4</td>
+<td>LangGraph + deepagents writer</td>
+</tr>
+<tr>
+<td>5</td>
+<td>MDWeb adapter</td>
+</tr>
+<tr>
+<td>6</td>
+<td>CLI + FastAPI</td>
+</tr>
+<tr>
+<td>7</td>
+<td>This tutorial</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Tests &amp; hardening</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="step-1-project-scaffold">4. Step 1: Project Scaffold</h2>
+<p>Create a <code>src/</code> layout package with <code>pyproject.toml</code>, <code>config/default.yaml</code>, and tiny sample projects under <code>samples/</code>:</p>
+<ul>
+<li><code>python_toy</code> — <code>Calculator</code> + free functions</li>
+<li><code>csharp_toy</code> — <code>MathOps</code> / <code>Calculator</code></li>
+<li><code>cpp_toy</code> — header + implementation</li>
+</ul>
+<p>These samples are the contract for parser tests and demos.</p>
+<p>Configuration defaults to <strong>local LLM</strong> in <code>config/default.yaml</code>.
+Machine-specific values (port, model id, MDWeb relative paths) go in
+<strong>gitignored</strong> <code>config/local.yaml</code> (see <code>config/local.yaml.example</code>).
+API keys go in <strong>gitignored</strong> <code>.env</code> via <code>OPENAI_API_KEY</code> / <code>LIGHTDOCBOT_LOCAL_API_KEY</code>.</p>
+<pre><code class="language-yaml"># config/default.yaml (committed, portable)
+llm:
+  mode: local
+  local:
+    base_url: http://127.0.0.1:8080/v1
+    model: local-model
+</code></pre>
+<hr />
+<h2 id="step-2-core-domain-layer">5. Step 2: Core Domain Layer</h2>
+<h3 id="enums">Enums</h3>
+<p><code>Language</code>, <code>LlmMode</code>, <code>SymbolKind</code>, <code>JobStatus</code>, <code>PageKind</code> live in <code>core/enums.py</code>.</p>
+<h3 id="models">Models</h3>
+<ul>
+<li><strong>Scan:</strong> <code>SourceFile</code>, <code>ProjectScanResult</code></li>
+<li><strong>API:</strong> <code>ApiParameter</code>, <code>ApiFunction</code>, <code>ApiProperty</code>, <code>ApiType</code>, <code>ApiModule</code>, <code>ApiModel</code></li>
+<li><strong>Pages:</strong> <code>PlannedPage</code>, <code>PagePlan</code></li>
+<li><strong>Jobs:</strong> <code>DocJobRequest</code>, <code>DocJobResult</code></li>
+<li><strong>Settings:</strong> <code>AppSettings</code> and nested LLM / MDWeb / scanning settings</li>
+</ul>
+<h3 id="ports-interfaces">Ports (interfaces)</h3>
+<table class="table">
+<thead>
+<tr>
+<th>Port</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>IProjectScanner</code></td>
+<td>Walk source roots</td>
+</tr>
+<tr>
+<td><code>ILanguageParser</code> / <code>IParserRegistry</code></td>
+<td>Extract symbols</td>
+</tr>
+<tr>
+<td><code>ILlmProvider</code></td>
+<td>Build a chat model</td>
+</tr>
+<tr>
+<td><code>IMarkdownEmitter</code> / <code>IMarkdownValidator</code></td>
+<td>Write &amp; check MD</td>
+</tr>
+<tr>
+<td><code>ISiteGenerator</code></td>
+<td>Call MDWeb</td>
+</tr>
+</tbody>
+</table>
+<p>Ports are ABCs so tests can substitute fakes and tutorials can explain “depend on abstractions.”</p>
+<hr />
+<h2 id="step-3-scanning-language-parsers">6. Step 3: Scanning &amp; Language Parsers</h2>
+<h3 id="scanner">Scanner</h3>
+<p><code>ProjectScanner</code> recursively walks the tree, applies extension allow-lists, and skips directories like <code>.git</code>, <code>bin</code>, <code>obj</code>, <code>.venv</code>.</p>
+<h3 id="strategy-template-method">Strategy + Template Method</h3>
+<p><code>BaseLanguageParser</code> implements <code>can_parse</code> / safe <code>parse_file</code>, and subclasses override <code>_parse_source</code>:</p>
+<table class="table">
+<thead>
+<tr>
+<th>Parser</th>
+<th>Technique</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PythonParser</code></td>
+<td><code>ast</code> stdlib</td>
+</tr>
+<tr>
+<td><code>CSharpParser</code></td>
+<td>structural regex scanner + brace matching</td>
+</tr>
+<tr>
+<td><code>CppParser</code></td>
+<td>header-oriented structural scanner</td>
+</tr>
+</tbody>
+</table>
+<p><code>ParserRegistry.with_defaults()</code> registers all three. Adding Rust later means one new strategy + one registry line.</p>
+<h3 id="apimodelbuilder-pageplanner">ApiModelBuilder &amp; PagePlanner</h3>
+<p>After parsing, <code>ApiModelBuilder</code> merges modules by <code>(language, qualified_name)</code>.
+<code>PagePlanner</code> creates MDWeb-friendly pages:</p>
+<pre><code>index.md
+python/index.md
+python/&lt;module&gt;/index.md
+python/&lt;module&gt;/types/&lt;Type&gt;.md
+...
+</code></pre>
+<hr />
+<h2 id="step-4-llm-provider-factory">7. Step 4: LLM Provider Factory</h2>
+<p>Both local llama.cpp and cloud providers speak <strong>OpenAI-compatible</strong> HTTP.</p>
+<pre><code class="language-text">LlmProviderFactory
+└─ OpenAiCompatibleProvider (Adapter)
+      └─ langchain_openai.ChatOpenAI(base_url=...)
+</code></pre>
+<ul>
+<li>Default mode: <code>local</code></li>
+<li>Cloud mode reads <code>OPENAI_API_KEY</code> (or the configured env var)</li>
+<li>CLI/API can override with <code>--llm-mode</code> / <code>llm_mode</code></li>
+</ul>
+<h3 id="starting-llama.cpp">Starting llama.cpp</h3>
+<pre><code class="language-bash">llama-server -m ./models/your-model.gguf --port 8080
+</code></pre>
+<p>No model weights are bundled with LightDocBot.</p>
+<hr />
+<h2 id="step-5-langgraph-pipeline-deepagents-writer">8. Step 5: LangGraph Pipeline &amp; deepagents Writer</h2>
+<h3 id="why-both">Why both?</h3>
+<table class="table">
+<thead>
+<tr>
+<th>Layer</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>LangGraph</strong></td>
+<td>Explicit, teachable workflow stages</td>
+</tr>
+<tr>
+<td><strong>deepagents</strong></td>
+<td>Long-horizon writer with tools for one stage</td>
+</tr>
+</tbody>
+</table>
+<h3 id="graph-nodes">Graph nodes</h3>
+<ol>
+<li><code>scan_tree</code></li>
+<li><code>parse_symbols</code></li>
+<li><code>build_api_model</code></li>
+<li><code>plan_pages</code></li>
+<li><code>write_markdown</code></li>
+<li><code>validate_markdown</code></li>
+<li><code>render_html</code></li>
+<li><code>finalize</code></li>
+</ol>
+<h3 id="writer-tools">Writer tools</h3>
+<p>The agent receives tools bound to the current job:</p>
+<ul>
+<li><code>list_modules</code></li>
+<li><code>get_symbol</code></li>
+<li><code>list_planned_pages</code></li>
+<li><code>read_page</code></li>
+<li><code>write_page</code></li>
+</ul>
+<h3 id="deterministic-baseline">Deterministic baseline</h3>
+<p>Before calling the LLM, LightDocBot always emits signature-accurate Markdown via <code>MarkdownSiteBuilder.emit_deterministic</code>. If llama.cpp is down, <code>--skip-llm</code> (or an automatic fallback) still yields a usable site.</p>
+<hr />
+<h2 id="step-6-mdweb-integration">9. Step 6: MDWeb Integration</h2>
+<p><code>MdWebCliAdapter</code> runs:</p>
+<pre><code class="language-bash">mdweb --source &lt;md&gt; --output &lt;html&gt; --theme &lt;theme&gt; --title &quot;...&quot;
+</code></pre>
+<p>Configure paths in <code>config/default.yaml</code> to your local MDWeb build. Markdown must include YAML front matter:</p>
+<pre><code class="language-yaml">---
+title: Calculator
+order: 3
+---
+</code></pre>
+<hr />
+<h2 id="step-7-cli-fastapi">10. Step 7: CLI &amp; FastAPI</h2>
+<h3 id="cli">CLI</h3>
+<pre><code class="language-bash">lightdocbot generate &lt;source&gt; [--skip-llm] [--skip-html] [--llm-mode local|cloud]
+lightdocbot serve --port 8000
+lightdocbot version
+</code></pre>
+<h3 id="http">HTTP</h3>
+<table class="table">
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GET</td>
+<td><code>/health</code></td>
+<td>Liveness</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/config</code></td>
+<td>Active settings summary</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/generate</code></td>
+<td>Run a documentation job</td>
+</tr>
+</tbody>
+</table>
+<p><code>DocumentationOrchestrator</code> is the <strong>Facade</strong> both surfaces call.</p>
+<hr />
+<h2 id="design-patterns-reference">11. Design Patterns Reference</h2>
+<table class="table">
+<thead>
+<tr>
+<th>Pattern</th>
+<th>LightDocBot example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Strategy</td>
+<td><code>ILanguageParser</code> implementations</td>
+</tr>
+<tr>
+<td>Template Method</td>
+<td><code>BaseLanguageParser</code></td>
+</tr>
+<tr>
+<td>Factory</td>
+<td><code>LlmProviderFactory</code>, <code>ParserRegistry.with_defaults</code></td>
+</tr>
+<tr>
+<td>Adapter</td>
+<td>OpenAI-compatible LLM client, <code>MdWebCliAdapter</code></td>
+</tr>
+<tr>
+<td>Facade</td>
+<td><code>DocumentationOrchestrator</code></td>
+</tr>
+<tr>
+<td>Builder</td>
+<td><code>MarkdownSiteBuilder</code>, <code>PagePlanner</code></td>
+</tr>
+<tr>
+<td>Registry</td>
+<td><code>ParserRegistry</code></td>
+</tr>
+<tr>
+<td>Dependency Injection</td>
+<td><code>composition/container.py</code></td>
+</tr>
+<tr>
+<td>Pipeline</td>
+<td>LangGraph <code>StateGraph</code></td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="running-extending">12. Running &amp; Extending</h2>
+<h3 id="offline-smoke-test">Offline smoke test</h3>
+<pre><code class="language-bash">pip install -e &quot;.[dev]&quot;
+lightdocbot generate samples/python_toy \
+  --markdown-dir docs_out/markdown \
+  --skip-html --skip-llm
+pytest
+</code></pre>
+<h3 id="full-path-llm-html">Full path (LLM + HTML)</h3>
+<ol>
+<li>Start <code>llama-server</code> on port 8080</li>
+<li>Build MDWeb so <code>mdweb.cli_path</code> exists</li>
+<li>Run without <code>--skip-llm</code> / <code>--skip-html</code></li>
+</ol>
+<h3 id="add-a-language">Add a language</h3>
+<ol>
+<li>Implement <code>ILanguageParser</code> (extend <code>BaseLanguageParser</code>)</li>
+<li>Register it in <code>ParserRegistry.with_defaults()</code></li>
+<li>Add a <code>samples/&lt;lang&gt;_toy</code> fixture and tests</li>
+<li>Optionally extend <code>Language</code> enum</li>
+</ol>
+<h3 id="swap-cloud-vendors">Swap cloud vendors</h3>
+<p>Any OpenAI-compatible gateway works: set <code>llm.cloud.base_url</code>, <code>model</code>, and <code>api_key_env</code>.</p>
+<hr />
+<h2 id="closing-thoughts">Closing thoughts</h2>
+<p>LightDocBot is intentionally small enough to read end-to-end, yet structured like a production agent:</p>
+<ul>
+<li><strong>Parsers</strong> own facts</li>
+<li><strong>Graphs</strong> own workflow</li>
+<li><strong>Agents</strong> own long-horizon writing</li>
+<li><strong>Adapters</strong> own the outside world</li>
+</ul>
+<p>That separation is the main lesson of this tutorial — and the reason the project stays easy to follow and extend.</p>
+</div>
+          <footer class="doc-footer">
+            <p>Generated by MDWeb for LightDocBot</p>
+          </footer>
+        </article>
+
+        
+                <aside class="toc" aria-label="On this page">
+                  <p class="toc-title">On this page</p>
+                  <ul>
+                    
+                        <li class="toc-h2">
+                          <a href="#table-of-contents">Table of Contents</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#1-what-were-building">1. What We're Building</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#goals">Goals</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#high-level-flow">High-Level Flow</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#hybrid-extraction-why-not-llm-only">Hybrid extraction (why not LLM-only?)</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#2-architecture-design">2. Architecture Design</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#package-map">Package map</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#3-development-plan">3. Development Plan</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#4-step-1-project-scaffold">4. Step 1: Project Scaffold</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5-step-2-core-domain-layer">5. Step 2: Core Domain Layer</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#enums">Enums</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#models">Models</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#ports-interfaces">Ports (interfaces)</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#6-step-3-scanning-language-parsers">6. Step 3: Scanning & Language Parsers</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#scanner">Scanner</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#strategy-template-method">Strategy + Template Method</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#apimodelbuilder-pageplanner">ApiModelBuilder & PagePlanner</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#7-step-4-llm-provider-factory">7. Step 4: LLM Provider Factory</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#starting-llamacpp">Starting llama.cpp</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#8-step-5-langgraph-pipeline-deepagents-writer">8. Step 5: LangGraph Pipeline & deepagents Writer</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#why-both">Why both?</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#graph-nodes">Graph nodes</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#writer-tools">Writer tools</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#deterministic-baseline">Deterministic baseline</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#9-step-6-mdweb-integration">9. Step 6: MDWeb Integration</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#10-step-7-cli-fastapi">10. Step 7: CLI & FastAPI</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#cli">CLI</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#http">HTTP</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#11-design-patterns-reference">11. Design Patterns Reference</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#12-running-extending">12. Running & Extending</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#offline-smoke-test">Offline smoke test</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#full-path-llm-html">Full path (LLM + HTML)</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#add-a-language">Add a language</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#swap-cloud-vendors">Swap cloud vendors</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#closing-thoughts">Closing thoughts</a>
+                        </li>
+                        
+                  </ul>
+                </aside>
+                
+      </main>
+    </div>
+  </div>
+  <script src="assets/vendor/mermaid.min.js"></script>
+  <script src="assets/vendor/highlight.min.js"></script>
+  <script src="assets/js/site.js"></script>
+</body>
+</html>

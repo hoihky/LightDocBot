@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LightDocBot — AI agent for API reference docs</title>
+  <meta name="description" content="LightDocBot scans Python, C#, and C++ source trees, extracts a structured API model, writes Markdown API references, and renders HTML with MDWeb. Local llama.cpp by default; cloud LLM optional.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/site.css">
+</head>
+<body>
+  <div class="site">
+    <header class="topbar">
+      <a href="index.html" class="brand">LightDocBot</a>
+      <nav class="topbar-nav" aria-label="Primary">
+        <a href="#purpose">Purpose</a>
+        <a href="#features">Features</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#mechanism">Mechanism</a>
+        <a href="tutorial/tutorial.html">Tutorial</a>
+        <a href="../README.md">README</a>
+      </nav>
+    </header>
+
+    <main class="portfolio-layout">
+      <div class="portfolio-main">
+        <section class="hero" id="top">
+          <div class="hero-logo" aria-hidden="true">LDB</div>
+          <div class="hero-text">
+            <h1>LightDocBot</h1>
+            <p class="hero-tagline">
+              An AI documentation agent that reads a project source tree (Python, C#, C++),
+              extracts a structured API model, writes Markdown API reference pages, and
+              renders a static HTML site with MDWeb — local llama.cpp by default, cloud LLM optional.
+            </p>
+            <div class="hero-links">
+              <a href="tutorial/tutorial.html">Tutorial →</a>
+              <a href="../README.md">README →</a>
+              <a href="#architecture">Architecture</a>
+              <a href="#features">Features</a>
+            </div>
+          </div>
+        </section>
+
+        <p class="disclaimer">
+          <strong>Disclaimer:</strong> This project is a tutorial-oriented prototype for learning
+          clean-architecture Python agents (LangChain, LangGraph, deepagents, FastAPI).
+          Parsers are intentionally practical rather than perfect; treat generated prose as a draft
+          and review before publishing production docs.
+        </p>
+
+        <section id="purpose">
+          <h2 class="section-title">Purpose &amp; objectives</h2>
+          <p class="about-body">
+            LightDocBot fills the gap between hand-written API references and opaque “dump the repo into an LLM”
+            tools. The goal is an agent that stays <strong>teachable</strong>, <strong>extensible</strong>, and
+            <strong>local-first</strong> — with signatures grounded in parsers, not hallucinations.
+          </p>
+
+          <div class="career-grid">
+            <article class="career-card">
+              <h3>Hybrid extraction</h3>
+              <p>
+                Deterministic language parsers own signatures and membership.
+                The LLM writes narrative summaries on top of those facts.
+              </p>
+            </article>
+
+            <article class="career-card">
+              <h3>Easy to run</h3>
+              <p>
+                One CLI command (<code>lightdocbot generate</code>) or a FastAPI
+                <code>POST /generate</code>. Offline mode works with <code>--skip-llm</code>.
+              </p>
+            </article>
+
+            <article class="career-card">
+              <h3>Local-first LLM</h3>
+              <p>
+                Default provider is an OpenAI-compatible llama.cpp server.
+                Switch to cloud with config or <code>--llm-mode cloud</code>.
+              </p>
+            </article>
+          </div>
+
+          <p class="about-body">
+            Machine-specific settings (model id, ports, MDWeb paths, API keys) live in
+            gitignored <code>config/local.yaml</code> and <code>.env</code> — not in committed defaults.
+          </p>
+        </section>
+
+        <section id="features">
+          <h2 class="section-title">Features</h2>
+          <p class="section-lead">
+            What you get from the scanners, parsers, LangGraph pipeline, writers, and MDWeb adapter.
+          </p>
+
+          <div class="project-grid">
+            <article class="project-card">
+              <div class="project-meta"><span class="tag">Languages</span></div>
+              <h3>Python, C#, C++</h3>
+              <p>
+                Strategy parsers via <code>ast</code> (Python) and structural scanners (C# / C++),
+                registered through <code>ParserRegistry</code>.
+              </p>
+            </article>
+
+            <article class="project-card">
+              <div class="project-meta"><span class="tag">Pipeline</span></div>
+              <h3>LangGraph workflow</h3>
+              <p>
+                Explicit stages: scan → parse → plan pages → write Markdown → validate → render HTML.
+              </p>
+            </article>
+
+            <article class="project-card">
+              <div class="project-meta"><span class="tag">Writer</span></div>
+              <h3>Compact &amp; deep modes</h3>
+              <p>
+                <code>compact</code> (default) fits small local models; <code>deep</code> uses deepagents
+                for larger context windows.
+              </p>
+            </article>
+
+            <article class="project-card">
+              <div class="project-meta"><span class="tag">Output</span></div>
+              <h3>Markdown + HTML</h3>
+              <p>
+                MDWeb-compatible front matter and folders, then HTML via the MDWeb CLI adapter.
+              </p>
+            </article>
+
+            <article class="project-card">
+              <div class="project-meta"><span class="tag">Surfaces</span></div>
+              <h3>CLI + FastAPI</h3>
+              <p>
+                Typer CLI for local runs; HTTP endpoints for <code>/health</code>, <code>/config</code>, and
+                <code>/generate</code>.
+              </p>
+            </article>
+
+            <article class="project-card">
+              <div class="project-meta"><span class="tag">Design</span></div>
+              <h3>Clean architecture</h3>
+              <p>
+                Ports in <code>core</code>, adapters in <code>infrastructure</code>, orchestration in
+                <code>application</code> — Strategy, Factory, Adapter, Facade, and more.
+              </p>
+            </article>
+          </div>
+
+          <table class="feature-table">
+            <thead>
+              <tr>
+                <th>Component</th>
+                <th>Description</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>core</code></td>
+                <td>Pydantic models, enums, and port ABCs (no I/O)</td>
+              </tr>
+              <tr>
+                <td><code>application</code></td>
+                <td>Orchestrator, LangGraph nodes, compact / deep writers</td>
+              </tr>
+              <tr>
+                <td><code>infrastructure</code></td>
+                <td>Scanner, language parsers, LLM factory, Markdown builder, MDWeb CLI</td>
+              </tr>
+              <tr>
+                <td><code>api</code> / <code>main</code></td>
+                <td>FastAPI app and Typer CLI entry points</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section id="architecture">
+          <h2 class="section-title">High-level architecture</h2>
+          <p class="section-lead">
+            Entry points call a facade; the facade runs a LangGraph pipeline over clean ports.
+          </p>
+
+          <div class="arch-flow" role="img" aria-label="LightDocBot architecture flow">
+            <div class="arch-box">
+              <strong>Source tree</strong>
+              <span>Python / C# / C++</span>
+            </div>
+            <div class="arch-arrow" aria-hidden="true">→</div>
+            <div class="arch-box">
+              <strong>Scan &amp; parse</strong>
+              <span>Structured <code>ApiModel</code></span>
+            </div>
+            <div class="arch-arrow" aria-hidden="true">→</div>
+            <div class="arch-box">
+              <strong>Write Markdown</strong>
+              <span>Compact or deep LLM</span>
+            </div>
+            <div class="arch-arrow" aria-hidden="true">→</div>
+            <div class="arch-box">
+              <strong>MDWeb</strong>
+              <span>Static HTML site</span>
+            </div>
+          </div>
+
+          <h3 class="about-body" style="margin-top:1.5rem;font-size:1.1rem;font-weight:600;color:var(--text);">
+            Pipeline stages
+          </h3>
+          <div class="career-grid">
+            <article class="career-card">
+              <h3>1. Scan &amp; parse</h3>
+              <p>
+                <code>ProjectScanner</code> inventories files; language strategies extract modules,
+                types, methods, and existing doc comments.
+              </p>
+            </article>
+            <article class="career-card">
+              <h3>2. Plan &amp; write</h3>
+              <p>
+                <code>PagePlanner</code> builds an MDWeb folder layout; writers enrich Markdown
+                page-by-page (compact) or via a tool-using agent (deep).
+              </p>
+            </article>
+            <article class="career-card">
+              <h3>3. Validate &amp; render</h3>
+              <p>
+                Front matter, headings, and relative links are checked; then
+                <code>MdWebCliAdapter</code> generates the HTML site.
+              </p>
+            </article>
+          </div>
+        </section>
+
+        <section id="mechanism">
+          <h2 class="section-title">How generation works</h2>
+          <p class="section-lead">
+            Parsers produce truth; the LLM only polishes prose; MDWeb turns Markdown into HTML.
+          </p>
+
+          <ol class="about-body">
+            <li>Point LightDocBot at a source root (<code>samples/python_toy</code>, your repo, …).</li>
+            <li>Parsers build an <code>ApiModel</code> of modules, types, and functions.</li>
+            <li>A deterministic Markdown baseline is always written (works with <code>--skip-llm</code>).</li>
+            <li>If LLM is enabled, compact mode improves each page with a small prompt (local-friendly).</li>
+            <li>MDWeb is invoked as a subprocess to publish the static site.</li>
+          </ol>
+
+          <pre class="code-block"><code><span class="cm"># Setup</span>
+python3 -m venv .venv
+<span class="kw">source</span> .venv/bin/activate
+pip install -e <span class="str">".[dev]"</span>
+cp config/local.yaml.example config/local.yaml
+
+<span class="cm"># Offline / signature-accurate docs</span>
+lightdocbot generate samples/python_toy \
+  --markdown-dir docs_out/markdown \
+  --skip-html --skip-llm
+
+<span class="cm"># Full pipeline (local llama.cpp + MDWeb)</span>
+lightdocbot generate samples/python_toy \
+  --markdown-dir docs_out/markdown \
+  --html-dir docs_out/html</code></pre>
+
+          <ul class="skill-list" aria-label="Technologies">
+            <li>Python 3.11+</li>
+            <li>Pydantic</li>
+            <li>LangChain</li>
+            <li>LangGraph</li>
+            <li>deepagents</li>
+            <li>FastAPI / Typer</li>
+            <li>llama.cpp</li>
+            <li>MDWeb</li>
+          </ul>
+
+          <div class="cta-card">
+            <h3>Tutorial</h3>
+            <p>
+              Step-by-step design walkthrough: clean architecture, design patterns, parsers,
+              LLM factory, LangGraph pipeline, and MDWeb integration.
+            </p>
+            <a href="tutorial/tutorial.html">Read the tutorial →</a>
+            &nbsp;·&nbsp;
+            <a href="../TUTORIAL.md">Markdown source ↗</a>
+            &nbsp;·&nbsp;
+            <a href="../README.md">Project README →</a>
+          </div>
+        </section>
+
+        <footer class="site-footer">
+          <p>
+            <a href="../README.md">README</a>
+            · <a href="tutorial/tutorial.html">Tutorial</a>
+            · Licensed under <a href="https://opensource.org/licenses/MIT" target="_blank" rel="noopener">MIT</a>
+          </p>
+        </footer>
+      </div>
+
+      <aside class="toc" aria-label="On this page">
+        <p class="toc-title">On this page</p>
+        <ul>
+          <li><a href="#purpose">Purpose &amp; objectives</a></li>
+          <li><a href="#features">Features</a></li>
+          <li><a href="#architecture">Architecture</a></li>
+          <li class="toc-h3"><a href="#architecture">Pipeline stages</a></li>
+          <li><a href="#mechanism">Mechanism</a></li>
+          <li><a href="tutorial/tutorial.html">Tutorial</a></li>
+        </ul>
+      </aside>
+    </main>
+  </div>
+</body>
+</html>

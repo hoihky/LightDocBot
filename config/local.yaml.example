@@ -1,0 +1,26 @@
+# Copy to config/local.yaml and edit for your machine.
+# config/local.yaml is gitignored — do not commit it.
+#
+#   cp config/local.yaml.example config/local.yaml
+
+llm:
+  mode: local
+  max_tokens: 512
+  local:
+    base_url: http://127.0.0.1:8080/v1
+    # Optional; most llama.cpp servers ignore the key.
+    # Prefer exporting LIGHTDOCBOT_LOCAL_API_KEY instead of writing a key here.
+    api_key: null
+    model: your-model-id-from-v1-models
+    # Set true for Qwen3/Qwen3.5 "thinking" GGUFs served by llama.cpp
+    disable_thinking: true
+
+agent:
+  # Use compact with small local models (0.8B / 4k ctx). Use deep only with larger models.
+  writer_mode: compact
+  max_context_chars: 3500
+
+mdweb:
+  # Repo-relative paths (resolved from the LightDocBot project root).
+  cli_path: ../MDWeb/src/MDWeb.Cli/bin/Debug/net10.0/mdweb
+  theme_path: ../MDWeb/themes/default

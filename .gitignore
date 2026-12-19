@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+venv/
+.python-version
+
+# Secrets & machine-local config (never commit)
+.env
+.env.*
+!.env.example
+config/local.yaml
+config/*.local.yaml
+
+# Tooling
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Generated docs
+docs_out/
+*.log
+
+# IDE
+.idea/
+.vscode/
+*.swp
+.DS_Store
