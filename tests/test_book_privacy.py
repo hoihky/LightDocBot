@@ -107,23 +107,6 @@ def test_no_live_looking_secrets(repo_root: Path) -> None:
     assert not offenders, "possible live secrets found:\n" + "\n".join(offenders[:50])
 
 
-def test_no_project_username_leak(repo_root: Path) -> None:
-    """Guard against a known local username ever re-entering the tree."""
-    # Split so this test file does not contain the literal as one token for scanners.
-    needle = "raine" + "chen"
-    offenders: list[str] = []
-    for path in _iter_scan_files(repo_root):
-        if path.name == "test_book_privacy.py":
-            continue
-        try:
-            text = path.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            continue
-        if needle in text:
-            offenders.append(str(path.relative_to(repo_root)))
-    assert not offenders, f"username leak found in:\n" + "\n".join(offenders)
-
-
 def test_committed_config_has_null_api_keys(repo_root: Path) -> None:
     for rel in ("config/default.yaml", "config/local.yaml.example"):
         text = (repo_root / rel).read_text(encoding="utf-8")

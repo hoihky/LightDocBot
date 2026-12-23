@@ -19,6 +19,8 @@ Built as a tutorial project for clean-architecture Python agents using:
 |---|---|
 | [`docs/index.html`](docs/index.html) | Project overview (English) |
 | [`docs/index.zh-CN.html`](docs/index.zh-CN.html) | Project overview (Simplified Chinese) |
+| [`docs/lightdocbot-system-architecture.html`](docs/lightdocbot-system-architecture.html) | Architecture slide viewer (Ember theme) |
+| [`docs/LightDocBot_System_Architecture.pptx`](docs/LightDocBot_System_Architecture.pptx) | Architecture PowerPoint (regenerate via `docs/generate_architecture_pptx.py`) |
 | [`docs/tutorial/tutorial.html`](docs/tutorial/tutorial.html) | Tutorial HTML (generated from `TUTORIAL.md` via MDWeb) |
 | [`docs/book/`](docs/book/) | Bilingual design ebook (English + Simplified Chinese) |
 | [`TUTORIAL.md`](TUTORIAL.md) | Tutorial Markdown source |

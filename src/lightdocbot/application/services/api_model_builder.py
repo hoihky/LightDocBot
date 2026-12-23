@@ -12,6 +12,17 @@ from lightdocbot.core.ports.parser import IParserRegistry
 logger = logging.getLogger(__name__)
 
 
+def _privacy_safe_source_path(module: ApiModule, relative_path: str) -> None:
+    """Rewrite absolute machine paths to repo-relative paths before they leave core."""
+    module.source_path = relative_path
+    for api_type in module.types:
+        api_type.source_path = relative_path
+        for method in api_type.methods:
+            method.source_path = relative_path
+    for function in module.functions:
+        function.source_path = relative_path
+
+
 class ApiModelBuilder:
     """Parse scanned files and merge modules into one ApiModel."""
 
@@ -28,16 +39,19 @@ class ApiModelBuilder:
             try:
                 text = Path(source_file.path).read_text(encoding="utf-8")
             except OSError as exc:
-                logger.warning("Could not read %s: %s", source_file.path, exc)
+                logger.warning("Could not read %s: %s", source_file.relative_path, exc)
                 continue
             parsed = parser.parse_file(source_file.path, text)
+            for module in parsed:
+                _privacy_safe_source_path(module, source_file.relative_path)
             modules.extend(parsed)
 
         merged = self._merge_modules(modules)
         name = project_name or scan.root.name
+        # Prefer project name over absolute root so dumps/Markdown never embed home paths.
         return ApiModel(
             project_name=name,
-            root=str(scan.root),
+            root=name,
             modules=merged,
             languages=list(scan.languages),
         )
