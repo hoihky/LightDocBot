@@ -1,0 +1,1150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FastAPI 与 Pydantic 教程 · LightDocBot 设计电子书</title>
+  <meta name="description" content="Generated documentation site">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/vendor/atom-one-dark.min.css">
+</head>
+<body>
+  <div class="site">
+    <header class="topbar">
+      <button class="sidebar-toggle" id="sidebar-toggle" aria-label="Toggle navigation">☰</button>
+      <a href="index.html" class="brand">LightDocBot 设计电子书</a>
+      <div class="search-wrap">
+        <input type="search" id="search" placeholder="Search docs…" autocomplete="off">
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="sidebar" id="sidebar">
+        <nav class="nav" aria-label="Documentation">
+          <ul class="nav-list">
+            
+                        <li class="nav-item depth-0">
+                          
+                            <a href="index.html" class="nav-link">LightDocBot 设计电子书</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="00-front-matter.html" class="nav-link">前置内容</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="01-overview.html" class="nav-link">LightDocBot 概览</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="02-architecture.html" class="nav-link">高层架构</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0 is-active">
+                          
+                            <a href="03-fastapi-pydantic.html" class="nav-link">FastAPI 与 Pydantic 教程</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="04-langchain-langgraph.html" class="nav-link">LangChain 与 LangGraph 教程</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="05-deepagents.html" class="nav-link">DeepAgents 教程</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="06-typer-cli.html" class="nav-link">Typer CLI 作为智能体入口</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="07-llamacpp-llm.html" class="nav-link">llama.cpp 与 OpenAI 兼容适配</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="08-mdweb-config.html" class="nav-link">MDWeb、Markdown 站点与安全配置</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="09-patterns-orchestration.html" class="nav-link">架构模式与组件编排</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="10-language-parsers.html" class="nav-link">语言解析器机制</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="11-doc-generation.html" class="nav-link">API 文档如何生成</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="99-back-matter.html" class="nav-link">附录</a>
+                            
+                        </li>
+                        
+          </ul>
+        </nav>
+      </aside>
+
+      <main class="content">
+        <article class="doc">
+          <header class="doc-header">
+            <h1>FastAPI 与 Pydantic 教程</h1>
+          </header>
+          <div class="doc-body"><h1 id="lightdocbot-fastapi-pydantic">第 3 章 — LightDocBot 中的 FastAPI 与 Pydantic</h1>
+<p>当你第一次听到“给智能体加一个 API”时，脑海里浮现的往往是
+一条 POST 路由：客户端丢进一段提示词，服务端把它转发给模型，
+再把补全原样送回去。这个画面很常见，也几乎总是错误的第一步。</p>
+<p>真正的第一步不是选框架，而是分清两类值。一类值属于领域真相：
+一次文档任务要扫描哪棵源码树、产物写到哪里、要不要调用模型。
+另一类值属于传输便利：JSON 里的字符串路径、OpenAPI 里的字段名、
+HTTP 状态码。LightDocBot 用 Pydantic 描述这两类值，而 FastAPI
+只出现在最外缘，负责把第二类值翻译成第一类值。</p>
+<p>本章是本书第二部分的第一课。第 1 章讲过产品目标，第 2 章讲过
+整洁架构。现在我们终于打开具体文件，看类型如何把那些抽象决定
+钉进代码。请把仓库开在书旁，对照 <code>src/lightdocbot/core/models/</code>、
+<code>src/lightdocbot/api/</code> 与 <code>src/lightdocbot/composition/container.py</code>。
+读完本章，你应能不看笔记就解释：为什么 <code>GenerateRequest</code> 不是
+<code>DocJobRequest</code>，为什么 <code>/config</code> 要脱敏，以及为什么 CLI 与 HTTP
+共用一个编排器。</p>
+<h2 id="section">3.1 先有形状，再有路由</h2>
+<p>智能体项目要跨越许多边界。YAML 变成配置。CLI 参数变成任务请求。
+JSON 变成同一个任务请求。解析器输出变成 <code>ApiModel</code>。一次跑完的
+结果又变成人类与机器都要理解的对象。每次跨越都是一次“形状可能
+悄悄改变”的机会。</p>
+<p>没有声明形状时，你会得到一团字典雾。键时有时无。路径有时是字符串，
+有时是 <code>pathlib.Path</code>。枚举有时是 <code>&quot;local&quot;</code>，有时是拼写错误
+<code>&quot;loccal&quot;</code>，要到四十秒后写作者里才爆掉。那种延迟失败特别折磨人：
+扫描已经结束，解析已经结束，失败却发生在你最不想重跑的地方。</p>
+<p>Pydantic 在 LightDocBot 里的价值不是时髦，而是每个边界都能尽早
+拒绝胡说。在 <code>core/models</code> 里，模型描述应用含义。在 <code>api/schemas.py</code>
+里，模型描述客户端可通过 HTTP 收发的内容。两层用同一库，却回答
+不同问题。核心问文档任务需要什么。HTTP 问什么可安全、方便地序列化。</p>
+<p>若从零搭建同类系统，请在安装 FastAPI 之前先创建领域模型。能在
+单元测试里构造的 <code>DocJobRequest</code>，比一条接受无类型 dict 的
+<code>/generate</code> 路由更有价值。路由可以明天再加。契约一旦被三个入口
+共用，再改就要付兼容税。</p>
+<p>下面这个最小例子只存在于本章，用来把“先有形状”说成可运行的
+直觉。它不是 LightDocBot 的源码，但故意模仿 <code>DocJobRequest</code> 的
+精神：必填根路径、可选输出、两个布尔开关。</p>
+<pre><code class="language-python">from pathlib import Path
+
+from pydantic import BaseModel, Field
+
+
+class MiniJob(BaseModel):
+    &quot;&quot;&quot;教学用的任务请求：先声明形状，再谈路由。&quot;&quot;&quot;
+
+    source_root: Path
+    markdown_dir: Path | None = None
+    skip_llm: bool = False
+    project_name: str | None = Field(
+        default=None,
+        description=&quot;显示名；缺省时由扫描根目录名补上&quot;,
+    )
+
+
+job = MiniJob(source_root=Path(&quot;samples/python_toy&quot;), skip_llm=True)
+print(job.source_root.name)  # python_toy
+print(job.model_dump())
+</code></pre>
+<p>运行这段代码时，请故意传错类型，例如把 <code>skip_llm</code> 写成字符串
+<code>&quot;yes&quot;</code>。Pydantic v2 会尝试合理转换，但无法理解的值会立刻抛出
+<code>ValidationError</code>。这种“进门就失败”的体验，正是你希望配置加载
+与 HTTP 入口拥有的体验。等模型已经写了半个站点再失败，代价高得多。</p>
+<h2 id="api-schema-pydantic">3.2 为什么核心模型与 API Schema 都用 Pydantic</h2>
+<p>有人会问：既然已经用了 Pydantic，为什么不让 FastAPI 直接吃
+<code>DocJobRequest</code>？少一层映射，代码更短。LightDocBot 拒绝了这条捷径，
+理由很具体，不是仪式。</p>
+<p>第一，JSON 没有原生路径类型。HTTP 客户端送来的是字符串。领域层
+希望拿到已经 <code>expanduser</code>、已经 <code>resolve</code> 的 <code>Path</code>，并且知道
+源码根确实是目录。把这些文件系统规则塞进给 OpenAPI 看的模型里，
+会让 schema 承担它看不见的世界。</p>
+<p>第二，HTTP 表面应当比领域表面更小。<code>DocJobRequest</code> 有 <code>config_path</code>，
+供 CLI 记录操作者意图。FastAPI 的 generate 路由根本不设置这个字段，
+因为进程启动时配置已经固定。若让同一个模型服务两个入口，字段的
+“有时有、有时无”会变成文档谎言。</p>
+<p>第三，命名可以各自演化。也许将来 HTTP 想把 <code>source_root</code> 改成
+<code>repo_path</code>，以迁就某个前端。领域层不必跟着改。防火墙存在的意义，
+就是两边都能改，只要映射函数还认识彼此。</p>
+<p>第四，测试想构造领域对象时，不应被迫伪造 HTTP 头或 JSON。
+<code>tests/test_orchestrator.py</code> 直接 <code>DocJobRequest(...)</code> 再调用
+<code>orchestrator.run</code>。这才是门面的用法：入口可以很多，任务形状只有一个。</p>
+<p>请把下面两份真实模型并排打开。左边是领域，右边是传输。注意路径
+类型、缺席字段，以及默认值如何对齐却并不等同。</p>
+<pre><code class="language-python"># 领域：src/lightdocbot/core/models/job.py（摘录，教学重排）
+from pathlib import Path
+from uuid import uuid4
+
+from pydantic import BaseModel, Field
+
+from lightdocbot.core.enums import JobStatus, LlmMode
+
+
+class DocJobRequest(BaseModel):
+    source_root: Path
+    markdown_dir: Path | None = None
+    html_dir: Path | None = None
+    project_name: str | None = None
+    site_title: str | None = None
+    llm_mode: LlmMode | None = None
+    skip_html: bool = False
+    skip_llm: bool = False
+    config_path: Path | None = None
+
+
+class DocJobResult(BaseModel):
+    job_id: str = Field(default_factory=lambda: str(uuid4()))
+    status: JobStatus = JobStatus.PENDING
+    source_root: Path | None = None
+    markdown_dir: Path | None = None
+    html_dir: Path | None = None
+    project_name: str | None = None
+    languages: list[str] = Field(default_factory=list)
+    module_count: int = 0
+    type_count: int = 0
+    page_count: int = 0
+    message: str | None = None
+    errors: list[str] = Field(default_factory=list)
+    llm_mode: LlmMode | None = None
+</code></pre>
+<pre><code class="language-python"># 传输：src/lightdocbot/api/schemas.py（摘录，教学重排）
+from pydantic import BaseModel, Field
+
+from lightdocbot.core.enums import JobStatus, LlmMode
+
+
+class GenerateRequest(BaseModel):
+    source_root: str = Field(..., description=&quot;Path to the project source root&quot;)
+    markdown_dir: str | None = None
+    html_dir: str | None = None
+    project_name: str | None = None
+    site_title: str | None = None
+    llm_mode: LlmMode | None = None
+    skip_html: bool = False
+    skip_llm: bool = False
+
+
+class GenerateResponse(BaseModel):
+    job_id: str
+    status: JobStatus
+    message: str | None = None
+    markdown_dir: str | None = None
+    html_dir: str | None = None
+    project_name: str | None = None
+    languages: list[str] = Field(default_factory=list)
+    module_count: int = 0
+    type_count: int = 0
+    page_count: int = 0
+    errors: list[str] = Field(default_factory=list)
+    llm_mode: LlmMode | None = None
+</code></pre>
+<p>两份清单看起来像复制粘贴。请把这种相似当作警告，而不是懒惰的证据。
+相似是因为它们描述同一次任务；不同是因为它们站在不同边界上。
+<code>GenerateRequest</code> 没有 <code>config_path</code>。所有路径都是 <code>str</code>。
+<code>GenerateResponse</code> 把 <code>Path</code> 变回字符串，并把 <code>source_root</code> 省略掉——
+客户端刚刚才把它送来，再回传一次没有产品价值，却可能泄漏解析后的
+绝对路径。LightDocBot 选择不回传源码根。这是一个安静的隐私决定。</p>
+<h2 id="pydantic-v2">3.3 十分钟理解 Pydantic v2 的课堂用法</h2>
+<p>如果你是第一次认真用 Pydantic，不必先读完整本官方文档。对本章
+足够的子集很小：<code>BaseModel</code>、类型注解、默认值、<code>Field</code>、
+<code>model_validate</code>、<code>model_dump</code>、<code>model_copy</code>。LightDocBot 几乎只
+使用这些。它没有把校验逻辑写成迷宫般的 <code>@field_validator</code> 堆。
+能用类型系统说清的，就用类型系统说清。</p>
+<p><code>BaseModel</code> 子类的每个带注解字段都会参与校验。构造时传入的数据
+会被转换成注解类型。缺省值在未提供时填上。<code>Field(default_factory=list)</code>
+很重要：可变默认值不能写成 <code>errors: list[str] = []</code>，否则所有实例
+会共享同一个列表。LightDocBot 在 <code>DocJobResult.errors</code>、
+<code>GenerateResponse.languages</code> 等处都遵守这条纪律。</p>
+<p><code>model_validate</code> 接受 dict（或已是模型的对象），按注解构造实例。
+配置加载走这条路：YAML 先被读成嵌套 dict，再 <code>AppSettings.model_validate(raw)</code>。
+<code>model_dump</code> 反向把实例变成 dict，便于日志或调试。<code>model_copy(update={...})</code>
+在不破坏原对象的前提下派生新实例。编排器正是用它把解析后的
+<code>llm_mode</code> 写回请求：</p>
+<pre><code class="language-python"># 教学摘录：DocumentationOrchestrator.run 开头
+mode = request.llm_mode or self._settings.llm.mode
+request = request.model_copy(update={&quot;llm_mode&quot;: mode})
+</code></pre>
+<p>这三行值得慢慢看。请求可能没带 <code>llm_mode</code>。设置里一定有默认模式。
+编排器不修改调用者手里的原对象，而是派生一份已经规范化的请求。
+之后流水线状态里保存的是这份规范化请求。测试与日志看到的模式，
+就是实际将生效的模式，而不是“未填写”。</p>
+<p>再看一个只属于本章的小练习，用来感受嵌套校验。想象你要描述一个
+本地模型端点。端点有 URL、模型 id、是否关闭思考。外层设置再嵌套
+这个端点。只要内层某个字段类型错了，外层 <code>model_validate</code> 也会失败，
+并且错误路径会写成 <code>llm.local.base_url</code> 这种点号路径。这正是 YAML
+出错时你希望看到的信息。</p>
+<pre><code class="language-python">from pydantic import BaseModel, Field, ValidationError
+
+
+class Endpoint(BaseModel):
+    base_url: str = &quot;http://127.0.0.1:8080/v1&quot;
+    model: str = &quot;local-model&quot;
+    disable_thinking: bool = False
+
+
+class LlmToy(BaseModel):
+    temperature: float = 0.2
+    max_tokens: int = 512
+    local: Endpoint = Field(default_factory=Endpoint)
+
+
+try:
+    LlmToy.model_validate({&quot;temperature&quot;: &quot;hot&quot;, &quot;local&quot;: {&quot;model&quot;: 3}})
+except ValidationError as exc:
+    print(exc)
+</code></pre>
+<p>把这段跑一遍。你会看到不止一处错误被一起报告。配置系统最怕的是
+“修完一处再爆下一处”。集中报告能让操作者一次改完 YAML。</p>
+<h2 id="coremodels">3.4 领域模型地图：core/models 里住着什么</h2>
+<p><code>src/lightdocbot/core/models/</code> 不是一个杂物抽屉。它按文档任务的
+生命阶段分文件。读目录本身就是在读架构。</p>
+<p><code>job.py</code> 描述一次生成任务的输入与输出：<code>DocJobRequest</code> 与
+<code>DocJobResult</code>。CLI 与 FastAPI 都通向这里。这是门面契约。</p>
+<p><code>config.py</code> 描述进程级设置：<code>AppSettings</code> 及其嵌套的 LLM、MDWeb、
+扫描、输出、写作者设置。它不描述某一次任务，而描述这台机器、
+这次部署如何做事。</p>
+<p><code>scan.py</code> 描述扫描器看见的世界：单个 <code>SourceFile</code> 与整棵树的
+<code>ProjectScanResult</code>。此时还没有 API 符号，只有“哪些文件值得解析”。</p>
+<p><code>api.py</code> 描述解析之后的结构化真相：参数、属性、函数、类型、模块，
+以及整个项目的 <code>ApiModel</code>。写作者可以润色散文，但不能发明这里没有
+的名字。</p>
+<p><code>pages.py</code> 描述计划中的 Markdown 站点：<code>PlannedPage</code> 与 <code>PagePlan</code>。
+规划器根据 <code>ApiModel</code> 决定应存在哪些页。发射器与校验器都服从这份
+计划，而不是临时发明文件名。</p>
+<p><code>__init__.py</code> 把上述名字再导出一遍，方便 <code>from lightdocbot.core.models import DocJobRequest</code>。它不添加逻辑。这种再导出是包的礼貌，不是
+新的抽象层。</p>
+<p>从零搭建时，请按这个顺序创建文件：先 <code>job.py</code>，再 <code>config.py</code>，
+再 <code>scan.py</code> / <code>api.py</code> / <code>pages.py</code>。原因很简单。没有任务契约，
+你不知道扫描结果要交给谁。没有配置模型，你不知道扫描规则写在哪。
+没有 API 模型，页面计划就是空谈。顺序错误时，人会先写路由，再把
+dict 一路传到解析器。六个月后你就有了两套互相漂移的字段名。</p>
+<h2 id="docjobrequest">3.5 逐字段阅读 DocJobRequest</h2>
+<p><code>source_root</code> 是唯一没有默认值的字段。没有源码根，任务不成立。
+类型是 <code>Path</code>，不是 <code>str</code>。这意味着领域层可以立刻调用
+<code>is_dir()</code>、<code>iterdir()</code>、<code>resolve()</code>，而不必先猜测分隔符。</p>
+<p><code>markdown_dir</code> 与 <code>html_dir</code> 可选。缺省时，流水线节点会回退到
+<code>AppSettings.output</code> 里的默认目录。这种“请求覆盖设置”的层次，
+让 CI 能把产物写进临时目录，而不必改 YAML。HTTP 与 CLI 都暴露
+这两个旋钮，因为它们属于单次任务，不属于部署。</p>
+<p><code>project_name</code> 与 <code>site_title</code> 也可选。缺项目名时，解析构建器会用
+扫描根目录的名字。缺站点标题时，规划器会用 MDWeb 设置里的标题，
+或拼出 <code>&quot;{project} API Reference&quot;</code>。可选不是因为它们不重要，而是
+因为操作者在赶时间时应能少打几个参数。</p>
+<p><code>llm_mode</code> 可选。<code>None</code> 表示“听从配置”。编排器会用设置中的
+<code>llm.mode</code> 填上。CLI 的 Rich 预运行行会打印实际将生效的值，以免
+操作者被静默默认惊吓。HTTP 响应也会带回最终的 <code>llm_mode</code>。</p>
+<p><code>skip_html</code> 与 <code>skip_llm</code> 默认 <code>False</code>。这是产品默认值：完整任务
+会尝试增强与 HTML。教学与 CI 则经常把它们设为 <code>True</code>。
+<code>tests/test_orchestrator.py</code> 与 <code>tests/test_api.py</code> 都显式跳过 LLM
+与 HTML，因为那些测试要证明的是确定性基线，不是模型服务是否在线。</p>
+<p><code>config_path</code> 只由 CLI 填写。它记录操作者传入的 <code>--config</code>，但
+生效的设置来自 <code>build_container(config)</code> 当时加载的 YAML。流水线
+不会在任务中途重载配置。FastAPI 路由构造请求时完全不传这个字段，
+因此它保持 <code>None</code>。解释这种不对称，比假装每个请求都携带私有设置
+宇宙更诚实。</p>
+<p>请自己在 REPL 里构造两个请求，感受可选字段的默认值：</p>
+<pre><code class="language-python">from pathlib import Path
+
+from lightdocbot.core.models.job import DocJobRequest
+
+
+cli_like = DocJobRequest(
+    source_root=Path(&quot;samples/python_toy&quot;).resolve(),
+    skip_llm=True,
+    skip_html=True,
+    config_path=Path(&quot;config/default.yaml&quot;),
+)
+http_like = DocJobRequest(
+    source_root=Path(&quot;samples/python_toy&quot;).resolve(),
+    project_name=&quot;python_toy&quot;,
+    skip_llm=True,
+    skip_html=True,
+)
+assert cli_like.config_path is not None
+assert http_like.config_path is None
+print(cli_like.model_dump())
+print(http_like.model_dump())
+</code></pre>
+<p>这两个对象都能交给同一个 <code>orchestrator.run</code>。入口不同，契约相同。
+这就是第 2 章所说的门面。</p>
+<h2 id="docjobresult">3.6 逐字段阅读 DocJobResult</h2>
+<p>结果对象是任务的对外记忆。它必须同时服务三种读者：终端前的人类、
+解析 JSON 的机器、以及六个月后读日志的你。</p>
+<p><code>job_id</code> 用 UUID 工厂生成。当前版本并不把任务存进数据库，这个 id
+仍然有用：日志、终端表格、HTTP 响应可以对上同一次运行。将来若加
+异步队列，id 已经在契约里，不必再发明第二套编号。</p>
+<p><code>status</code> 类型是 <code>JobStatus</code>。枚举包含 <code>pending</code>、<code>running</code>、
+<code>succeeded</code>、<code>failed</code>、<code>cancelled</code>。生产路径目前主要设置后两个成功
+与失败。未使用的状态不是浪费的表演，而是为异步任务预留的词汇。
+设计自己的智能体 API 时，宁可在枚举里留诚实的扩展点，也不要六个月
+后另发明一套状态词。</p>
+<p>路径字段再次使用 <code>Path</code>。HTTP 层会把它们转成字符串。计数字段
+<code>module_count</code>、<code>type_count</code>、<code>page_count</code> 让调用者不必打开目录
+就能知道规模。<code>languages</code> 是字符串列表，来自 <code>ApiModel.languages</code>
+的 <code>.value</code>，这样 JSON 里看到的是 <code>&quot;python&quot;</code> 而不是枚举对象。</p>
+<p><code>errors</code> 是字符串列表，默认空。校验器返回的就是这种纯字符串。
+结果对象选择不使用结构化错误码。这是一种教学上的简化：对文档任务
+来说，人能读的句子比错误码表更重要。若你的智能体要被另一个程序
+自动恢复，可以日后加 <code>code</code> 字段，但不要删掉句子。</p>
+<p><code>message</code> 是一行摘要。成功时编排器写入 <code>&quot;Documentation generated&quot;</code>。
+带错完成时写入 <code>&quot;Completed with errors&quot;</code>。硬崩溃时编排器捕获异常，
+把 <code>str(exc)</code> 放进 <code>message</code> 与 <code>errors</code>。三种情况共用同一形状。
+客户端永远知道该读哪些字段。</p>
+<p>默认状态是 <code>pending</code>。构造空结果时你得到一个尚未运行的任务壳。
+流水线的 <code>finalize</code> 节点会覆盖它。若图异常退出，编排器会另造一个
+<code>failed</code> 结果，而不是把半成品 <code>pending</code> 对象交出去。调用者不应
+看到“说是 pending、其实已经炸了”的含糊状态。</p>
+<h2 id="section-1">3.7 扫描、符号与页面：其余核心模型</h2>
+<p>任务契约之外，核心还要描述文档任务内部流转的三种中间物。它们同样
+是 Pydantic 模型。写作者与 LLM 都不是这些模型的权威。解析器才是。</p>
+<p><code>SourceFile</code> 记录一个被发现的文件：绝对路径、相对路径、语言、
+字节大小。<code>ProjectScanResult</code> 把文件列表、语言列表、跳过的目录
+收在一起，并提供 <code>file_count</code> 属性。扫描节点只返回 <code>{scan: ...}</code>。
+此时尚无文档，只有清单。</p>
+<pre><code class="language-python"># 教学摘录：core/models/scan.py
+from pathlib import Path
+
+from pydantic import BaseModel, Field
+
+from lightdocbot.core.enums import Language
+
+
+class SourceFile(BaseModel):
+    path: Path
+    relative_path: str
+    language: Language
+    size_bytes: int = 0
+
+
+class ProjectScanResult(BaseModel):
+    root: Path
+    files: list[SourceFile] = Field(default_factory=list)
+    languages: list[Language] = Field(default_factory=list)
+    skipped_dirs: list[str] = Field(default_factory=list)
+
+    @property
+    def file_count(self) -&gt; int:
+        return len(self.files)
+</code></pre>
+<p><code>ApiParameter</code>、<code>ApiProperty</code>、<code>ApiFunction</code>、<code>ApiType</code>、<code>ApiModule</code>、
+<code>ApiModel</code> 组成一棵树。叶子是参数与属性，根是整个项目。字段名字
+刻意普通：<code>name</code>、<code>type_name</code>、<code>doc</code>、<code>visibility</code>。解析器可以来自
+Python AST、C# 文本扫描或 C++ 头文件，但它们必须填进同一形状。
+这就是“混合抽取”在类型上的落点。</p>
+<p><code>ApiModel</code> 还提供三个查找助手：<code>find_module</code>、<code>find_type</code>、
+<code>iter_types</code>。Deep 写作者的 <code>get_symbol</code> 工具正是调用前两个。
+页面规划器遍历模块与类型来决定站点地图。这些方法很短，却防止每个
+调用者自己写一套嵌套循环，并在边界条件下漏掉模块。</p>
+<p><code>PlannedPage</code> 描述一页：稳定的 <code>page_id</code>、<code>PageKind</code>、标题、相对路径、
+顺序、可选的语言与符号限定名、大纲、符号引用。<code>PagePlan</code> 是页的列表
+加上站点标题，并提供 <code>by_id</code>。相对路径一旦写入计划，发射器、写作者、
+校验器、MDWeb 都必须使用同一路径。模型发明文件名，是文档智能体最
+常见的破坏方式之一。LightDocBot 把命名权留在规划器。</p>
+<p>请用 <code>samples/python_toy</code> 在脑中走一遍这些模型如何接力。扫描得到
+<code>calculator/ops.py</code>。解析得到模块 <code>calculator.ops</code>、函数 <code>add</code> 与
+<code>divide</code>、类型 <code>Calculator</code>。规划得到 <code>index.md</code>、<code>python/index.md</code>、
+模块页与类型页。写作先发出带签名的确定性 Markdown。HTTP 结果里的
+<code>module_count</code> 与 <code>page_count</code> 只是这棵接力的摘要。类型从第一秒就
+在场，并不是 FastAPI 后加上去的装饰。</p>
+<h2 id="section-2">3.8 作为嵌套契约的配置模型</h2>
+<p><code>AppSettings</code> 是一棵树，不是一张扁平表。扁平表在二十个键时尚可忍受，
+到了本地端点、云端点、MDWeb、扫描排除目录同时出现时，就会变成
+“所有键都像全局变量”。嵌套让 YAML 可读，也让校验局部化。
+<code>llm.local.base_url</code> 有问题时，你希望在加载配置时失败，而不是在
+MDWeb 做到一半才失败。</p>
+<p><code>LlmEndpointSettings</code> 描述一个 OpenAI 兼容端点：<code>base_url</code>、可选的
+内联 <code>api_key</code>、真正密钥所在的环境变量名 <code>api_key_env</code>、模型 id、
+<code>disable_thinking</code>，以及给厂商特定聊天选项用的 <code>extra_body</code>。默认
+本地 URL 是 <code>http://127.0.0.1:8080/v1</code>。默认模型 id 是占位符
+<code>local-model</code>。<code>config/default.yaml</code> 把真实模型 id 的责任推给
+<code>config/local.yaml</code>。测试会检查默认文件里没有家目录绝对路径，也没有
+把占位密钥写成看起来像真的东西。</p>
+<p><code>LlmSettings</code> 持有模式、温度、<code>max_tokens</code>，以及 <code>local</code> / <code>cloud</code>
+两个端点。默认模式是 <code>local</code>。默认温度 <code>0.2</code>，偏保守，适合文档，
+不适合故事。<code>max_tokens</code> 默认 <code>512</code>，因为小 llama.cpp 窗口必须给
+提示词留位置。云端端点默认指向 <code>https://api.openai.com/v1</code>，并声明
+<code>api_key_env=&quot;OPENAI_API_KEY&quot;</code>。密钥不进 YAML。</p>
+<p><code>MdWebSettings</code> 持有 CLI 路径、可选主题路径、站点标题与页脚。
+<code>cli_path</code> 默认是裸名 <code>Path(&quot;mdweb&quot;)</code>，好让适配器去 <code>PATH</code> 里找。
+配置加载器对这种裸名不做相对解析。这是一个很小但关键的特例：
+把 <code>mdweb</code> 解析成项目根下的相对路径，会得到一个并不存在的文件。</p>
+<p><code>ScanningSettings</code> 列出包含扩展名与排除目录。默认扩展名覆盖
+Python、C# 与常见 C++ 头文件/源文件。排除列表包含 <code>.git</code>、
+<code>node_modules</code>、<code>bin</code>、<code>obj</code>、<code>__pycache__</code>、虚拟环境与构建目录。
+这些默认值是产品意见。你的智能体可能要扫 Rust；那是另一份清单，
+但仍应作为嵌套模型存在，而不是散落在扫描器常量里。</p>
+<p><code>OutputSettings</code> 提供默认 Markdown 与 HTML 目录，相对于项目根。
+<code>AgentSettings</code> 选择写作者模式、写入重试次数、空响应是否跳过、
+以及 compact 提示的上下文字符上限。HTTP generate 体故意不暴露
+<code>writer_mode</code>。那是部署级选择，不是每次请求的玩具开关。把每个内部
+旋钮都放到请求 schema 上，只会制造虚假的灵活性与永久的兼容负担。</p>
+<p>配置模型本身不做文件 I/O。加载发生在 <code>infrastructure/config_loader.py</code>。
+加载器读 YAML、深合并、应用少量环境覆盖，再调用
+<code>AppSettings.model_validate</code>。它并不把 <code>pydantic-settings.BaseSettings</code>
+当作主加载器，尽管依赖里可能出现这个包。从零搭建时值得记住：
+Pydantic 校验与“从环境读设置”是相关习惯，不是同一个强制基类。
+LightDocBot 选择手工分层，因为合并顺序本身就是架构：默认 → 可选
+<code>--config</code> → <code>local.yaml</code> → 环境变量。顺序写错，操作者会追幽灵。</p>
+<p>路径字段在校验之后相对项目根解析。这小小的后处理能避免经典缺陷：
+配置文件“在我机器上能跑”，只因为进程碰巧在正确目录启动。解析后
+可以存在绝对路径；它们不得作为策略进入已提交的 <code>default.yaml</code>。</p>
+<h2 id="section-3">3.9 校验、枚举与默认值</h2>
+<p><code>core/enums.py</code> 里的枚举同时继承 <code>str</code> 与 <code>Enum</code>。这不是炫技。
+字符串枚举在 YAML、JSON、OpenAPI 里都可读，同时在解析时拒绝
+拼写错误。<code>LlmMode</code> 是 <code>local</code> 或 <code>cloud</code>。<code>WriterMode</code> 是
+<code>compact</code> 或 <code>deep</code>。<code>JobStatus</code> 包含五个生命周期值。<code>Language</code>
+包含 <code>python</code>、<code>csharp</code>、<code>cpp</code>、<code>unknown</code>。<code>PageKind</code> 包含
+<code>index</code>、<code>language</code>、<code>module</code>、<code>type</code>。<code>SymbolKind</code> 覆盖模块、
+命名空间、类、接口、结构体、枚举、函数、方法、属性、字段、构造器。</p>
+<p>请看一个教学反例。若你把模式存成自由字符串，下面两行都能通过
+Python 类型检查器的某些宽松设置，却会在运行时分叉：</p>
+<pre><code class="language-python"># 反例：不要这样描述模式
+payload = {&quot;llm_mode&quot;: &quot;loccal&quot;}  # 拼写错误，dict 毫无怨言
+</code></pre>
+<p>换成枚举字段后，Pydantic 会在 <code>model_validate</code> 时失败。失败发生在
+入口，而不是发生在 <code>OpenAiCompatibleProvider</code> 已经准备好发 HTTP
+的那一刻。把易拼错的词做成枚举，是智能体项目里投资回报最高的
+类型工作之一。</p>
+<p>校验出现在三个时刻，不要把它们揉成一团。</p>
+<p>第一时刻是配置加载。YAML 变成 <code>AppSettings</code>。缺节时，嵌套模型的
+<code>default_factory</code> 会补上。类型错误时，进程在启动就退出。这是你
+希望的：错误的本地 URL 不应当等到第一次 generate 才被发现。</p>
+<p>第二时刻是 HTTP 入口。JSON 变成 <code>GenerateRequest</code>。缺必填字段或
+类型无法转换时，FastAPI 自动返回 422，附带 Pydantic 的错误列表。
+你的处理器此时尚未运行。不要为了“友好”而关闭这个行为。友好应当
+体现在错误字段名清晰，而不是体现在接受胡说。</p>
+<p>第三时刻是领域构造之后、编排器之前的额外规则。最典型的一条是
+“该路径必须已经是目录”。Schema 无法单独表达它，因为校验模型时
+不一定能访问文件系统，也不应当让核心模型去访问文件系统。
+LightDocBot 把这条规则放在 FastAPI 处理器里：<code>Path.expanduser()</code>，
+然后 <code>is_dir()</code>，失败则 <code>HTTPException(400)</code>。CLI 则靠 Typer 的
+<code>exists=True, file_okay=False</code> 在更早的地方拦住。同一规则，两处
+表达，但都不住在 Pydantic 模型内部。</p>
+<p>默认值与校验同样重要。布尔开关默认关闭跳过行为，表示完整任务。
+列表默认用 factory 产生空列表，表示“尚无错误”而不是 <code>None</code>。
+可选路径默认 <code>None</code>，表示“请用设置里的默认值”，而不是空字符串。
+空字符串是配置系统里特别阴险的值：它在布尔上下文为假，却不是
+<code>None</code>，路径 API 会对它做出你意料之外的事。加载器会把 YAML 里的
+空密钥规范化成 <code>None</code>。学习这种卫生。</p>
+<h2 id="fastapi-appcontainer">3.10 FastAPI 应用工厂与 AppContainer</h2>
+<p><code>api/app.py</code> 里的 <code>create_app</code> 接受可选的 <code>AppContainer</code>。未提供时，
+它调用 <code>build_container()</code> 自己造一个。工厂把容器放进一个小型闭包
+字典 <code>box</code>，路由从中读取。这个模式谦逊且可测。</p>
+<p>为什么是字典而不是 <code>app.state</code>？两者都能用。LightDocBot 选择闭包
+字典，是因为路由定义在工厂内部，天然能捕获 <code>box</code>。测试可以先构造
+容器，再传入。CLI 的 <code>serve</code> 可以用显式配置路径构建容器并传入。
+没有让导入顺序痛苦的全局单例，也没有在模块顶层创建 FastAPI 实例。
+<code>api/__init__.py</code> 只导出 <code>create_app</code>。导入这个包不会启动服务器，
+也不会读 YAML。这是应用工厂模式最容易被忽略的好处。</p>
+<pre><code class="language-python"># 教学摘录：create_app 的骨架
+from fastapi import FastAPI
+
+from lightdocbot import __version__
+from lightdocbot.composition.container import AppContainer, build_container
+
+
+def create_app(container: AppContainer | None = None) -&gt; FastAPI:
+    app = FastAPI(
+        title=&quot;LightDocBot&quot;,
+        description=&quot;Generate API reference Markdown and HTML from source trees&quot;,
+        version=__version__,
+    )
+    box = {&quot;container&quot;: container or build_container()}
+
+    @app.get(&quot;/health&quot;)
+    def health():
+        ...
+
+    return app
+</code></pre>
+<p>组合本身住在 <code>composition/container.py</code>。<code>AppContainer</code> 是一个
+<code>@dataclass</code>，只持有 <code>settings</code> 与 <code>orchestrator</code>。HTTP 层只需要
+这两样：摘要配置，以及运行任务。扫描器、解析器注册表、发射器、
+校验器、MDWeb 适配器、LLM 工厂都在 <code>build_container</code> 内部构造，
+并注入编排器。API 从不直接看见那些协作者。这正是组合根的意义：
+HTTP 层不应变成第二张接线图。</p>
+<p>请打开 <code>build_container</code>，按行读它创建了什么。顺序本身就是文档：
+先加载设置，再按设置构造扫描器，再注册默认解析器，再构造与设置
+无关的发射器与校验器，再按 MDWeb 设置构造站点生成器，再按 LLM
+设置构造工厂，最后把所有协作者交给 <code>DocumentationOrchestrator</code>。
+若你发现自己想在 <code>api/app.py</code> 里 <code>import ProjectScanner</code>，停下来。
+你正在把组合根拆开，散进传输层。</p>
+<p>测试证明这个边界是值得的。<code>tests/test_api.py</code> 做的事情几乎像一份
+使用说明书：</p>
+<pre><code class="language-python">from fastapi.testclient import TestClient
+
+from lightdocbot.api.app import create_app
+from lightdocbot.composition.container import build_container
+
+
+def test_health_and_generate(python_toy, tmp_path, repo_root):
+    container = build_container()
+    client = TestClient(create_app(container))
+
+    health = client.get(&quot;/health&quot;)
+    assert health.status_code == 200
+    assert health.json()[&quot;status&quot;] == &quot;ok&quot;
+
+    config = client.get(&quot;/config&quot;)
+    assert config.status_code == 200
+    assert config.json()[&quot;llm_mode&quot;] == &quot;local&quot;
+
+    response = client.post(
+        &quot;/generate&quot;,
+        json={
+            &quot;source_root&quot;: str(python_toy),
+            &quot;markdown_dir&quot;: str(tmp_path / &quot;md&quot;),
+            &quot;skip_html&quot;: True,
+            &quot;skip_llm&quot;: True,
+            &quot;project_name&quot;: &quot;python_toy&quot;,
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body[&quot;status&quot;] == &quot;succeeded&quot;
+    assert body[&quot;page_count&quot;] &gt; 0
+</code></pre>
+<p>没有 mock 整个框架。没有启动真实端口。<code>TestClient</code> 在进程内调用
+ASGI 应用。<code>skip_llm</code> 与 <code>skip_html</code> 让测试不依赖模型服务与 MDWeb。
+这是你为自己的智能体 API 编写的第一类测试：确定性路径必须在没有
+网络的情况下为绿。</p>
+<h2 id="healthconfiggenerate">3.11 路由设计：health、config、generate</h2>
+<p>LightDocBot 的 HTTP 表面故意只有三条路由。小不是因为功能少，而是
+因为每个额外端点都会逼出持久化、鉴权、分页或生命周期问题。先把
+三条路由做对，比先画一张“未来微服务”蓝图更有用。</p>
+<p><code>GET /health</code> 回答进程是否存活，以及它声称的版本。负载均衡需要
+这个无聊端点。人类在“服务到底有没有起来”时也需要它。响应模型是
+<code>HealthResponse</code>：<code>status</code> 默认 <code>&quot;ok&quot;</code>，<code>version</code> 来自
+<code>lightdocbot.__version__</code>。它不检查模型服务是否在线，也不检查
+MDWeb 是否安装。那些检查更重，失败含义也不同。把它们塞进 health
+会让编排系统在模型暂时休眠时误杀文档进程。若你需要就绪探针，
+请另做 <code>/ready</code>，并写清它检查什么。</p>
+<p><code>GET /config</code> 返回已脱敏摘要：LLM 模式、本地与云的 base URL、
+MDWeb CLI 路径、默认 Markdown 与 HTML 目录。它不返回 API 密钥，
+不返回 <code>api_key_env</code> 的当前值，不返回 <code>extra_body</code>，不返回写作者
+系统提示。学会安全地公布配置，是智能体设计的一部分。操作者需要
+可见性，以便确认进程连向哪台 llama.cpp。攻击者与随意日志不需要
+密钥。实现上它只是把 <code>box[&quot;container&quot;].settings</code> 的若干字段拷进
+<code>ConfigSummaryResponse</code>。安全来自白名单，而不是来自“我们记得
+删掉密钥”的默契。</p>
+<p><code>POST /generate</code> 才是真正的工作。它接受 <code>GenerateRequest</code>，校验
+源码根，映射为 <code>DocJobRequest</code>，调用 <code>orchestrator.run</code>，再把
+<code>DocJobResult</code> 映射为 <code>GenerateResponse</code>。处理器是同步的 <code>def</code>，
+不是 <code>async def</code>。长文档任务会阻塞这个 worker。此版本没有后台
+任务队列，也没有流式进度通道。这个限制是诚实的。若下一步需要
+异步任务，你已有等待中的 <code>JobStatus</code> 值，但应有意地加入持久化与
+轮询端点，而不是假装 <code>def generate</code> 已经是队列。</p>
+<p>三条路由都声明了 <code>response_model</code>。FastAPI 会用它过滤输出、生成
+OpenAPI、并在返回值形状不对时失败。不要把原始 dict 从路由扔出去。
+你已经为输出准备了模型，就让框架强制它。</p>
+<p>打开浏览器访问 <code>http://127.0.0.1:8000/docs</code>（先跑
+<code>lightdocbot serve</code>）时，你会看到这三条路由的自动文档。这对教学
+很友好。请把它当作契约预览，而不是当作产品 UI。真正的调用者是
+脚本、CI 与内部工具。它们应当依赖 JSON 形状，而不是依赖 HTML 页面。</p>
+<h2 id="section-4">3.12 一次请求的完整生命周期</h2>
+<p>我们把 <code>POST /generate</code> 从套接字到 JSON 再走一遍。请对照
+<code>api/app.py</code> 的 <code>generate</code> 函数，不要只听叙述。</p>
+<p>客户端送来 JSON。也许是这样：</p>
+<pre><code class="language-json">{
+  &quot;source_root&quot;: &quot;samples/python_toy&quot;,
+  &quot;markdown_dir&quot;: &quot;/tmp/ldb-md&quot;,
+  &quot;skip_html&quot;: true,
+  &quot;skip_llm&quot;: true,
+  &quot;project_name&quot;: &quot;python_toy&quot;
+}
+</code></pre>
+<p>FastAPI 先把它解析为 <code>GenerateRequest</code>。若缺 <code>source_root</code>，或
+<code>skip_llm</code> 写成了无法理解的对象，框架在你的代码运行前返回 422。
+错误体包含字段位置与失败原因。这是 Pydantic 通过 FastAPI 送给
+客户端的礼物。不要在处理器里重复做一遍类型检查。</p>
+<p>处理器接着执行 Schema 表达不了的规则。<code>Path(body.source_root)</code>
+得到一个路径对象，<code>expanduser()</code> 让 <code>~/code/foo</code> 可用，然后
+<code>is_dir()</code> 询问文件系统。目录不存在时，抛出 <code>HTTPException</code>，
+状态码 400，detail 里写明路径。注意这里是 400 而不是 404：对
+generate 而言，源码根不是服务器上的 REST 资源，而是请求参数。
+400 表示“你的任务描述无效”。404 会让人以为生成结果丢了。</p>
+<p>可选输出目录若存在，会被 <code>Path(...).resolve()</code> 成绝对路径；若
+JSON 里是 <code>null</code> 或省略，则保持 <code>None</code>，让流水线去用设置默认值。
+<code>project_name</code>、<code>site_title</code>、<code>llm_mode</code>、两个 skip 标志原样拷贝。
+<code>config_path</code> 不出现。</p>
+<p>然后发生真正的工作：<code>box[&quot;container&quot;].orchestrator.run(request)</code>。
+编排器规范化 <code>llm_mode</code>，为本次运行构造写作者与流水线节点，编译
+LangGraph，并用初始状态调用它。图结束时返回带计数、路径、状态、
+消息与错误列表的 <code>DocJobResult</code>。路由把这些字段拷入
+<code>GenerateResponse</code>，路径转成字符串，空路径变成 JSON <code>null</code>。</p>
+<p>成功时 HTTP 200，<code>status</code> 为 <code>succeeded</code>。校验失败时仍然可能是
+HTTP 200，但 <code>status</code> 为 <code>failed</code>，<code>errors</code> 有内容。源码根无效时
+根本没有任务对象，只有 HTTP 400。三种结局请在笔记本上画成表。
+客户端自动化时，应先看 HTTP 码，再看 <code>status</code>，再看 <code>errors</code>。
+把三者混成“非 200 就是失败”，会漏掉已经写了 Markdown 的部分成功。</p>
+<p>下面这段教学代码把映射函数单独写出来。仓库里映射是内联的，因为
+只有一处。若你开始有第二处映射（例如队列消费者），就抽出函数，
+并给它单测。</p>
+<pre><code class="language-python">from pathlib import Path
+
+from fastapi import HTTPException
+
+from lightdocbot.api.schemas import GenerateRequest, GenerateResponse
+from lightdocbot.core.models.job import DocJobRequest, DocJobResult
+
+
+def to_domain(body: GenerateRequest) -&gt; DocJobRequest:
+    source = Path(body.source_root).expanduser()
+    if not source.is_dir():
+        raise HTTPException(
+            status_code=400,
+            detail=f&quot;source_root not found: {source}&quot;,
+        )
+    return DocJobRequest(
+        source_root=source.resolve(),
+        markdown_dir=(
+            Path(body.markdown_dir).resolve() if body.markdown_dir else None
+        ),
+        html_dir=Path(body.html_dir).resolve() if body.html_dir else None,
+        project_name=body.project_name,
+        site_title=body.site_title,
+        llm_mode=body.llm_mode,
+        skip_html=body.skip_html,
+        skip_llm=body.skip_llm,
+    )
+
+
+def to_http(result: DocJobResult) -&gt; GenerateResponse:
+    return GenerateResponse(
+        job_id=result.job_id,
+        status=result.status,
+        message=result.message,
+        markdown_dir=str(result.markdown_dir) if result.markdown_dir else None,
+        html_dir=str(result.html_dir) if result.html_dir else None,
+        project_name=result.project_name,
+        languages=result.languages,
+        module_count=result.module_count,
+        type_count=result.type_count,
+        page_count=result.page_count,
+        errors=result.errors,
+        llm_mode=result.llm_mode,
+    )
+</code></pre>
+<p>抽出之后，FastAPI 处理器可以瘦到三行：映射、运行、映射。瘦不是
+为了好看。瘦是为了让你在代码评审时立刻看见：HTTP 层没有偷偷解析
+Python 文件，也没有偷偷拼提示词。</p>
+<h2 id="section-5">3.13 不向客户端撒谎的错误表达</h2>
+<p>LightDocBot 故意避免巨型异常中间件。Schema 错误归 FastAPI。目录
+错误用 <code>HTTPException</code>。编排器内部几乎一切都被收拢进 <code>DocJobResult</code>。
+未捕获的灾难仍可能逸出，变成默认的 500，但寻常路径更偏好结构化
+失败，而不是把栈追踪甩到客户端脸上。</p>
+<p>这种分层对应三种不同的问题性质。请求根本不成形状，是调用者的错，
+用 422。请求形状对、但指向不存在的源码根，仍是调用者的错，用 400。
+请求合理、任务跑了、校验发现断链或缺失标题，是文档质量问题，用
+200 加 <code>status=failed</code>。模型服务崩溃被编排器抓住，也变成失败的
+结果对象，而不是未处理异常。只有真正出乎意料的 bug——例如组合根
+漏接了依赖——才应当变成 500，因为那时候再假装“任务失败”会掩盖
+编程错误。</p>
+<p>CLI 的语义与 HTTP 略有不同。Typer 在 <code>result.status</code> 不是
+<code>SUCCEEDED</code> 时以退出码 1 离开，即便磁盘上已有 Markdown。CI 问的是
+“文档任务成功了吗？”，不是“是否出现了任何文件？”。HTTP 选择把
+JSON 体当作契约，让调用者自己决定是否把 <code>failed</code> 当成硬错误。
+两种选择都不是普世真理。重要的是选定规则并写清楚。对预期中的
+文档问题默默返回 HTTP 500，比显式的失败任务对象更糟。</p>
+<p>工具循环常常失败。模型服务会抖。校验器会与写作者争论。若每次抖动
+都变成无类型 500，API 消费者无法自动恢复。若每次抖动都变成带错误
+列表的类型化结果，他们可以重试、跳过 HTML，或退回确定性模式。
+LightDocBot 把这条习惯写进编排器：<code>graph.invoke</code> 包在 <code>try/except</code>
+里，异常变成 <code>DocJobResult(status=FAILED, errors=[str(exc)])</code>。
+图若跑完却没有 <code>result</code> 键，同样制造一个失败对象，消息为
+<code>&quot;Pipeline finished without a result&quot;</code>。调用者永远拿到同一类型。</p>
+<p>请自己写一个会失败的请求，观察分层。把 <code>source_root</code> 指向一个
+不存在的目录，你应得到 400。把 JSON 里的 <code>skip_llm</code> 改成列表，
+你应得到 422。指向真实玩具项目但故意破坏输出目录权限，你更可能
+得到 200 加失败状态或 500，取决于异常是否在编排器边界被捕获。
+把观察到的状态码记下来。这比背诵框架文档更能建立直觉。</p>
+<h2 id="typer-cli-fastapi">3.14 Typer CLI 与 FastAPI 如何共用一个门面</h2>
+<p>把 <code>main.py</code> 与 <code>api/app.py</code> 一起打开。CLI 的 <code>generate</code> 构建容器，
+从 Typer 参数构造 <code>DocJobRequest</code>，调用同一个 <code>orchestrator.run</code>，
+再用 Rich 表格打印 <code>DocJobResult</code>。<code>serve</code> 命令构建容器，传入
+<code>create_app</code>，再跑 uvicorn。HTTP 没有第二套文档引擎。配置来自
+启动 <code>serve</code> 时的 YAML，而不是来自每个请求。</p>
+<p>这是你自己项目第一天就应复制的模式。先发明门面方法：
+<code>run(request) -&gt; result</code>。再发明翻译器。CLI 参数是一种翻译。JSON
+是另一种。未来的消息队列消费者可以是第三种。若让 FastAPI 直接调用
+解析器，你最终会在 CLI 里重复那套逻辑并后悔。</p>
+<p>有一处不对称值得再写一遍。CLI 把 <code>--config</code> 同时传给
+<code>build_container</code> 与 <code>DocJobRequest.config_path</code>。HTTP 的 generate
+不接收配置路径。若你想为每个 HTTP 请求换一套 YAML，当前架构会拒绝
+你。拒绝是对的。每请求换配置意味着每请求重建扫描器、解析器、LLM
+客户端，也意味着 <code>/config</code> 摘要不再代表“这个进程的设置”。想要
+多租户配置时，应显式设计配置对象的生命周期，而不是把路径塞进
+generate 体权当解决方案。</p>
+<p>CLI 章会详细讲 Typer。本章只需记住：两个入口的厚度应当相近。
+谁变得更聪明，谁就在偷走编排器的职责。若你发现 <code>generate</code> 路由里
+出现了提示词字符串，或 CLI 里出现了 <code>ast.parse</code>，架构已经在漏水。</p>
+<h2 id="openapi">3.15 OpenAPI、版本与可见的契约</h2>
+<p><code>create_app</code> 把 <code>title</code>、<code>description</code>、<code>version</code> 传给 <code>FastAPI()</code>。
+版本来自 <code>lightdocbot.__version__</code>，当前是 <code>&quot;0.1.0&quot;</code>。health 端点
+返回同一个版本字符串。包、HTTP 应用、健康检查共用一个真相来源。
+不要在 YAML 里再写一个版本号。</p>
+<p>FastAPI 自动生成 OpenAPI。对教学项目这很足够。请打开 <code>/openapi.json</code>
+看一次，确认 <code>GenerateRequest</code> 的 <code>source_root</code> 是 string、
+<code>llm_mode</code> 是枚举、<code>skip_html</code> 默认 false。若你在 schema 里看到
+本不该公开的字段，说明防火墙漏了。OpenAPI 是契约的镜子。经常照。</p>
+<p>可见契约还有一种读者：未来的你。三个月后你想给 generate 加一个
+<code>include_private</code> 开关。先改领域模型还是先改 HTTP 模型？正确顺序是
+先问这是不是每次任务都不同的选择。若是，两边都加，并更新映射。
+若不是，只进 <code>AgentSettings</code>，HTTP 保持沉默。契约变大很容易，变小
+很难。默认保持小。</p>
+<h2 id="api">3.16 从零搭建一个迷你同类 API</h2>
+<p>本节带你用手写一个更小的孪生系统，只为把本章的决定再做一遍。
+它不扫描真实语言，只“扫描”一个目录里有多少 <code>.py</code> 文件，然后返回
+结果。完成后请把它扔掉或留作笔记。目标是肌肉记忆，不是新的产品。</p>
+<p>第一步，只写领域模型。不要 import FastAPI。</p>
+<pre><code class="language-python"># mini_job.py
+from pathlib import Path
+from uuid import uuid4
+
+from pydantic import BaseModel, Field
+
+
+class CountRequest(BaseModel):
+    source_root: Path
+    skip_hidden: bool = True
+
+
+class CountResult(BaseModel):
+    job_id: str = Field(default_factory=lambda: str(uuid4()))
+    file_count: int = 0
+    message: str | None = None
+    errors: list[str] = Field(default_factory=list)
+</code></pre>
+<p>第二步，写一个门面。它只认识领域模型。</p>
+<pre><code class="language-python"># mini_orch.py
+from pathlib import Path
+
+from mini_job import CountRequest, CountResult
+
+
+class Counter:
+    def run(self, request: CountRequest) -&gt; CountResult:
+        root = request.source_root
+        if not root.is_dir():
+            return CountResult(
+                message=&quot;source_root is not a directory&quot;,
+                errors=[str(root)],
+            )
+        files = [
+            p
+            for p in root.rglob(&quot;*.py&quot;)
+            if not (request.skip_hidden and any(part.startswith(&quot;.&quot;) for part in p.parts))
+        ]
+        return CountResult(file_count=len(files), message=&quot;ok&quot;)
+</code></pre>
+<p>第三步，才写 HTTP schema 与工厂。</p>
+<pre><code class="language-python"># mini_api.py
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+
+from mini_job import CountRequest
+from mini_orch import Counter
+
+
+class CountBody(BaseModel):
+    source_root: str
+    skip_hidden: bool = True
+
+
+class CountOut(BaseModel):
+    job_id: str
+    file_count: int
+    message: str | None = None
+    errors: list[str]
+
+
+def create_mini(counter: Counter | None = None) -&gt; FastAPI:
+    app = FastAPI(title=&quot;MiniCounter&quot;)
+    box = {&quot;counter&quot;: counter or Counter()}
+
+    @app.post(&quot;/count&quot;, response_model=CountOut)
+    def count(body: CountBody) -&gt; CountOut:
+        source = Path(body.source_root).expanduser()
+        if not source.is_dir():
+            raise HTTPException(status_code=400, detail=&quot;not a directory&quot;)
+        result = box[&quot;counter&quot;].run(
+            CountRequest(source_root=source.resolve(), skip_hidden=body.skip_hidden)
+        )
+        return CountOut(
+            job_id=result.job_id,
+            file_count=result.file_count,
+            message=result.message,
+            errors=result.errors,
+        )
+
+    return app
+</code></pre>
+<p>把这三步与 LightDocBot 对照。你已经复现了：领域与 HTTP 分离、
+应用工厂、闭包注入、400 与结果对象两种失败、测试可注入门面。
+缺的只是规模。规模不应当改变这个形状。</p>
+<p>用 <code>TestClient</code> 给迷你 API 写两个测试：一个指向 <code>samples/python_toy</code>，
+断言 <code>file_count &gt; 0</code>；一个指向不存在的路径，断言 400。当你能不看
+LightDocBot 源码写出这两个测试时，本章的骨架已经进了手感。</p>
+<h2 id="lightdocbot">3.17 常见错误，以及 LightDocBot 如何躲开它们</h2>
+<p>把 HTTP 模型与领域模型合成一个。这是最常见的错误。它在第一周显得
+干练，在第一轮路径 bug 时开始发臭。LightDocBot 用两份清单加一个
+内联映射来躲开。</p>
+<p>让路由直接 new 解析器、直接读文件、直接调模型。这会把组合根搬进
+传输层。测试必须启动半个宇宙。LightDocBot 的路由只认识容器。</p>
+<p>把密钥放进 <code>/config</code>。操作者会感谢你的“完整可见性”，直到日志系统
+把响应存下来。LightDocBot 用白名单字段。</p>
+<p>用 500 表示校验失败。调用者无法区分“程序 bug”与“文档还差几个
+标题”。LightDocBot 让任务对象携带错误列表。</p>
+<p>在 Pydantic 模型里做文件系统访问。模型突然变得不可在没有磁盘的
+环境里构造，单元测试开始需要临时目录。LightDocBot 把 <code>is_dir()</code>
+留在处理器。</p>
+<p>忽略可变默认值。<code>errors: list[str] = []</code> 会让两次任务共享同一列表。
+第一次失败的错误会鬼打墙似地出现在第二次成功的结果里。使用
+<code>Field(default_factory=list)</code>。</p>
+<p>把枚举写成自由字符串。YAML 里的一次拼写错误会变成一次昂贵的运行。
+使用 <code>(str, Enum)</code>。</p>
+<p>为每个内部开关增加 HTTP 字段。OpenAPI 变成设置文件的劣质复制。
+LightDocBot 把写作者模式留在 YAML。</p>
+<p>启动时在模块顶层创建全局 <code>app = FastAPI()</code> 并立刻 <code>build_container()</code>。
+导入测试工具也会加载 YAML、解析路径、也许还去碰 <code>.env</code>。应用工厂
+把副作用推迟到显式调用。</p>
+<p>假装同步 <code>generate</code> 已经是任务队列。客户端超时后重试，你会得到两份
+互相覆盖的 Markdown。若需要异步，显式加入存储与 <code>job_id</code> 查询。
+枚举已经为你留了 <code>pending</code> 与 <code>running</code>。</p>
+<h2 id="section-6">3.18 配置摘要为什么必须是白名单</h2>
+<p>再花一节只谈 <code>/config</code>。智能体项目的配置往往包含四类东西：可以
+公开的部署事实、不能公开的密钥、太大而无用的提示词、以及只对
+调试有意义的调参。把四类东西一股脑序列化，是最省事的实现，也是
+最常见的泄漏。</p>
+<p>LightDocBot 公开的是：当前 LLM 模式、两个 base URL、MDWeb CLI 路径、
+两个默认输出目录。操作者足以回答“我连的是本地还是云？输出会写到
+哪？”。不公开的是：<code>api_key</code>、环境变量里读到的实际密钥、
+<code>extra_body</code>、<code>disable_thinking</code> 的细节、写作者系统提示、扫描排除
+列表的完整拷贝。后几项并非都是机密，但把它们放进一个“配置摘要”
+端点，会让摘要不再摘要。</p>
+<p>白名单还有测试价值。<code>test_health_and_generate</code> 只断言
+<code>llm_mode == &quot;local&quot;</code>。它不把整个 settings 树拍成快照。快照会在
+每次加字段时破碎，却测不出泄漏。断言少而准，比巨大快照更接近
+产品意图。</p>
+<p>若你扩展这个端点，请先写一句产品句子：“操作者需要看见 X，以便
+完成 Y。”写不出来就不要加字段。能写出来，再把它加入
+<code>ConfigSummaryResponse</code>，并补一个断言。</p>
+<h2 id="uvicorn">3.19 同步处理器、uvicorn 与阻塞</h2>
+<p><code>generate</code> 是普通函数。uvicorn 默认每个 worker 能并发处理多个
+异步请求，但同步函数会跑在线程池里，长任务仍会占用一个线程直到
+结束。对本地文档工具这通常可接受：操作者一次跑一个仓库，宁愿
+等待完整结果，也不愿先拿到一个“进行中”的 id 再轮询。</p>
+<p>不可接受的情况是：你把同一个进程既当 HTTP API，又当别人的健康
+检查目标，而 generate 可能跑十分钟。health 被堵住时，编排系统会
+以为实例死了。缓解方式有几种，本章只要求你认识问题，不要求你
+实现。一是把 generate 放到单独的 worker 进程。二是真的引入后台
+任务。三是诚实文档：README 写明“这是同步 API，请在客户端设足够
+超时”。LightDocBot 目前走第三条，配上 CLI 这条不必超时策略的路。</p>
+<p>不要为了“看起来现代”而把处理器改成 <code>async def</code>，却在里面调用
+同步的 <code>orchestrator.run</code>。那会阻塞事件循环，比同步 <code>def</code> 更糟。
+异步是传染性的。要么编排器整体异步，要么入口保持同步。混着来
+只是把阻塞藏进 <code>await</code> 语法里。</p>
+<h2 id="section-7">3.20 与第 2 章架构的对应</h2>
+<p>回到第 2 章的同心圆。圆心是 <code>DocJobRequest</code>、<code>DocJobResult</code>、
+<code>AppSettings</code>、<code>ApiModel</code>。这些类型不知道 FastAPI。外一圈是
+<code>DocumentationOrchestrator.run</code>。再外一圈是组合根。最外缘才是
+<code>create_app</code> 与 Typer。依赖指向圆心：<code>api/app.py</code> 导入核心模型与
+容器，核心模型不导入 <code>fastapi</code>。</p>
+<p>用 grep 亲自确认一次。在 <code>core/</code> 下搜索 <code>fastapi</code>、<code>typer</code>、
+<code>httpx</code>，你不应命中。在 <code>api/</code> 下搜索 <code>ProjectScanner</code> 或
+<code>ChatOpenAI</code>，你也不应命中。边界测试不必自动化也能做：眼睛加上
+搜索。当某次重构打破规则，CI 可以日后加 import-linter；教学仓库
+先用纪律与代码评审。</p>
+<p>配置分层也在这一章落地。<code>AppSettings</code> 只是形状。<code>load_settings</code>
+才是分层算法。API 进程在 <code>create_app</code> 或 <code>serve</code> 时加载一次。
+请求期间形状冻结。这解释了为何 generate 不带 <code>config_path</code>。
+架构章里的句子，在这里变成了字段的缺席。缺席是设计。</p>
+<h2 id="section-8">3.21 练习</h2>
+<p>练习一。设计、不必急着实现一个 <code>GET /jobs/{job_id}</code> 端点，用来
+摘要某次已完成的任务。决定响应里该有什么：计数、路径、状态、
+错误，也许还有是否使用了 LLM 增强。决定绝不能有什么：原始提示词、
+API 密钥、整篇 Markdown。决定端点是否需要存储，因为当前编排器
+返回结果后就忘掉它。把“需要存储”写成一段话，看看它如何倒逼
+<code>JobStatus.RUNNING</code> 与取消语义。练习的意义是让你感受到“再加一条
+路由”会多快逼出第 2 章早已预见的生命周期问题。</p>
+<p>练习二。为 <code>GenerateRequest</code> 设想一个新字段 <code>include_private: bool</code>。
+列出你必须改动的文件：schema、领域请求、规划器或解析器、测试、
+OpenAPI 观感。再列出你不应改动的文件。若清单里出现了 compact 提示
+词或 MDWeb 适配器，说明字段的含义还没想清。</p>
+<p>练习三。写一个失败测试：对 <code>/generate</code> POST 一个缺少 <code>source_root</code>
+的 JSON，断言 422。再写一个：<code>source_root</code> 指向文件而不是目录，
+断言 400。最后写一个：指向 <code>samples/python_toy</code> 且 <code>skip_llm</code> 与
+<code>skip_html</code> 为真，断言 200 且 <code>page_count &gt; 0</code>。把这三个测试当成
+API 的最小契约套件。</p>
+<p>练习四。把迷你计数 API 的领域模型改成也返回语言猜测：根据扩展名
+填 <code>languages: list[str]</code>。不要让 FastAPI 路由自己猜语言。语言猜测
+属于门面或扫描器。完成后对照 LightDocBot 的 <code>ProjectScanResult.languages</code>，
+看你的字段命名是否仍与传输层纠缠。</p>
+<p>练习五。阅读 <code>tests/test_config_loader.py</code>。解释为什么测试禁止
+<code>default.yaml</code> 出现 <code>/Users/</code> 与 <code>Desktop/</code>。写三句话说明：运行时
+绝对路径可以存在，策略性的已提交绝对路径不可以。把这三句话贴在
+你自己项目的配置目录 README 里。</p>
+<h2 id="section-9">3.22 本章小结，以及通向第 4 章的桥</h2>
+<p>本章的中心句很短。Pydantic 描述形状。FastAPI 翻译形状。编排器
+执行形状。三句话叠在一起，才是“智能体的 API”。缺第一句，你会
+得到字典雾。缺第二句，领域层会感染传输细节。缺第三句，路由会
+变成第二套引擎。</p>
+<p>请确认你能用自己的话讲清这些事实：<code>GenerateRequest</code> 使用字符串
+路径，<code>DocJobRequest</code> 使用 <code>Path</code>；<code>config_path</code> 属于 CLI 记录，
+不属于 HTTP；<code>/config</code> 是白名单；<code>/health</code> 不探测模型；generate
+是同步的；校验失败可以是 HTTP 200 加 <code>status=failed</code>；测试注入
+<code>AppContainer</code> 并使用 <code>TestClient</code>；核心模型覆盖任务、配置、扫描、
+符号与页面计划。</p>
+<p>当你能解释为何 <code>GenerateRequest</code> 不是 <code>DocJobRequest</code>、为何
+<code>/config</code> 要脱敏、为何 CLI 与 API 共用一个编排器时，你就准备好
+进入第 4 章了。在那里，类型化的任务会变成阶段之图。LangChain
+只出现在真正需要聊天消息的地方。LangGraph 则给扫描、解析、规划、
+写作、校验、渲染这些动词以名字。FastAPI 不会消失，它会安静地
+站在图的外面，继续做它最擅长的事：把 JSON 变成 <code>DocJobRequest</code>，
+再把 <code>DocJobResult</code> 变成 JSON。
+)</p>
+</div>
+          <footer class="doc-footer">
+            <p>Generated by MDWeb for LightDocBot ebook</p>
+          </footer>
+        </article>
+
+        
+                <aside class="toc" aria-label="On this page">
+                  <p class="toc-title">On this page</p>
+                  <ul>
+                    
+                        <li class="toc-h1">
+                          <a href="#3-lightdocbot-fastapi-pydantic">第 3 章 — LightDocBot 中的 FastAPI 与 Pydantic</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#31">3.1 先有形状，再有路由</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#32-api-schema-pydantic">3.2 为什么核心模型与 API Schema 都用 Pydantic</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#33-pydantic-v2">3.3 十分钟理解 Pydantic v2 的课堂用法</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#34-coremodels">3.4 领域模型地图：core/models 里住着什么</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#35-docjobrequest">3.5 逐字段阅读 DocJobRequest</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#36-docjobresult">3.6 逐字段阅读 DocJobResult</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#37">3.7 扫描、符号与页面：其余核心模型</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#38">3.8 作为嵌套契约的配置模型</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#39">3.9 校验、枚举与默认值</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#310-fastapi-appcontainer">3.10 FastAPI 应用工厂与 AppContainer</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#311-healthconfiggenerate">3.11 路由设计：health、config、generate</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#312">3.12 一次请求的完整生命周期</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#313">3.13 不向客户端撒谎的错误表达</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#314-typer-cli-fastapi">3.14 Typer CLI 与 FastAPI 如何共用一个门面</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#315-openapi">3.15 OpenAPI、版本与可见的契约</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#316-api">3.16 从零搭建一个迷你同类 API</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#317-lightdocbot">3.17 常见错误，以及 LightDocBot 如何躲开它们</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#318">3.18 配置摘要为什么必须是白名单</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#319-uvicorn">3.19 同步处理器、uvicorn 与阻塞</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#320-2">3.20 与第 2 章架构的对应</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#321">3.21 练习</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#322-4">3.22 本章小结，以及通向第 4 章的桥</a>
+                        </li>
+                        
+                  </ul>
+                </aside>
+                
+      </main>
+    </div>
+  </div>
+  <script src="assets/vendor/mermaid.min.js"></script>
+  <script src="assets/vendor/highlight.min.js"></script>
+  <script src="assets/js/site.js"></script>
+</body>
+</html>

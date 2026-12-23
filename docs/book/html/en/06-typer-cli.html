@@ -1,0 +1,1842 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Typer CLI as an Agent Entry Point · LightDocBot Design Ebook</title>
+  <meta name="description" content="Generated documentation site">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/vendor/atom-one-dark.min.css">
+</head>
+<body>
+  <div class="site">
+    <header class="topbar">
+      <button class="sidebar-toggle" id="sidebar-toggle" aria-label="Toggle navigation">☰</button>
+      <a href="index.html" class="brand">LightDocBot Design Ebook</a>
+      <div class="search-wrap">
+        <input type="search" id="search" placeholder="Search docs…" autocomplete="off">
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="sidebar" id="sidebar">
+        <nav class="nav" aria-label="Documentation">
+          <ul class="nav-list">
+            
+                        <li class="nav-item depth-0">
+                          
+                            <a href="index.html" class="nav-link">LightDocBot Design Ebook</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="00-front-matter.html" class="nav-link">Front Matter</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="01-overview.html" class="nav-link">Overview of LightDocBot</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="02-architecture.html" class="nav-link">High-Level Architecture</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="03-fastapi-pydantic.html" class="nav-link">FastAPI and Pydantic Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="04-langchain-langgraph.html" class="nav-link">LangChain and LangGraph Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="05-deepagents.html" class="nav-link">DeepAgents Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0 is-active">
+                          
+                            <a href="06-typer-cli.html" class="nav-link">Typer CLI as an Agent Entry Point</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="07-llamacpp-llm.html" class="nav-link">llama.cpp and OpenAI-Compatible LLM Adapters</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="08-mdweb-config.html" class="nav-link">MDWeb, Markdown Sites, and Safe Configuration</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="09-patterns-orchestration.html" class="nav-link">Architecture Patterns and Agent Orchestration</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="10-language-parsers.html" class="nav-link">Language Parser Mechanisms</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="11-doc-generation.html" class="nav-link">How API Documentation Is Generated</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="99-back-matter.html" class="nav-link">Back Matter</a>
+                            
+                        </li>
+                        
+          </ul>
+        </nav>
+      </aside>
+
+      <main class="content">
+        <article class="doc">
+          <header class="doc-header">
+            <h1>Typer CLI as an Agent Entry Point</h1>
+          </header>
+          <div class="doc-body"><h1 id="chapter-5b-typer-cli-as-an-agent-entry-point">Chapter 5b — Typer CLI as an Agent Entry Point</h1>
+<p>A documentation agent that only exists as a Python import is unfinished.
+Operators need a command they can type, script into CI, and teach a
+teammate in thirty seconds. LightDocBot uses Typer for that surface, but
+the library is not the design lesson. The lesson is that the CLI must
+remain a thin translator into <code>DocJobRequest</code> and must never become a
+second documentation engine with its own parsing shortcuts and prompt
+experiments.</p>
+<p>If you are building from scratch, treat this chapter as the moment you
+finally expose the facade you invented in Chapter 2. Until
+<code>DocumentationOrchestrator.run</code> works from a unit test, CLI sugar only
+hides incomplete architecture. The file you will live in for the next
+several sections is <code>src/lightdocbot/main.py</code>. It is short on purpose.
+Your job as a reader is not to memorize Typer's option types. Your job is
+to see how a beginner-friendly command line can still respect ports,
+settings, and a single job contract.</p>
+<p>This chapter assumes you have never shipped a CLI for an agent before.
+That is a good place to start. Many people meet Typer after they have
+already stuffed business logic into a <code>if __name__ == &quot;__main__&quot;</code> block,
+and they treat the framework as a prettier <code>argparse</code>. LightDocBot
+treats Typer as a translator. The verbs on the command line are
+operator verbs. The nouns inside the process are domain objects. Mixing
+those two vocabularies is how CLIs become unmaintainable.</p>
+<h2 id="b.1-first-principles-a-command-is-a-translation-not-a-program">5b.1 First principles: a command is a translation, not a program</h2>
+<p>Imagine you sit down at a terminal and type a sentence to a robot:</p>
+<pre><code class="language-text">lightdocbot generate samples/python_toy --skip-llm --name python_toy
+</code></pre>
+<p>A beginner often thinks the sentence <em>is</em> the program. They picture
+<code>generate</code> walking the tree, parsing Python, writing Markdown, and
+printing a table. That picture is emotionally true — it is what you
+observe — and architecturally false. The sentence is an <em>intent</em>.
+Something must turn that intent into a typed request, hand the request
+to a facade that already knows how to run a documentation job, and then
+turn the result back into something a human or a shell can use.</p>
+<p>That three-step shape is the whole CLI:</p>
+<ol>
+<li>Parse operator intent into values Typer already validated.</li>
+<li>Construct a <code>DocJobRequest</code> and an <code>AppContainer</code>.</li>
+<li>Project a <code>DocJobResult</code> into Rich output and an exit code.</li>
+</ol>
+<p>If you keep those three steps and refuse to add a fourth (&quot;also parse
+the source tree here because it is convenient&quot;), you will have a CLI
+you can still explain a year later. If you add the fourth step, you
+will have two products that drift.</p>
+<p>Here is a teaching sketch of the same idea without LightDocBot's real
+types. It is invented, but it is the shape you should feel in your
+hands before we open <code>main.py</code>.</p>
+<pre><code class="language-python"># teaching_cli_shape.py — invented sketch, not shipped in LightDocBot
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass
+class JobRequest:
+    source_root: Path
+    skip_llm: bool
+
+
+@dataclass
+class JobResult:
+    ok: bool
+    message: str
+
+
+def run_job(request: JobRequest) -&gt; JobResult:
+    &quot;&quot;&quot;Pretend this is DocumentationOrchestrator.run.&quot;&quot;&quot;
+    if not request.source_root.is_dir():
+        return JobResult(ok=False, message=&quot;missing source&quot;)
+    return JobResult(ok=True, message=f&quot;documented {request.source_root}&quot;)
+
+
+def generate(source: Path, skip_llm: bool) -&gt; None:
+    &quot;&quot;&quot;CLI adapter: translate flags, call facade, print, exit.&quot;&quot;&quot;
+    request = JobRequest(source_root=source.resolve(), skip_llm=skip_llm)
+    result = run_job(request)
+    print(result.message)
+    raise SystemExit(0 if result.ok else 1)
+</code></pre>
+<p>Notice what <code>generate</code> does not do. It does not import a parser. It
+does not format Markdown. It does not decide which model to load. It
+only translates. LightDocBot's real <code>generate_cmd</code> is that function
+with Typer decorations, Rich output, and a few more fields.</p>
+<h3 id="misconception-the-cli-is-the-application">Misconception: &quot;The CLI is the application&quot;</h3>
+<p>This misconception is so common it deserves a name. A new agent author
+opens a blank repo and writes <code>cli.py</code> first because a command feels
+like progress. Then the command grows a scanner. Then it grows a
+prompt. Then a teammate wants an HTTP API and copies half of <code>cli.py</code>
+into FastAPI. Now two entry points disagree about exclude directories.</p>
+<p>LightDocBot inverts that order. Chapter 2 invented the facade.
+Chapter 3 invented HTTP as one translator. This chapter invents the
+terminal as another translator. Both translators call
+<code>container.orchestrator.run(request)</code>. Neither translator owns parsers.</p>
+<p>If you catch yourself thinking &quot;I will just parse Python in <code>main.py</code>
+for a demo,&quot; stop. A demo that teaches the wrong seam is worse than no
+demo. Write a unit test that constructs <code>DocJobRequest</code> by hand and
+calls <code>run</code>. Then wrap that working call in Typer.</p>
+<h2 id="b.2-why-typer-and-what-typer-is-not">5b.2 Why Typer, and what Typer is not</h2>
+<p>Typer is LightDocBot’s rim translator for the shell. You write an
+ordinary Python function with type hints; Typer reads those hints,
+builds help text, converts argv strings into <code>Path</code>, <code>bool</code>, and enum
+values, then calls your function. It sits on top of Click. You do not
+need to know Click to read LightDocBot, but you should know Typer is not
+a workflow engine, not a dependency injection container, and not a
+substitute for Pydantic domain models.</p>
+<p>A beginner sometimes asks whether they should put <em>all</em> validation in
+Typer because Typer already validates <code>exists=True</code> on a path. The
+answer is no. Typer validates <em>operator input at the rim</em>. Pydantic
+validates <em>domain meaning inside the process</em>. FastAPI validates <em>JSON
+at a different rim</em>. Those three checks overlap on purpose. They are
+not competing for a single &quot;validation&quot; trophy.</p>
+<pre><code class="language-python"># rim_versus_domain.py — invented contrast
+import typer
+from pathlib import Path
+
+app = typer.Typer()
+
+
+@app.command()
+def generate(
+    source: Path = typer.Argument(..., exists=True, file_okay=False),
+) -&gt; None:
+    # Rim: Typer already refused a missing path and a plain file.
+    # Domain: the orchestrator still decides what &quot;a documentation job&quot; means.
+    print(f&quot;would document {source}&quot;)
+</code></pre>
+<p>If you later call the orchestrator from a unit test, Typer is not in
+the picture. The domain still needs a <code>Path</code> that is a directory. The
+FastAPI handler in <code>api/app.py</code> repeats a directory check because JSON
+clients never passed through Typer. Duplicating <em>rim</em> checks is
+healthy. Duplicating <em>pipeline</em> logic is not.</p>
+<h3 id="try-this-feel-typer-before-you-trust-it">Try this: feel Typer before you trust it</h3>
+<p>Create a throwaway file anywhere outside the package, or just read this
+snippet and predict the help text. You do not need to install extra
+tools. After you install LightDocBot in editable mode, you already
+have Typer.</p>
+<pre><code class="language-python"># try_typer_help.py — invented teaching snippet
+import typer
+
+app = typer.Typer(help=&quot;Tiny demo so you can see help text.&quot;)
+
+
+@app.command()
+def ping(name: str = typer.Option(&quot;world&quot;, &quot;--name&quot;, help=&quot;Who to greet&quot;)) -&gt; None:
+    &quot;&quot;&quot;Print a greeting. Docstrings become command help.&quot;&quot;&quot;
+    print(f&quot;pong {name}&quot;)
+
+
+if __name__ == &quot;__main__&quot;:
+    app()
+</code></pre>
+<p>Run it with <code>python try_typer_help.py --help</code> and then
+<code>python try_typer_help.py ping --help</code>. Notice that the function
+docstring became the command description and <code>--name</code> appeared with
+your help string. LightDocBot's <code>generate</code> command is the same trick
+at a larger scale. Once you have seen help generated from annotations,
+you will stop treating <code>main.py</code> as mysterious.</p>
+<h2 id="b.3-walking-main.py-from-the-first-import">5b.3 Walking <code>main.py</code> from the first import</h2>
+<p>Open <code>src/lightdocbot/main.py</code>. The module docstring is one sentence:
+&quot;Typer CLI entry point for LightDocBot.&quot; That sentence is a design
+constraint. If you ever feel the urge to add a second paragraph of
+module docstring that explains parsers, you are in the wrong file.</p>
+<p>The imports split into three groups, and the groups matter.</p>
+<pre><code class="language-python">from __future__ import annotations
+
+import logging
+from pathlib import Path
+from typing import Optional
+
+import typer
+import uvicorn
+from rich.console import Console
+from rich.table import Table
+
+from lightdocbot import __version__
+from lightdocbot.api.app import create_app
+from lightdocbot.composition.container import build_container
+from lightdocbot.core.enums import JobStatus, LlmMode
+from lightdocbot.core.models.job import DocJobRequest
+</code></pre>
+<p>The first group is the language. <code>logging</code> is here because the global
+<code>--verbose</code> flag needs a home. <code>Path</code> is here because every serious
+CLI argument about files should be a path object, not a raw string you
+hope is a path.</p>
+<p>The second group is presentation and process hosting. Typer parses.
+Rich prints. Uvicorn serves. None of those libraries know what an
+<code>ApiModel</code> is.</p>
+<p>The third group is LightDocBot's own rim. <code>__version__</code> is a string in
+<code>lightdocbot/__init__.py</code>, currently <code>0.1.0</code>. <code>create_app</code> is the
+FastAPI factory from Chapter 3. <code>build_container</code> is the composition
+root from Chapter 2. <code>DocJobRequest</code> is the domain input. <code>JobStatus</code>
+and <code>LlmMode</code> are enums so the CLI cannot invent a fourth mode by
+typo.</p>
+<p>What is missing from the import list is the real lesson. There is no
+<code>ProjectScanner</code>. There is no <code>MarkdownSiteBuilder</code>. There is no
+<code>ChatOpenAI</code>. There is no LangGraph. Those absences are the architecture
+working. When the pipeline later gains a metrics node or a new
+validator rule, this file usually needs no change.</p>
+<h3 id="misconception-a-short-file-is-an-incomplete-file">Misconception: &quot;A short file is an incomplete file&quot;</h3>
+<p>Beginners pad CLIs because short files feel unfinished. They add
+banner art, they add extra subcommands that duplicate settings, they
+add a <code>--debug-dump-ast</code> flag that pretty-prints parser internals.
+Resist that. A 128-line entry point that maps flags to a request is
+more professional than a 800-line entry point that reimplements the
+product.</p>
+<p>LightDocBot's <code>main.py</code> is roughly 128 lines including blanks. If your
+fork's CLI is three times that size, ask which of the extra lines are
+translation and which are a second engine.</p>
+<h2 id="b.4-constructing-the-typer-application-object">5b.4 Constructing the Typer application object</h2>
+<p>The next lines create the application and a Rich console.</p>
+<pre><code class="language-python">app = typer.Typer(
+    name=&quot;lightdocbot&quot;,
+    help=&quot;Generate API reference docs (Markdown + HTML via MDWeb) from source trees.&quot;,
+    add_completion=False,
+)
+console = Console()
+</code></pre>
+<p><code>name</code> is what help text calls the program. It should match the
+console script in <code>pyproject.toml</code>, which we will read later. <code>help</code> is
+the one-line pitch an operator sees first. <code>add_completion=False</code>
+keeps the command surface small for a teaching project. Shell
+completion is useful in large CLIs; it is noise while you are still
+learning how commands map to jobs.</p>
+<p>The <code>Console</code> is a Rich object. LightDocBot prints through <code>console</code>
+instead of <code>print</code> so tables, colors, and markup work in terminals
+that support them and degrade reasonably where they do not. A machine
+that must parse output should not scrape this console. We will return
+to that contract when we discuss exit codes and a possible <code>--json</code>
+flag.</p>
+<p>Keep one console for the process. Creating a new <code>Console()</code> inside
+every command works, but a module-level console makes tests easier to
+patch and keeps markup style consistent.</p>
+<pre><code class="language-python"># one_console.py — invented habit
+from rich.console import Console
+
+console = Console()
+
+
+def banner(version: str) -&gt; None:
+    console.print(f&quot;[bold]LightDocBot[/bold] v{version}&quot;)
+</code></pre>
+<h2 id="b.5-global-callbacks-logging-and-the-verbose-flag">5b.5 Global callbacks, logging, and the <code>--verbose</code> flag</h2>
+<p>Before any subcommand runs, Typer can call a callback. LightDocBot
+uses that hook to configure logging from a single flag.</p>
+<pre><code class="language-python">def _configure_logging(verbose: bool) -&gt; None:
+    level = logging.DEBUG if verbose else logging.INFO
+    logging.basicConfig(
+        level=level,
+        format=&quot;%(asctime)s %(levelname)s [%(name)s] %(message)s&quot;,
+    )
+
+
+@app.callback()
+def main_callback(
+    verbose: bool = typer.Option(False, &quot;--verbose&quot;, &quot;-v&quot;, help=&quot;Enable debug logging&quot;),
+) -&gt; None:
+    _configure_logging(verbose)
+</code></pre>
+<p>This is easy to skip because it looks like plumbing. It is one of the
+most operator-friendly lines in the repository. The compact writer
+logs when it updates a page. The MDWeb adapter logs the command it
+invokes. The OpenAI-compatible provider logs the mode, model, base
+URL, and <code>max_tokens</code> when it creates a chat model. None of those
+messages appear at INFO with enough detail for a tough debug session.
+<code>--verbose</code> raises the root logger to DEBUG and suddenly the process
+narrates itself.</p>
+<p>The format string includes time, level, logger name, and message. The
+logger name is how you see <em>which subsystem</em> spoke:
+<code>lightdocbot.infrastructure.llm.openai_compatible</code> versus
+<code>lightdocbot.infrastructure.mdweb.cli_adapter</code>. That is much more
+useful than a pile of <code>print(&quot;here&quot;)</code> statements in <code>main.py</code>.</p>
+<h3 id="misconception-i-will-add-print-statements-to-the-cli-instead">Misconception: &quot;I will add print statements to the CLI instead&quot;</h3>
+<p>When a job fails, a beginner prints extra fields in <code>generate_cmd</code>.
+That habit does not scale. The failure is often inside a writer or a
+subprocess, not in the adapter. Configure logging once, use loggers in
+adapters, and keep the CLI output table stable so humans can scan it.</p>
+<h3 id="try-this-run-the-same-job-twice">Try this: run the same job twice</h3>
+<p>From the repository root, after installing the package:</p>
+<pre><code class="language-text">lightdocbot generate samples/python_toy --skip-llm --skip-html --name python_toy
+lightdocbot --verbose generate samples/python_toy --skip-llm --skip-html --name python_toy
+</code></pre>
+<p>Compare the two transcripts. The first should be mostly the banner, a
+source line, an LLM mode line, and a result table. The second should
+add timestamped DEBUG and INFO lines from named loggers. If <code>--verbose</code>
+changes the <em>table</em>, you have mixed logging with presentation. It
+should change the <em>log stream</em> only.</p>
+<p>Notice the placement of <code>--verbose</code>. It is a global option on the
+callback, so it comes before the subcommand in the usual Typer style:
+<code>lightdocbot --verbose generate ...</code>. If you put it after <code>generate</code>
+and the command does not define its own <code>--verbose</code>, Typer will
+complain. That is not a LightDocBot quirk. It is how grouped commands
+work. Teach yourself the difference now so you do not invent a second
+verbose flag on <code>generate</code> later.</p>
+<h2 id="b.6-the-version-command-as-a-trust-check">5b.6 The <code>version</code> command as a trust check</h2>
+<pre><code class="language-python">@app.command(&quot;version&quot;)
+def version_cmd() -&gt; None:
+    &quot;&quot;&quot;Print the package version.&quot;&quot;&quot;
+    console.print(__version__)
+</code></pre>
+<p>This looks too small to teach. It is the command you run when two
+virtual environments are lying to you. You think you installed your
+fork. You actually ran a different <code>lightdocbot</code> on <code>PATH</code>. Printing
+<code>0.1.0</code> from <code>lightdocbot.__version__</code> is the cheapest way to see
+which package Python imported.</p>
+<p>The function is named <code>version_cmd</code> because <code>version</code> is a nice
+command name and a slightly awkward Python identifier next to the
+dunder. Typer's <code>@app.command(&quot;version&quot;)</code> sets the operator-facing
+name independently of the function name. That split is worth copying:
+use a legal, clear Python name; use a short verb for the shell.</p>
+<pre><code class="language-text">lightdocbot version
+</code></pre>
+<p>If that command ever starts printing git hashes, build dates, and
+dependency trees, you have turned a trust check into a novel. Keep it
+one line. A future <code>--json</code> on <code>generate</code> can carry structured
+metadata. <code>version</code> should stay boring.</p>
+<h2 id="b.7-generate-the-operator-verb">5b.7 <code>generate</code>: the operator verb</h2>
+<p><code>generate</code> is the command that matters. Its signature is the CLI
+contract. Read it slowly.</p>
+<pre><code class="language-python">@app.command(&quot;generate&quot;)
+def generate_cmd(
+    source: Path = typer.Argument(..., exists=True, file_okay=False, help=&quot;Source project root&quot;),
+    markdown_dir: Optional[Path] = typer.Option(
+        None, &quot;--markdown-dir&quot;, &quot;-m&quot;, help=&quot;Output directory for Markdown&quot;
+    ),
+    html_dir: Optional[Path] = typer.Option(
+        None, &quot;--html-dir&quot;, &quot;-o&quot;, help=&quot;Output directory for HTML&quot;
+    ),
+    project_name: Optional[str] = typer.Option(None, &quot;--name&quot;, help=&quot;Project display name&quot;),
+    site_title: Optional[str] = typer.Option(None, &quot;--title&quot;, help=&quot;MDWeb site title&quot;),
+    llm_mode: Optional[LlmMode] = typer.Option(
+        None, &quot;--llm-mode&quot;, help=&quot;Override LLM mode: local or cloud&quot;
+    ),
+    skip_html: bool = typer.Option(False, &quot;--skip-html&quot;, help=&quot;Only write Markdown&quot;),
+    skip_llm: bool = typer.Option(
+        False, &quot;--skip-llm&quot;, help=&quot;Deterministic docs only (no LLM narrative)&quot;
+    ),
+    config: Optional[Path] = typer.Option(
+        None, &quot;--config&quot;, &quot;-c&quot;, help=&quot;Path to YAML config (default: config/default.yaml)&quot;
+    ),
+) -&gt; None:
+</code></pre>
+<p>Typer distinguishes arguments from options. Arguments are positional.
+Options have <code>--flags</code>. LightDocBot makes the source tree positional
+because you cannot generate documentation without saying <em>of what</em>.
+Everything else is optional reshaping.</p>
+<p><code>exists=True</code> and <code>file_okay=False</code> mean Typer will refuse a missing
+path and refuse a file. You cannot point <code>generate</code> at
+<code>src/lightdocbot/main.py</code> and hope the scanner treats a single file as
+a project. You point it at a directory. That is a product decision
+encoded at the rim.</p>
+<p><code>Optional[Path]</code> options default to <code>None</code>. <code>None</code> does not mean &quot;no
+output.&quot; It means &quot;the orchestrator and settings will choose.&quot; That
+distinction is easy to miss. A beginner sets <code>--markdown-dir</code> in YAML
+and also wonders why the CLI flag is optional. The flag is an
+<em>override</em>. Absence of a flag is not absence of a directory.</p>
+<p>Boolean options become <code>--skip-html</code> and <code>--skip-llm</code>. Typer treats a
+<code>bool</code> defaulting to <code>False</code> as a flag you can pass to turn it on.
+You do not write <code>--skip-llm true</code> in ordinary use. You write
+<code>--skip-llm</code>.</p>
+<p><code>LlmMode</code> is a <code>str</code> enum with values <code>local</code> and <code>cloud</code>. Typer will
+accept those strings and reject <code>loccal</code>. That is the same enum the
+HTTP schema uses. Sharing enums across rims prevents the CLI from
+growing a private vocabulary.</p>
+<h3 id="annotated-call-what-happens-after-enter">Annotated call: what happens after Enter</h3>
+<p>Once Typer has converted the shell strings, <code>generate_cmd</code> runs this
+body:</p>
+<pre><code class="language-python">    &quot;&quot;&quot;Scan a source tree and generate API reference documentation.&quot;&quot;&quot;
+container = build_container(config)
+request = DocJobRequest(
+    source_root=source.resolve(),
+    markdown_dir=markdown_dir.resolve() if markdown_dir else None,
+    html_dir=html_dir.resolve() if html_dir else None,
+    project_name=project_name,
+    site_title=site_title,
+    llm_mode=llm_mode,
+    skip_html=skip_html,
+    skip_llm=skip_llm,
+    config_path=config,
+)
+console.print(f&quot;[bold]LightDocBot[/bold] v{__version__}&quot;)
+console.print(f&quot;Source: {request.source_root}&quot;)
+console.print(f&quot;LLM mode: {llm_mode or container.settings.llm.mode.value}&quot;)
+
+result = container.orchestrator.run(request)
+</code></pre>
+<p>Four responsibilities, still no parser.</p>
+<p><code>build_container(config)</code> loads YAML layers, constructs scanners,
+parsers, emitters, validators, MDWeb adapters, and an LLM factory, and
+wraps them in <code>DocumentationOrchestrator</code>. Chapter 5d explains the
+merge order. For this chapter, treat the container as &quot;the wired
+application.&quot;</p>
+<p><code>source.resolve()</code> turns a relative directory into an absolute one.
+That is important because the process may change working directory
+later, and because logs should show a path you can copy. Optional
+output directories are resolved only when provided. Leaving them as
+<code>None</code> lets settings supply <code>docs_out/markdown</code> and <code>docs_out/html</code>.</p>
+<p>The pre-run prints are a courtesy. They tell you which package version
+is running, which tree you pointed at, and which LLM mode will apply.
+The mode line is careful: if you omitted <code>--llm-mode</code>, it prints the
+settings default rather than the Python value <code>None</code>. Operators should
+never have to guess whether &quot;blank&quot; meant local or cloud.</p>
+<p>Then comes the only call that does product work:
+<code>container.orchestrator.run(request)</code>. The CLI thread blocks until the
+pipeline finishes. There is no spinner beyond whatever logging you
+enabled. There is no background job id to poll. That honesty matches
+the FastAPI route, which is also synchronous.</p>
+<h2 id="b.8-docjobrequest-as-the-clis-destination">5b.8 <code>DocJobRequest</code> as the CLI's destination</h2>
+<p>The request model lives in <code>src/lightdocbot/core/models/job.py</code>. The
+CLI does not define its own request class. That is the point.</p>
+<pre><code class="language-python">class DocJobRequest(BaseModel):
+&quot;&quot;&quot;Input parameters for a documentation generation job.&quot;&quot;&quot;
+
+source_root: Path
+markdown_dir: Path | None = None
+html_dir: Path | None = None
+project_name: str | None = None
+site_title: str | None = None
+llm_mode: LlmMode | None = None
+skip_html: bool = False
+skip_llm: bool = False
+config_path: Path | None = None
+</code></pre>
+<p>Every Typer parameter on <code>generate</code> maps onto this model. If you want
+a new operator flag, the design question is not &quot;can Typer accept it?&quot;
+The question is &quot;does this belong on <code>DocJobRequest</code>?&quot; If the value is
+a per-job intent — skip HTML, override mode, choose an output folder —
+it may belong. If the value is a deployment fact — MDWeb theme path,
+scanner exclude list, <code>max_tokens</code> — it belongs in YAML.</p>
+<p>One subtlety deserves an explicit paragraph. <code>--config</code> is passed into
+<code>build_container</code> <em>and</em> stored on <code>DocJobRequest.config_path</code>.
+Effective settings come from container construction. The field on the
+request records operator intent for auditing, but the pipeline does
+not reload YAML mid-job. The FastAPI generate route does not set
+<code>config_path</code> at all. That asymmetry is real. Do not pretend every
+request carries a private settings universe.</p>
+<pre><code class="language-python"># from api/app.py — the HTTP translator omits config_path
+request = DocJobRequest(
+    source_root=source.resolve(),
+    markdown_dir=Path(body.markdown_dir).resolve() if body.markdown_dir else None,
+    html_dir=Path(body.html_dir).resolve() if body.html_dir else None,
+    project_name=body.project_name,
+    site_title=body.site_title,
+    llm_mode=body.llm_mode,
+    skip_html=body.skip_html,
+    skip_llm=body.skip_llm,
+)
+</code></pre>
+<p>Why the difference? HTTP servers load settings at process start. A
+per-request YAML path would imply that two concurrent jobs could see
+two configuration universes inside one process. LightDocBot does not
+promise that. The CLI <em>can</em> pass <code>--config</code> because a CLI process
+usually runs one job. Even then, the YAML is loaded once in
+<code>build_container</code>, not again inside each pipeline node.</p>
+<h3 id="try-this-construct-a-request-without-typer">Try this: construct a request without Typer</h3>
+<p>In a Python shell with the package installed:</p>
+<pre><code class="language-python">from pathlib import Path
+from lightdocbot.core.models.job import DocJobRequest
+
+req = DocJobRequest(
+    source_root=Path(&quot;samples/python_toy&quot;).resolve(),
+    skip_llm=True,
+    skip_html=True,
+    project_name=&quot;python_toy&quot;,
+)
+print(req.model_dump())
+</code></pre>
+<p>You just built the same object <code>generate_cmd</code> builds. If this feels
+like cheating, good. It means the CLI is not magical. Tests in
+<code>tests/test_orchestrator.py</code> and <code>tests/test_api.py</code> rely on that
+sameness.</p>
+<h2 id="b.9-flags-that-reshape-a-job-without-becoming-a-second-config-language">5b.9 Flags that reshape a job without becoming a second config language</h2>
+<p>CLI flags are not decoration. Each one exists because an operator
+needed to change a <em>job</em> without editing a file. The set is small on
+purpose.</p>
+<p><code>--skip-llm</code> is how you prove the deterministic baseline on a laptop
+with no model server, and how you bisect &quot;pipeline bug versus model
+bug.&quot; If Markdown is wrong with <code>--skip-llm</code>, the parser, planner, or
+emitter is wrong. If Markdown is only wrong without it, look at the
+writer, the model host, or <code>disable_thinking</code>.</p>
+<p><code>--skip-html</code> is how you iterate on Markdown without waiting on MDWeb.
+It is also how CI can assert on <code>.md</code> files when the HTML generator is
+not installed on that runner.</p>
+<p><code>--llm-mode</code> lets one invocation override the configured default
+without editing YAML. You can keep <code>mode: local</code> in settings and still
+run a single cloud experiment.</p>
+<p><code>--markdown-dir</code> and <code>--html-dir</code> let CI write into ephemeral
+workspaces. <code>--name</code> and <code>--title</code> keep generated sites from being
+called &quot;project&quot; forever.</p>
+<p><code>--config</code> points at a YAML file that participates in the merge order
+described in Chapter 5d.</p>
+<p>Equally important is what stays <em>out</em> of the CLI. Scanning extensions,
+writer mode, token limits, MDWeb theme paths, and <code>disable_thinking</code>
+live in YAML because they describe a machine or a deployment more
+often than a single invocation. If you put every setting on the CLI,
+the help text becomes an unmaintained second configuration language,
+and operators stop knowing whether the process honored a flag or a
+file.</p>
+<pre><code class="language-python"># too_many_flags.py — invented anti-pattern, do not add this to main.py
+@app.command()
+def generate_overgrown(
+    source: Path,
+    max_tokens: int = 512,
+    temperature: float = 0.2,
+    writer_mode: str = &quot;compact&quot;,
+    exclude_dir: list[str] = [],
+    theme_path: Path | None = None,
+    disable_thinking: bool = False,
+    include_ext: list[str] = [],
+) -&gt; None:
+    &quot;&quot;&quot;This help text is already a config file, and a bad one.&quot;&quot;&quot;
+    raise NotImplementedError(&quot;do not ship this&quot;)
+</code></pre>
+<p>The overgrown command feels powerful. It is how you get <code>--exclude-dir</code>
+passed in CI while <code>config/default.yaml</code> still lists different
+excludes, and nobody can say which list won without reading code.
+LightDocBot's answer is: YAML owns deployment shape; flags own job
+shape.</p>
+<h3 id="misconception-if-it-is-in-yaml-i-should-also-expose-it-as-a-flag">Misconception: &quot;If it is in YAML, I should also expose it as a flag&quot;</h3>
+<p>Mirroring every YAML key onto Typer options doubles your surface and
+creates precedence puzzles. LightDocBot already has precedence puzzles
+enough: default.yaml, optional <code>--config</code>, local.yaml, environment
+variables. Adding a fifth &quot;flag beats YAML&quot; layer for every key would
+make Chapter 5d unreadable. Pick a small flag set. Document it. Stop.</p>
+<p>A practical test: if you cannot explain in one sentence when a person
+would pass the flag <em>instead of</em> editing YAML, the flag should not
+exist.</p>
+<h2 id="b.10-llm-mode-resolution-at-the-rim-and-in-the-orchestrator">5b.10 LLM mode resolution at the rim and in the orchestrator</h2>
+<p>The CLI prints a mode before the job runs:</p>
+<pre><code class="language-python">    console.print(f&quot;LLM mode: {llm_mode or container.settings.llm.mode.value}&quot;)
+</code></pre>
+<p>The orchestrator also resolves mode:</p>
+<pre><code class="language-python"># from documentation_orchestrator.py
+mode = request.llm_mode or self._settings.llm.mode
+request = request.model_copy(update={&quot;llm_mode&quot;: mode})
+</code></pre>
+<p>Those two lines must stay aligned. The print is a preview. The
+orchestrator is the truth. If you ever print <code>request.llm_mode</code>
+without the <code>or settings</code> fallback, you will show <code>None</code> to operators
+while the job quietly uses <code>local</code>. LightDocBot avoids that lie.</p>
+<p><code>--llm-mode</code> is optional because most days you want the configured
+default. The override exists for experiments and for CI matrices:</p>
+<pre><code class="language-text">lightdocbot generate samples/python_toy --skip-html --llm-mode local
+lightdocbot generate samples/python_toy --skip-html --llm-mode cloud
+</code></pre>
+<p>Invalid values should fail at the rim. Typer plus a <code>str</code> enum does
+that. You do not need a hand-written allow-list in <code>generate_cmd</code>.</p>
+<pre><code class="language-text"># invented session: Typer rejects unknown enum values
+$ lightdocbot generate samples/python_toy --llm-mode potato
+# Typer error: invalid value for '--llm-mode'
+</code></pre>
+<h2 id="b.11-rich-output-for-humans-structured-results-for-machines">5b.11 Rich output for humans, structured results for machines</h2>
+<p>After <code>run</code> returns, LightDocBot builds a Rich table.</p>
+<pre><code class="language-python">    table = Table(title=&quot;Job Result&quot;)
+table.add_column(&quot;Field&quot;)
+table.add_column(&quot;Value&quot;)
+table.add_row(&quot;job_id&quot;, result.job_id)
+table.add_row(&quot;status&quot;, result.status.value)
+table.add_row(&quot;project&quot;, result.project_name or &quot;&quot;)
+table.add_row(&quot;languages&quot;, &quot;, &quot;.join(result.languages))
+table.add_row(&quot;modules&quot;, str(result.module_count))
+table.add_row(&quot;types&quot;, str(result.type_count))
+table.add_row(&quot;pages&quot;, str(result.page_count))
+table.add_row(&quot;markdown&quot;, str(result.markdown_dir or &quot;&quot;))
+table.add_row(&quot;html&quot;, str(result.html_dir or &quot;&quot;))
+table.add_row(&quot;message&quot;, result.message or &quot;&quot;)
+console.print(table)
+
+if result.errors:
+    console.print(&quot;[red]Errors:[/red]&quot;)
+    for error in result.errors:
+        console.print(f&quot;  - {error}&quot;)
+</code></pre>
+<p>The table is a projection of <code>DocJobResult</code>. Compare the fields with
+the model:</p>
+<pre><code class="language-python">class DocJobResult(BaseModel):
+job_id: str = Field(default_factory=lambda: str(uuid4()))
+status: JobStatus = JobStatus.PENDING
+source_root: Path | None = None
+markdown_dir: Path | None = None
+html_dir: Path | None = None
+project_name: str | None = None
+languages: list[str] = Field(default_factory=list)
+module_count: int = 0
+type_count: int = 0
+page_count: int = 0
+message: str | None = None
+errors: list[str] = Field(default_factory=list)
+llm_mode: LlmMode | None = None
+</code></pre>
+<p>The CLI currently omits <code>source_root</code> and <code>llm_mode</code> from the table
+because it already printed source and mode before the job. That is a
+presentation choice, not a data loss. The result object still has
+those fields. The FastAPI <code>GenerateResponse</code> includes <code>llm_mode</code>.
+Humans scanning a terminal do not need every field twice. Machines
+calling HTTP do.</p>
+<p>Errors appear as a separate red list rather than a cramped table cell.
+Validation failures such as &quot;Broken link in python/index.md: ./nope.md&quot;
+are long strings. They deserve their own lines.</p>
+<p>A human can scan that table without decoding JSON. A machine should
+not scrape it. Machines should call the FastAPI JSON API or, if you
+extend the CLI, a future <code>--json</code> flag that dumps <code>DocJobResult</code>
+directly. Scraping Rich tables in CI is how a column rename breaks
+your pipeline on a Friday.</p>
+<h3 id="try-this-design-json-without-implementing-a-second-engine">Try this: design <code>--json</code> without implementing a second engine</h3>
+<p>On paper, add a <code>--json</code> flag to <code>generate</code>. Decide:</p>
+<ol>
+<li>Does <code>--json</code> suppress the table, or print JSON after it?</li>
+<li>Do you dump <code>result.model_dump(mode=&quot;json&quot;)</code>, or a hand-built dict?</li>
+<li>Do errors still print in red when JSON mode is on?</li>
+<li>Does <code>--verbose</code> logging still go to stderr so JSON on stdout stays
+parseable?</li>
+</ol>
+<p>A reasonable teaching answer: <code>--json</code> writes one JSON object to
+stdout, logging stays on stderr, the Rich table is skipped, and the
+exit code still follows <code>JobStatus</code>. You did not need to touch the
+orchestrator to design that. That is how you know the adapter is thin.</p>
+<p>Here is an invented sketch of the body you might add later. It is not
+in the repository today.</p>
+<pre><code class="language-python"># invented future fragment — not in main.py yet
+import json
+
+if as_json:
+    payload = result.model_dump(mode=&quot;json&quot;)
+    console.print_json(json.dumps(payload))
+else:
+    console.print(table)
+</code></pre>
+<p>Using <code>model_dump(mode=&quot;json&quot;)</code> keeps Path objects from exploding into
+non-JSON types. That is Pydantic helping the CLI, not the CLI
+redefining the result.</p>
+<h2 id="b.12-exit-codes-complete-the-contract">5b.12 Exit codes complete the contract</h2>
+<pre><code class="language-python">    if result.status is not JobStatus.SUCCEEDED:
+raise typer.Exit(code=1)
+</code></pre>
+<p>When status is not <code>SUCCEEDED</code>, Typer exits with code 1 even if
+Markdown files exist on disk. That matches the stricter question
+operators actually ask: &quot;did the documentation job succeed?&quot; rather
+than &quot;did any file appear?&quot; LightDocBot treats remaining validation
+errors as failure, which pushes quality into the default path instead
+of into an optional lint step people forget to run.</p>
+<p><code>typer.Exit</code> is the supported way to return a process code without a
+traceback. A raw <code>raise SystemExit(1)</code> also works, but <code>typer.Exit</code>
+stays inside the framework's idea of a controlled stop.</p>
+<p>Success is implicit: the function returns, Typer exits 0. You do not
+need <code>raise typer.Exit(code=0)</code>.</p>
+<pre><code class="language-text"># invented shell session
+$ lightdocbot generate samples/python_toy --skip-llm --skip-html --name python_toy
+$ echo $?
+0
+
+# a job with validation errors would print the table, list errors, then:
+$ echo $?
+1
+</code></pre>
+<p>When you design your own agent CLI, decide partial-success semantics
+early and keep CLI exit codes aligned with API status fields.
+Divergent definitions of success are how CI goes green while the
+published site is quietly broken.</p>
+<p>The HTTP API in Chapter 3 made a related but not identical choice: a
+job that ran and failed validation still returns HTTP 200 with
+<code>status: failed</code> in the JSON body. The CLI turns that failed status
+into a nonzero exit. Both can be right. HTTP 200 means &quot;the server
+processed your request and here is the job object.&quot; Shell code 1 means
+&quot;do not deploy these docs.&quot; If you ever make the API return HTTP 500
+for validation errors, you will confuse clients that want to read the
+errors list. If you ever make the CLI exit 0 whenever files exist, you
+will confuse CI.</p>
+<h3 id="misconception-exit-0-if-we-wrote-any-markdown">Misconception: &quot;Exit 0 if we wrote any Markdown&quot;</h3>
+<p>Partial output is not success. A missing type page is a failed site.
+LightDocBot's validator produces strings the finalize node folds into
+<code>DocJobResult.errors</code>. Non-empty errors force <code>FAILED</code>. The CLI honors
+that. Do not special-case &quot;well, index.md exists&quot; in <code>main.py</code>.</p>
+<h2 id="b.13-serve-the-same-container-a-different-rim">5b.13 <code>serve</code>: the same container, a different rim</h2>
+<pre><code class="language-python">@app.command(&quot;serve&quot;)
+def serve_cmd(
+    host: str = typer.Option(&quot;127.0.0.1&quot;, help=&quot;Bind host&quot;),
+    port: int = typer.Option(8000, help=&quot;Bind port&quot;),
+    config: Optional[Path] = typer.Option(None, &quot;--config&quot;, &quot;-c&quot;, help=&quot;YAML config path&quot;),
+) -&gt; None:
+    &quot;&quot;&quot;Start the FastAPI HTTP server.&quot;&quot;&quot;
+    container = build_container(config)
+    api = create_app(container)
+    console.print(f&quot;Serving LightDocBot on http://{host}:{port}&quot;)
+    uvicorn.run(api, host=host, port=port, log_level=&quot;info&quot;)
+</code></pre>
+<p><code>serve</code> builds the same kind of container, passes it into <code>create_app</code>,
+and starts uvicorn. The HTTP API therefore inherits whatever
+configuration the CLI process loaded at startup. There is no secret
+second wiring path for servers, and there is no per-request YAML
+reload. That limitation is easier to teach than a false promise of
+total request-local configuration.</p>
+<p>Default host <code>127.0.0.1</code> is a local-first choice. The process listens
+on loopback, not on every interface. If you need a container to accept
+traffic, you pass <code>--host 0.0.0.0</code> deliberately. Accidental public
+binds are how development tools become attack surface.</p>
+<p><code>create_app(container)</code> is the factory from Chapter 3. If you omitted
+the container, <code>create_app</code> would call <code>build_container()</code> itself.
+Passing the container in keeps <code>--config</code> meaningful: the CLI already
+loaded settings the way <code>generate</code> does.</p>
+<pre><code class="language-python"># from api/app.py
+def create_app(container: AppContainer | None = None) -&gt; FastAPI:
+    app = FastAPI(
+        title=&quot;LightDocBot&quot;,
+        description=&quot;Generate API reference Markdown and HTML from source trees&quot;,
+        version=__version__,
+    )
+    box = {&quot;container&quot;: container or build_container()}
+</code></pre>
+<p>The <code>box</code> dictionary is a tiny mutable closure so routes can read the
+container. Tests inject a container. <code>serve</code> injects a container. Import
+order does not create a hidden global orchestrator.</p>
+<h3 id="try-this-health-check-a-served-process">Try this: health-check a served process</h3>
+<p>In one terminal:</p>
+<pre><code class="language-text">lightdocbot serve --port 8000
+</code></pre>
+<p>In another:</p>
+<pre><code class="language-text">curl -s http://127.0.0.1:8000/health
+curl -s http://127.0.0.1:8000/config
+</code></pre>
+<p>You should see JSON with <code>&quot;status&quot;: &quot;ok&quot;</code> and a redacted config
+summary that includes LLM mode and base URLs but not API keys. You
+just used the CLI to start the other translator. The documentation
+engine is still the orchestrator.</p>
+<h2 id="b.14-console-scripts-how-lightdocbot-becomes-a-command">5b.14 Console scripts: how <code>lightdocbot</code> becomes a command</h2>
+<p>Typer defines <code>app</code>, but the shell does not know that until packaging
+says so. <code>pyproject.toml</code> contains:</p>
+<pre><code class="language-toml">[project.scripts]
+lightdocbot = &quot;lightdocbot.main:app&quot;
+</code></pre>
+<p>When you install the package, setuptools creates a command named
+<code>lightdocbot</code> that loads <code>lightdocbot.main</code> and invokes <code>app</code>. Typer
+applications are callable, which is why the target is <code>app</code> and not
+<code>app()</code>. The generated wrapper is the reason <code>if __name__ == &quot;__main__&quot;</code>
+is optional for installed use and still useful for
+<code>python -m</code> style debugging.</p>
+<pre><code class="language-python">if __name__ == &quot;__main__&quot;:
+app()
+</code></pre>
+<p>That last line means <code>python src/lightdocbot/main.py</code> can still work in
+a pinch if <code>PYTHONPATH</code> includes <code>src</code>. Prefer the installed script.
+Teaching a teammate to run <code>lightdocbot version</code> is easier than
+teaching them your <code>PYTHONPATH</code>.</p>
+<h3 id="misconception-i-will-tell-people-to-run-python-main.py-forever">Misconception: &quot;I will tell people to run python main.py forever&quot;</h3>
+<p>It feels simpler on day one. It collapses as soon as a relative import
+or a working directory changes. Console scripts exist so the command
+is a product. LightDocBot is a package named <code>lightdocbot</code> with a
+command of the same name. That match is kindness.</p>
+<h2 id="b.15-composition-root-what-build_container-actually-builds">5b.15 Composition root: what <code>build_container</code> actually builds</h2>
+<p>The CLI's first real call is <code>build_container(config)</code>. You should
+know what that spends, even though <code>main.py</code> does not import the
+collaborators.</p>
+<pre><code class="language-python">def build_container(config_path: Path | None = None) -&gt; AppContainer:
+settings = load_settings(config_path)
+scanner = ProjectScanner(settings.scanning)
+registry = ParserRegistry.with_defaults()
+emitter = MarkdownSiteBuilder()
+validator = MarkdownSiteValidator()
+site_generator = MdWebCliAdapter(settings.mdweb)
+llm_factory = LlmProviderFactory(settings.llm)
+
+orchestrator = DocumentationOrchestrator(
+    settings=settings,
+    scanner=scanner,
+    parser_registry=registry,
+    emitter=emitter,
+    validator=validator,
+    site_generator=site_generator,
+    llm_factory=llm_factory,
+)
+return AppContainer(settings=settings, orchestrator=orchestrator)
+</code></pre>
+<p>This is why the CLI can stay thin. Wiring lives here. <code>generate_cmd</code>
+receives an object with two public attributes it uses:
+<code>container.settings</code> for the mode preview, and <code>container.orchestrator</code>
+for the job. If you start unpacking <code>container</code> to reach the scanner
+&quot;just this once,&quot; you are smuggling a second engine into the adapter.</p>
+<pre><code class="language-python">@dataclass
+class AppContainer:
+    &quot;&quot;&quot;Hold constructed application services.&quot;&quot;&quot;
+
+    settings: AppSettings
+    orchestrator: DocumentationOrchestrator
+</code></pre>
+<p>The container is deliberately small at the rim. Internals are already
+inside the orchestrator. Tests that need a full app call
+<code>build_container()</code>. Tests that need only a builder call that builder.
+The CLI should look like the first kind of test, not like a private
+tour of infrastructure packages.</p>
+<h2 id="b.16-a-fat-cli-so-you-can-recognize-one">5b.16 A fat CLI, so you can recognize one</h2>
+<p>The following invented module is what LightDocBot refuses to become.
+Read it as a warning, not as a template.</p>
+<pre><code class="language-python"># fat_cli_warning.py — invented, do not add to the repo
+import ast
+from pathlib import Path
+import typer
+
+app = typer.Typer()
+
+
+@app.command()
+def generate(source: Path) -&gt; None:
+    &quot;&quot;&quot;Looks convenient. Becomes two products.&quot;&quot;&quot;
+    pages = []
+    for path in source.rglob(&quot;*.py&quot;):
+        tree = ast.parse(path.read_text())
+        names = [n.name for n in tree.body if isinstance(n, ast.FunctionDef)]
+        pages.append(&quot;# &quot; + path.stem + &quot;\n&quot; + &quot;\n&quot;.join(names))
+    out = Path(&quot;docs_out&quot;)
+    out.mkdir(exist_ok=True)
+    (out / &quot;index.md&quot;).write_text(&quot;\n\n&quot;.join(pages))
+    print(&quot;wrote docs&quot;)
+</code></pre>
+<p>What went wrong?</p>
+<ul>
+<li>Parsing lives in the command, so FastAPI cannot reuse it without
+copy-paste.</li>
+<li>There is no <code>DocJobRequest</code>, so tests construct paths and hope.</li>
+<li>There is no validator, so broken links never fail CI.</li>
+<li>There is no skip flag, so you cannot bisect model problems.</li>
+<li>Output paths are hardcoded, so CI cannot isolate artifacts.</li>
+<li>Success is &quot;we wrote a file,&quot; which we already rejected.</li>
+</ul>
+<p>The real <code>generate_cmd</code> is longer in line count than this fat command
+and infinitely smaller in responsibility. Length is not complexity.
+Responsibility is.</p>
+<h2 id="b.17-annotated-map-of-the-real-generate-body">5b.17 Annotated map of the real <code>generate</code> body</h2>
+<p>Let us put comments on the real body as a study guide. The comments
+below are for this book. They are not in the source file, and they
+should not be pasted back as noise.</p>
+<pre><code class="language-python">def generate_cmd(...) -&gt; None:
+# 1. Composition. YAML + adapters + orchestrator. Once per process.
+container = build_container(config)
+
+# 2. Translation. Shell values become a domain object.
+request = DocJobRequest(
+    source_root=source.resolve(),
+    markdown_dir=markdown_dir.resolve() if markdown_dir else None,
+    html_dir=html_dir.resolve() if html_dir else None,
+    project_name=project_name,
+    site_title=site_title,
+    llm_mode=llm_mode,
+    skip_html=skip_html,
+    skip_llm=skip_llm,
+    config_path=config,
+)
+
+# 3. Human preview. Version, path, effective mode. Not the result.
+console.print(f&quot;[bold]LightDocBot[/bold] v{__version__}&quot;)
+console.print(f&quot;Source: {request.source_root}&quot;)
+console.print(f&quot;LLM mode: {llm_mode or container.settings.llm.mode.value}&quot;)
+
+# 4. Facade. The only product call.
+result = container.orchestrator.run(request)
+
+# 5. Projection. Domain result -&gt; terminal table.
+table = Table(title=&quot;Job Result&quot;)
+# ... rows from result fields ...
+console.print(table)
+
+# 6. Extra projection for long error strings.
+if result.errors:
+    console.print(&quot;[red]Errors:[/red]&quot;)
+    for error in result.errors:
+        console.print(f&quot;  - {error}&quot;)
+
+# 7. Process contract for shells and CI.
+if result.status is not JobStatus.SUCCEEDED:
+    raise typer.Exit(code=1)
+</code></pre>
+<p>If you memorize only one thing from this chapter, memorize that
+numbering. Every feature request for the CLI should land in one of
+those seven buckets. &quot;Add a parser flag&quot; is not a bucket. &quot;Add a
+request field and a flag that maps to it&quot; is bucket 2. &quot;Add a table
+row&quot; is bucket 5. &quot;Log more&quot; is not even in this function; it is
+bucket 0, the callback.</p>
+<h2 id="b.18-how-skip_llm-and-skip_html-travel-after-the-cli">5b.18 How <code>skip_llm</code> and <code>skip_html</code> travel after the CLI</h2>
+<p>The CLI's job ends when <code>run</code> is called, but you should see the next
+hop so the flags feel real.</p>
+<p>In <code>application/pipeline/nodes.py</code>, the write node reads <code>skip_llm</code>:</p>
+<pre><code class="language-python">        use_llm = not request.skip_llm
+used = self._writer.write_site(
+    api_model=api_model,
+    page_plan=plan,
+    markdown_dir=markdown_dir,
+    use_llm=use_llm,
+)
+</code></pre>
+<p>The render node reads <code>skip_html</code>:</p>
+<pre><code class="language-python">        if request.skip_html:
+return {&quot;html_dir&quot;: None}
+</code></pre>
+<p>The CLI did not implement those behaviors. It only carried the booleans.
+That is the difference between a flag and a feature. A flag is a field.
+A feature is a node that honors the field.</p>
+<h3 id="try-this-bisect-with-flags">Try this: bisect with flags</h3>
+<p>When something looks wrong in generated docs, run this sequence on
+<code>samples/python_toy</code> or your own tree:</p>
+<pre><code class="language-text"># 1. Deterministic Markdown only. No model, no MDWeb.
+lightdocbot generate samples/python_toy --skip-llm --skip-html --name toy
+
+# 2. Deterministic Markdown + HTML. Still no model.
+lightdocbot generate samples/python_toy --skip-llm --name toy
+
+# 3. Full job with whatever LLM settings local.yaml provides.
+lightdocbot generate samples/python_toy --name toy
+</code></pre>
+<p>If step 1 fails, you have a scan/parse/plan/emit/validate problem.
+If step 1 works and step 2 fails, you have an MDWeb or path problem.
+If steps 1–2 work and step 3 fails or degrades prose, you have a model
+or writer problem. This bisect is why the flags exist. Without them,
+every failure looks like &quot;the agent is broken.&quot;</p>
+<h2 id="b.19-logging-as-the-operators-x-ray">5b.19 Logging as the operator's X-ray</h2>
+<p><code>_configure_logging</code> uses <code>logging.basicConfig</code>. That configures the
+root logger. Child loggers in infrastructure modules inherit the
+level. Examples of lines you may see with <code>--verbose</code>:</p>
+<pre><code class="language-text"># invented but realistic DEBUG/INFO shapes from real modules
+2026-12-23 20:15:01 INFO [lightdocbot.infrastructure.llm.openai_compatible] Creating chat model mode=local model=local-model base_url=http://127.0.0.1:8080/v1 max_tokens=512
+2026-12-23 20:15:04 INFO [lightdocbot.application.agents.compact_writer] Compact writer updated python/index.md
+2026-12-23 20:15:08 INFO [lightdocbot.infrastructure.mdweb.cli_adapter] Invoking MDWeb: /path/to/mdweb --source ... --output ... --title ...
+</code></pre>
+<p>The LLM provider is careful: it logs mode, model, base URL, and
+<code>max_tokens</code>. It does not log API keys. The CLI should never print
+keys either. If you add a debug dump of settings, redact
+<code>api_key</code>. Chapter 5c and 5d return to secrets. The CLI chapter's
+rule is simpler: do not get clever with printing the container.</p>
+<p><code>basicConfig</code> only takes effect if the root logger was not already
+configured. In tests that import the module many times, that can be
+surprising. For a CLI process, it is the right default. Do not build a
+custom logging dictConfig in <code>main.py</code> until you have a real need.
+Need looks like &quot;we must write JSON logs to a file in production.&quot;
+Until then, stderr plus <code>--verbose</code> is enough.</p>
+<h2 id="b.20-arguments-versus-options-teaching-the-distinction">5b.20 Arguments versus options: teaching the distinction</h2>
+<p>Beginners mix positional arguments and flags until help text becomes
+a riddle. LightDocBot's rule of thumb:</p>
+<ul>
+<li>If the job cannot exist without the value, consider a positional
+argument. <code>source</code> qualifies.</li>
+<li>If the value is an override or a switch, use an option.
+<code>--skip-llm</code> qualifies.</li>
+<li>If the value is a deployment fact, use YAML, not the CLI.</li>
+</ul>
+<p>Positional arguments also have a usability cost: they are easy to
+swap. LightDocBot has only one positional, so you cannot swap <code>source</code>
+with an output directory by mistake. If you add a second positional
+for &quot;output,&quot; you will regret it. Outputs are optional overrides;
+keep them as flags.</p>
+<pre><code class="language-text"># clear
+lightdocbot generate ./src --markdown-dir /tmp/md
+
+# invented confusion if outputs were positional
+lightdocbot generate ./src /tmp/md /tmp/html
+# which path is html? you will check help every time
+</code></pre>
+<p>Typer's <code>exists=True</code> on <code>source</code> does not apply to output directories.
+Outputs may not exist yet. The emitter and MDWeb adapter create them.
+If you set <code>exists=True</code> on <code>--markdown-dir</code>, the first run on a clean
+machine fails for a silly reason. Match validation to lifetime. Inputs
+must exist. Outputs may be created.</p>
+<h2 id="b.21-enums-on-the-command-line">5b.21 Enums on the command line</h2>
+<p><code>LlmMode</code> is defined in <code>core/enums.py</code>:</p>
+<pre><code class="language-python">class LlmMode(str, Enum):
+&quot;&quot;&quot;Which LLM backend to use for narrative generation.&quot;&quot;&quot;
+
+LOCAL = &quot;local&quot;
+CLOUD = &quot;cloud&quot;
+</code></pre>
+<p>Because it subclasses <code>str</code> and <code>Enum</code>, its value in help text is
+<code>local</code> or <code>cloud</code>, not <code>LlmMode.LOCAL</code>. YAML, JSON, and Typer all
+speak those strings. That is why LightDocBot uses string enums for
+anything that crosses a rim.</p>
+<p><code>JobStatus</code> is also a string enum, but it is not a CLI option. Status
+is an output. Making it an input would let operators claim a job
+succeeded. Do not turn result fields into flags.</p>
+<pre><code class="language-python">class JobStatus(str, Enum):
+PENDING = &quot;pending&quot;
+RUNNING = &quot;running&quot;
+SUCCEEDED = &quot;succeeded&quot;
+FAILED = &quot;failed&quot;
+CANCELLED = &quot;cancelled&quot;
+</code></pre>
+<p>The CLI only looks at <code>SUCCEEDED</code> versus everything else. It does not
+try to map <code>CANCELLED</code> to a unique exit code. A teaching extension —
+not required in the product — would be exit code 2 for cancelled, 1
+for failed, 0 for succeeded. Only add that when cancellation exists as
+a real operator action. Unused exit codes are trivia.</p>
+<h2 id="b.22-testing-a-cli-without-turning-tests-into-scripts">5b.22 Testing a CLI without turning tests into scripts</h2>
+<p>You can test Typer with <code>typer.testing.CliRunner</code>. LightDocBot's
+current suite leans on API and orchestrator tests instead, which is
+reasonable because the CLI is a thin adapter. If you add <code>--json</code> or
+a new flag, a runner test is the right extra, not a rewrite of parser
+tests.</p>
+<pre><code class="language-python"># invented test sketch
+from typer.testing import CliRunner
+from lightdocbot.main import app
+
+runner = CliRunner()
+
+
+def test_version() -&gt; None:
+    result = runner.invoke(app, [&quot;version&quot;])
+    assert result.exit_code == 0
+    assert &quot;0.1.0&quot; in result.stdout
+
+
+def test_generate_rejects_missing_source() -&gt; None:
+    result = runner.invoke(app, [&quot;generate&quot;, &quot;/no/such/tree&quot;])
+    assert result.exit_code != 0
+</code></pre>
+<p>Notice what these tests do not do. They do not assert on Markdown
+contents. That belongs in <code>tests/test_markdown.py</code>. CLI tests assert
+on translation: help, validation at the rim, exit codes, and maybe
+JSON shape.</p>
+<p><code>tests/test_api.py</code> already shows the shared facade:</p>
+<pre><code class="language-python">    response = client.post(
+    &quot;/generate&quot;,
+    json={
+        &quot;source_root&quot;: str(python_toy),
+        &quot;markdown_dir&quot;: str(tmp_path / &quot;md&quot;),
+        &quot;skip_html&quot;: True,
+        &quot;skip_llm&quot;: True,
+        &quot;project_name&quot;: &quot;python_toy&quot;,
+    },
+)
+assert response.status_code == 200
+body = response.json()
+assert body[&quot;status&quot;] == &quot;succeeded&quot;
+assert body[&quot;page_count&quot;] &gt; 0
+</code></pre>
+<p>The JSON keys match the CLI flags in spirit: <code>skip_html</code>, <code>skip_llm</code>,
+<code>project_name</code>. When you add a flag, add the schema field too, or
+decide explicitly that the flag is CLI-only. Silence is how rims
+drift.</p>
+<h2 id="b.23-help-text-is-part-of-the-product">5b.23 Help text is part of the product</h2>
+<p>Run:</p>
+<pre><code class="language-text">lightdocbot --help
+lightdocbot generate --help
+lightdocbot serve --help
+</code></pre>
+<p>You should see three commands: <code>generate</code>, <code>serve</code>, <code>version</code>. You
+should see <code>--verbose</code> on the root. You should see source as an
+argument on <code>generate</code>. If help text starts mentioning LangGraph,
+you have leaked internals. Operators need to know they can skip the
+LLM. They do not need to know the write node increments
+<code>write_attempts</code>.</p>
+<p>Docstrings on command functions become help. Keep them one sentence
+and operator-facing:</p>
+<ul>
+<li><code>generate</code>: &quot;Scan a source tree and generate API reference documentation.&quot;</li>
+<li><code>serve</code>: &quot;Start the FastAPI HTTP server.&quot;</li>
+<li><code>version</code>: &quot;Print the package version.&quot;</li>
+</ul>
+<p>A docstring that says &quot;Invoke DocumentationOrchestrator.run after
+building an AppContainer&quot; is true and unkind. Save architecture for
+this book. Help text is for the person in a hurry.</p>
+<h3 id="try-this-audit-help-for-leaked-internals">Try this: audit help for leaked internals</h3>
+<p>Read <code>lightdocbot generate --help</code> aloud to a teammate who has not
+opened the repo. Every word they have to ask about is a candidate for
+rewriting. &quot;MDWeb&quot; appears in the app help because it is an operator
+visible tool. &quot;LangGraph&quot; should not appear. &quot;DocJobRequest&quot; should
+not appear. &quot;Typer&quot; should not appear.</p>
+<h2 id="b.24-working-directory-relative-paths-and-resolve">5b.24 Working directory, relative paths, and resolve()</h2>
+<p><code>generate_cmd</code> calls <code>source.resolve()</code>. Relative <code>--markdown-dir</code>
+values also resolve against the current working directory, not against
+the source tree. That is a common surprise.</p>
+<pre><code class="language-text"># from repo root
+lightdocbot generate samples/python_toy -m docs_out/markdown --skip-llm --skip-html
+
+# from /tmp, the same relative -m means /tmp/docs_out/markdown
+cd /tmp
+lightdocbot generate /path/to/LightDocBot/samples/python_toy -m docs_out/markdown --skip-llm --skip-html
+</code></pre>
+<p>Settings-based output directories are different: Chapter 5d resolves
+them against the <em>project root</em> of LightDocBot (the repo that contains
+<code>config/default.yaml</code>), not against the source tree you are
+documenting. CLI flags that you pass as paths are operator paths.
+They follow the shell's working directory. Mixing those two rules
+without noticing is how files appear &quot;in the wrong place.&quot;</p>
+<p>Print the resolved source immediately, as LightDocBot does. If you add
+more path flags, print those too when <code>--verbose</code> is on, or add them
+to the result table. Silence about paths is expensive.</p>
+<pre><code class="language-python"># invented extra preview — optional in a fork
+if markdown_dir:
+    console.print(f&quot;Markdown: {markdown_dir.resolve()}&quot;)
+</code></pre>
+<p>Do not print secrets. Do print paths.</p>
+<h2 id="b.25-optional-versus-none-on-the-rim">5b.25 <code>Optional</code> versus <code>| None</code> on the rim</h2>
+<p><code>main.py</code> uses <code>Optional[Path]</code> and <code>from typing import Optional</code>.
+Domain models in <code>job.py</code> use <code>Path | None</code>. Both mean the same thing
+on Python 3.11+. The CLI file is slightly more conservative in
+spelling. That is not a second type system. When you edit <code>main.py</code>,
+either spelling is fine; consistency inside a file is kinder than
+purity across files.</p>
+<p>Typer needs a default of <code>None</code> to make an option optional. A
+non-optional <code>Path</code> option without a default becomes required, which
+is usually worse than a positional argument. LightDocBot's required
+path is the argument <code>source</code>. Keep it that way.</p>
+<h2 id="b.26-what-the-cli-must-never-import">5b.26 What the CLI must never import</h2>
+<p>Here is a checklist you can paste into a code review.</p>
+<pre><code class="language-text">[ ] main.py imports no parser
+[ ] main.py imports no Markdown builder
+[ ] main.py imports no MDWeb adapter
+[ ] main.py imports no ChatOpenAI
+[ ] main.py imports no LangGraph
+[ ] main.py constructs DocJobRequest
+[ ] main.py calls orchestrator.run
+[ ] main.py maps result to output + exit code
+[ ] new flags have a home on DocJobRequest or are rejected
+[ ] --verbose only changes logging level
+</code></pre>
+<p>If a pull request adds <code>from lightdocbot.infrastructure.parsing...</code>
+to <code>main.py</code>, the review is not about style. It is about architecture.</p>
+<p>An allowed import list, as of this version:</p>
+<pre><code class="language-text">logging, Path, Optional
+typer, uvicorn, rich.console, rich.table
+lightdocbot.__version__
+lightdocbot.api.app.create_app
+lightdocbot.composition.container.build_container
+lightdocbot.core.enums.JobStatus
+lightdocbot.core.enums.LlmMode
+lightdocbot.core.models.job.DocJobRequest
+</code></pre>
+<p>That is the whole rim.</p>
+<h2 id="b.27-serve-host-and-port-as-rim-not-as-settings">5b.27 Serve host and port as rim, not as settings</h2>
+<p>Why are <code>--host</code> and <code>--port</code> flags instead of YAML keys? Because they
+describe <em>this process's network bind</em>, not the documentation job.
+A settings file that also talks about llama.cpp URLs should not
+quietly become a web server config. The <code>serve</code> command is a process
+launcher. Launchers take bind flags. This matches uvicorn's own
+habits and keeps <code>AppSettings</code> about the product.</p>
+<pre><code class="language-python">    uvicorn.run(api, host=host, port=port, log_level=&quot;info&quot;)
+</code></pre>
+<p><code>log_level=&quot;info&quot;</code> here is uvicorn's access log, not LightDocBot's
+<code>--verbose</code>. You can run <code>lightdocbot --verbose serve</code> and get both:
+application DEBUG logs and uvicorn INFO logs. That composition is
+good enough for a teaching project. A production fork might add
+<code>--reload</code> for development. If you add <code>--reload</code>, remember it
+restarts the process and reloads settings. It still will not reload
+YAML per HTTP request.</p>
+<h2 id="b.28-a-second-invented-cli-two-commands-one-facade">5b.28 A second invented CLI: two commands, one facade</h2>
+<p>To lock the pattern in, here is a tiny parallel universe. A &quot;count
+symbols&quot; agent with HTTP and CLI would still share a facade.</p>
+<pre><code class="language-python"># countbot_cli.py — invented teaching parallel
+import typer
+from pathlib import Path
+from pydantic import BaseModel
+
+app = typer.Typer()
+
+
+class CountRequest(BaseModel):
+    source_root: Path
+
+
+class CountResult(BaseModel):
+    files: int
+
+
+class Facade:
+    def run(self, request: CountRequest) -&gt; CountResult:
+        files = list(request.source_root.rglob(&quot;*.py&quot;))
+        return CountResult(files=len(files))
+
+
+@app.command()
+def count(source: Path = typer.Argument(..., exists=True, file_okay=False)) -&gt; None:
+    result = Facade().run(CountRequest(source_root=source.resolve()))
+    print(result.files)
+
+
+@app.command()
+def version() -&gt; None:
+    print(&quot;0.0.0&quot;)
+</code></pre>
+<p>The invented facade is a toy. The shape is not. Replace <code>Facade.run</code>
+with <code>DocumentationOrchestrator.run</code> and you have LightDocBot's CLI
+philosophy. If your own agent CLI cannot be sketched on half a page
+this way, the facade is missing.</p>
+<h2 id="b.29-failure-modes-you-will-actually-hit">5b.29 Failure modes you will actually hit</h2>
+<p>Let us name the ordinary CLI failures so they feel expected.</p>
+<p><strong>Missing source directory.</strong> Typer errors before your function runs.
+You never built a container. That is good: bad rim input should be
+cheap.</p>
+<p><strong>Source is a file.</strong> <code>file_okay=False</code> rejects it. Point at a tree.</p>
+<p><strong>MDWeb missing, HTML not skipped.</strong> The job runs until render, then
+the adapter raises, the orchestrator catches, and you get a failed
+result with a message about the CLI path. Use <code>--skip-html</code> or fix
+<code>config/local.yaml</code> as Chapter 5d describes.</p>
+<p><strong>Model server down, LLM not skipped.</strong> Compact enrichment logs
+warnings and may leave the deterministic baseline in place, or the
+provider may fail when creating a client. <code>--skip-llm</code> is the bisect.</p>
+<p><strong>Wrong package on PATH.</strong> <code>lightdocbot version</code> prints a surprise.
+Fix the virtual environment.</p>
+<p><strong>Config path does not exist.</strong> <code>load_settings</code> treats missing YAML as
+empty overlay for <code>local.yaml</code>, but an explicit <code>--config</code> pointing at
+nothing also loads empty. You may think you applied team overrides
+when you applied nothing. Check the path. Prefer <code>--verbose</code> and a
+config summary via <code>serve</code> plus <code>GET /config</code> if you are unsure.</p>
+<pre><code class="language-python"># from config_loader.py — missing files become {}
+def _load_yaml(path: Path) -&gt; dict[str, Any]:
+    if not path.is_file():
+        return {}
+</code></pre>
+<p>The CLI cannot distinguish &quot;I forgot --config&quot; from &quot;I pointed at a
+missing file&quot; unless you add an exists check on <code>--config</code>. That would
+be a reasonable rim tightening in a fork:</p>
+<pre><code class="language-python"># invented tightening, not current code
+config: Optional[Path] = typer.Option(
+    None, &quot;--config&quot;, &quot;-c&quot;, exists=True, dir_okay=False,
+    help=&quot;Path to YAML config&quot;,
+)
+</code></pre>
+<p>Current LightDocBot is more lenient. Know that, so a typo in <code>-c</code>
+does not look like a YAML merge bug.</p>
+<h2 id="b.30-ci-usage-the-cli-as-a-scriptable-contract">5b.30 CI usage: the CLI as a scriptable contract</h2>
+<p>A documentation agent that cannot run in CI is a laptop toy. The thin
+CLI is what makes CI possible. A typical job looks like this invented
+workflow:</p>
+<pre><code class="language-yaml"># invented ci snippet — not a shipped workflow file
+steps:
+  - name: Generate deterministic docs
+    run: |
+      lightdocbot generate samples/python_toy \
+        --skip-llm \
+        --skip-html \
+        --name python_toy \
+        --markdown-dir &quot;$PWD/artifacts/md&quot;
+  - name: Fail if the CLI reported failure
+    run: echo &quot;typer.Exit already failed the step if status was not succeeded&quot;
+</code></pre>
+<p>CI cares about exit codes, isolated output directories, and
+<code>--skip-llm</code> so runners do not need a GPU. HTML can be a second job
+on a runner that has MDWeb. Cloud LLM can be a third job with secrets
+in the environment, not in flags. Never pass API keys as CLI options.
+There is no <code>--api-key</code> in LightDocBot. That absence is a security
+feature.</p>
+<pre><code class="language-text"># do not invent this
+lightdocbot generate ./src --api-key sk-...
+# keys in process lists, shell history, and CI logs
+</code></pre>
+<p>If you need cloud mode in CI, set <code>OPENAI_API_KEY</code> in the environment
+and <code>--llm-mode cloud</code> or YAML <code>mode: cloud</code>. Chapter 5c explains key
+resolution. The CLI chapter's rule is: secrets are not flags.</p>
+<h2 id="b.31-comparing-typer-to-a-hand-rolled-parser">5b.31 Comparing Typer to a hand-rolled parser</h2>
+<p>You could write <code>sys.argv</code> parsing by hand. Here is why LightDocBot
+does not.</p>
+<pre><code class="language-python"># handmade.py — invented
+import sys
+from pathlib import Path
+
+args = sys.argv[1:]
+if not args or args[0] != &quot;generate&quot;:
+    print(&quot;usage: ...&quot;)
+    raise SystemExit(2)
+source = Path(args[1])
+skip_llm = &quot;--skip-llm&quot; in args
+</code></pre>
+<p>Hand-rolled parsers start small and rot. They mishandle option order,
+they forget help, they accept <code>--skip-llm=maybe</code>. Typer's cost is a
+dependency. Its benefit is that <code>LlmMode</code>, <code>Path</code>, and <code>bool</code> behave
+like they do in the rest of the typed codebase.</p>
+<p>Argparse would also work. Typer is argparse-with-type-hints for people
+who already live in annotated Python. The architectural lesson does
+not depend on Typer. You could replace Typer with argparse tomorrow
+and keep <code>DocJobRequest</code>. You could not replace <code>DocJobRequest</code> with
+<code>sys.argv</code> and keep a sane FastAPI layer.</p>
+<pre><code class="language-python"># argparse_still_thin.py — invented equivalent shape
+import argparse
+from pathlib import Path
+
+parser = argparse.ArgumentParser(prog=&quot;lightdocbot&quot;)
+sub = parser.add_subparsers(dest=&quot;cmd&quot;, required=True)
+gen = sub.add_parser(&quot;generate&quot;)
+gen.add_argument(&quot;source&quot;, type=Path)
+gen.add_argument(&quot;--skip-llm&quot;, action=&quot;store_true&quot;)
+</code></pre>
+<p>If you understand that argparse sketch, you understand Typer's role.
+Typer is not the agent.</p>
+<h2 id="b.32-color-markup-and-non-interactive-environments">5b.32 Color, markup, and non-interactive environments</h2>
+<p>Rich markup such as <code>[bold]</code> and <code>[red]</code> is helpful in a real
+terminal. In CI logs it is usually harmless. If a log system chokes
+on ANSI codes, you can construct <code>Console(force_terminal=False)</code> or
+honor <code>NO_COLOR</code>. LightDocBot currently uses a default <code>Console()</code>.
+That is acceptable for v0.1. A fork that runs in strict log
+collectors might do:</p>
+<pre><code class="language-python"># invented hardening
+import os
+from rich.console import Console
+
+console = Console(no_color=bool(os.environ.get(&quot;NO_COLOR&quot;)))
+</code></pre>
+<p>Do not make color a YAML setting. It is a process environment concern,
+like <code>--host</code>. Keep <code>AppSettings</code> about documentation.</p>
+<h2 id="b.33-exercise-1-add-a-dry-run-flag-the-right-way">5b.33 Exercise 1: add a dry-run flag the right way</h2>
+<p>Design <code>--dry-run</code> for <code>generate</code>. The command should construct the
+container and the request, print the preview lines, and <em>not</em> call
+<code>orchestrator.run</code>. Decide whether dry-run is a <code>DocJobRequest</code> field.</p>
+<p>Teaching answer: dry-run is a CLI-only concern. It should not live on
+<code>DocJobRequest</code>, because the orchestrator should not need to know that
+an operator was pretending. Handle it in <code>generate_cmd</code>:</p>
+<pre><code class="language-python"># invented exercise solution sketch
+if dry_run:
+    console.print(&quot;[yellow]Dry run. No job started.[/yellow]&quot;)
+    console.print(f&quot;Would use markdown_dir={request.markdown_dir}&quot;)
+    return
+result = container.orchestrator.run(request)
+</code></pre>
+<p>If you put <code>dry_run</code> on the request, every future rim must decide
+what it means, including HTTP. Avoid that. Not every flag is a domain
+field. That sentence is the advanced version of &quot;keep the CLI thin.&quot;
+Some flags terminate in the adapter.</p>
+<h2 id="b.34-exercise-2-print-page_count-only">5b.34 Exercise 2: print page_count only</h2>
+<p>Suppose a teammate wants a quiet mode for scripts:</p>
+<pre><code class="language-text">lightdocbot generate ./src --skip-llm --skip-html --quiet
+</code></pre>
+<p><code>--quiet</code> should suppress the table and print <code>page_count</code> as a
+single integer. Sketch the branch. Do not suppress errors. Do not
+change exit codes.</p>
+<pre><code class="language-python"># invented
+if quiet:
+    console.print(str(result.page_count))
+else:
+    console.print(table)
+if result.errors:
+    console.print(&quot;[red]Errors:[/red]&quot;)
+    for error in result.errors:
+        console.print(f&quot;  - {error}&quot;)
+if result.status is not JobStatus.SUCCEEDED:
+    raise typer.Exit(code=1)
+</code></pre>
+<p>Still no parser. Still one facade call. You are getting it if this
+exercise feels almost too small.</p>
+<h2 id="b.35-exercise-3-refuse-to-document-the-lightdocbot-package-from-inside-itself-by-accident">5b.35 Exercise 3: refuse to document the LightDocBot package from inside itself by accident</h2>
+<p>Operators sometimes run <code>lightdocbot generate .</code> from the repo root
+and document the agent plus <code>samples/</code> plus tests. That can be a
+valid choice. It can also be a mistake. Design a warning, not a
+hard block:</p>
+<pre><code class="language-python"># invented warning
+if (source / &quot;pyproject.toml&quot;).is_file():
+    name = (source / &quot;pyproject.toml&quot;).read_text(encoding=&quot;utf-8&quot;)
+    if 'name = &quot;lightdocbot&quot;' in name:
+        console.print(
+            &quot;[yellow]Warning: source looks like the LightDocBot repo. &quot;
+            &quot;Did you mean samples/python_toy?[/yellow]&quot;
+        )
+</code></pre>
+<p>Whether you add this is a product choice. The exercise is to notice
+that warnings are adapter-level UX. They do not belong in the
+scanner unless you truly want the scanner to know about this
+repository's package name, which you do not.</p>
+<h2 id="b.36-exercise-4-map-a-new-operator-need-through-the-seams">5b.36 Exercise 4: map a new operator need through the seams</h2>
+<p>A teammate says, &quot;I want <code>--project-name</code> instead of <code>--name</code>.&quot; That
+is a rim naming question. <code>--name</code> is already the Typer option
+<code>project_name</code>. You can add a second option name without changing the
+domain:</p>
+<pre><code class="language-python"># invented alias
+project_name: Optional[str] = typer.Option(
+    None, &quot;--name&quot;, &quot;--project-name&quot;, help=&quot;Project display name&quot;
+),
+</code></pre>
+<p>Typer allows multiple option strings on one parameter. The domain
+field stays <code>project_name</code>. HTTP stays <code>project_name</code>. You did not
+rename the world to satisfy one operator's vocabulary.</p>
+<p>If the teammate instead says, &quot;I want to skip validation,&quot; that is not
+an alias. That is a product change. It needs a request field, a node
+change, and a serious conversation about CI. The CLI chapter's job is
+to make you feel the difference: aliases die in Typer; behaviors
+travel through <code>DocJobRequest</code>.</p>
+<h2 id="b.37-reading-the-full-main.py-as-one-story">5b.37 Reading the full <code>main.py</code> as one story</h2>
+<p>You now have the pieces. Read the file top to bottom as a short story.</p>
+<ol>
+<li>Imports name the rim, not the engine.</li>
+<li><code>app</code> and <code>console</code> are process singletons for this module.</li>
+<li><code>_configure_logging</code> plus <code>main_callback</code> give every command
+<code>--verbose</code>.</li>
+<li><code>version</code> prints the package version.</li>
+<li><code>generate</code> translates, previews, runs, projects, exits.</li>
+<li><code>serve</code> translates config into a running FastAPI app.</li>
+<li><code>__main__</code> supports direct execution.</li>
+</ol>
+<p>The story has no plot twist. That is the compliment.</p>
+<p>Here is the complete generate signature again, compressed, as a
+memory palace:</p>
+<pre><code class="language-text">generate SOURCE
+[--markdown-dir PATH]
+[--html-dir PATH]
+[--name TEXT]
+[--title TEXT]
+[--llm-mode local|cloud]
+[--skip-html]
+[--skip-llm]
+[--config PATH]
+</code></pre>
+<p>If you can write that from memory and also write <code>DocJobRequest</code>'s
+fields from memory, you understand the adapter. If you can only write
+the flags, you understand the help text. If you can only write the
+model, you understand the domain. You want both.</p>
+<h2 id="b.38-frequently-asked-beginner-questions">5b.38 Frequently asked beginner questions</h2>
+<p><strong>Why not Click directly?</strong> Typer is a typed layer on Click. LightDocBot
+already lives in annotated Python. Typer matches that habit. The
+architecture would be the same with Click.</p>
+<p><strong>Why not Typer for HTTP too?</strong> HTTP is FastAPI. Different rim, same
+facade. Do not unify rims into one framework out of neatness.</p>
+<p><strong>Can I call <code>generate_cmd</code> from Python?</strong> You can, but you should not.
+Call <code>orchestrator.run</code> with a <code>DocJobRequest</code>. Functions decorated as
+commands are for Typer.</p>
+<p><strong>Why does <code>serve</code> not take <code>--skip-llm</code>?</strong> Because serving is not a
+job. Each HTTP <code>POST /generate</code> carries its own skip flags. Process
+bind is not job intent.</p>
+<p><strong>Why <code>add_completion=False</code>?</strong> Smaller help, fewer teaching
+distractions. You can turn it on in a fork when operators ask.</p>
+<p><strong>Where do I put progress bars?</strong> If you add them, keep them in the
+CLI adapter and drive them from result data or logs. Do not make
+LangGraph nodes print <code>==== step 4 ====</code>. Nodes return state. The rim
+presents.</p>
+<p><strong>Can the CLI reload YAML between jobs?</strong> This CLI process runs one
+<code>generate</code> job or a long-lived <code>serve</code>. <code>generate</code> loads once.
+<code>serve</code> loads once. For a sequence of jobs with different configs,
+run the process twice with different <code>--config</code> values.</p>
+<h2 id="b.39-common-typer-mistakes-with-repairs">5b.39 Common Typer mistakes, with repairs</h2>
+<p><strong>Mistake: required option instead of argument.</strong>
+<code>--source ./tree</code> for the only required path makes every invocation
+noisier. Repair: positional <code>source</code>.</p>
+<p><strong>Mistake: <code>Path</code> as <code>str</code>.</strong> Then you call <code>Path(source)</code> yourself
+and lose Typer's exists checks. Repair: annotate <code>Path</code>.</p>
+<p><strong>Mistake: default <code>[]</code> for a list option.</strong> Mutable defaults in
+Python are a classic bug. Typer has <code>Option(None)</code> plus a
+<code>callback</code>, or you use <code>default_factory</code> patterns. LightDocBot avoids
+list flags entirely by keeping lists in YAML.</p>
+<p><strong>Mistake: catching all exceptions in <code>generate_cmd</code> and printing
+&quot;failed.&quot;</strong> Then you hide orchestrator messages and always exit 1
+without a table. Repair: let <code>run</code> return <code>DocJobResult</code>. Only
+unexpected exceptions should traceback.</p>
+<p><strong>Mistake: importing <code>app</code> from <code>main</code> in many modules.</strong> That can
+run callbacks at import time in some setups and creates cycles.
+Repair: only <code>pyproject.toml</code>, <code>__main__</code>, and tests import <code>app</code>.</p>
+<pre><code class="language-python"># invented cycle — avoid
+# orchestrator.py
+from lightdocbot.main import console  # now infrastructure depends on the rim
+</code></pre>
+<p>Presentation objects flow outward, never inward.</p>
+<h2 id="b.40-what-thin-allows-next">5b.40 What &quot;thin&quot; allows next</h2>
+<p>Because the CLI is thin, Chapter 5c can change how models are hosted
+without touching <code>main.py</code>. Chapter 5d can change YAML merge order
+without touching <code>main.py</code>. A parser for a new language can land
+without a new flag. That is the payoff. Entry points that stay boring
+are how systems grow.</p>
+<p>If your entrypoint file is where architecture goes to hide, rewrite it
+until it is boring again.</p>
+<h2 id="b.41-recap-you-can-say-out-loud">5b.41 Recap you can say out loud</h2>
+<p>Say this paragraph without looking:</p>
+<p>&quot;LightDocBot's CLI is a Typer app with a verbose callback and three
+commands. <code>version</code> prints the package version. <code>generate</code> builds an
+<code>AppContainer</code>, maps flags into <code>DocJobRequest</code>, calls
+<code>orchestrator.run</code>, prints a Rich table, and exits 1 unless status is
+succeeded. <code>serve</code> builds the same container and runs FastAPI with
+uvicorn. Flags reshape a job. YAML describes a machine. Secrets are
+not flags. The file imports no parsers.&quot;</p>
+<p>If you can say it, you are ready to add a flag without adding a second
+engine.</p>
+<h2 id="b.42-closing-from-typed-flags-to-a-model-host">5b.42 Closing: from typed flags to a model host</h2>
+<p>You now have a way for a human to start a documentation job without
+opening Python. The job still needs a language model host when
+<code>--skip-llm</code> is off. That host is not Typer's problem. It is an HTTP
+endpoint that looks like OpenAI's <code>/v1</code> and often runs llama.cpp on
+localhost.</p>
+<p>Chapter 5c turns to that adapter: URL normalization, factory selection
+between local and cloud, API keys that stay in the environment, and
+the <code>disable_thinking</code> knob that keeps empty completions from looking
+like success. The CLI will remain in the story only as the operator
+who passes <code>--llm-mode</code> and <code>--skip-llm</code>. The engine behind those
+flags lives under <code>infrastructure/llm/</code>.
+)</p>
+</div>
+          <footer class="doc-footer">
+            <p>Generated by MDWeb for LightDocBot ebook</p>
+          </footer>
+        </article>
+
+        
+                <aside class="toc" aria-label="On this page">
+                  <p class="toc-title">On this page</p>
+                  <ul>
+                    
+                        <li class="toc-h1">
+                          <a href="#chapter-5b-typer-cli-as-an-agent-entry-point">Chapter 5b — Typer CLI as an Agent Entry Point</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b1-first-principles-a-command-is-a-translation-not-a-program">5b.1 First principles: a command is a translation, not a program</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#misconception-the-cli-is-the-application">Misconception: "The CLI is the application"</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b2-why-typer-and-what-typer-is-not">5b.2 Why Typer, and what Typer is not</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#try-this-feel-typer-before-you-trust-it">Try this: feel Typer before you trust it</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b3-walking-from-the-first-import">5b.3 Walking  from the first import</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#misconception-a-short-file-is-an-incomplete-file">Misconception: "A short file is an incomplete file"</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b4-constructing-the-typer-application-object">5b.4 Constructing the Typer application object</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b5-global-callbacks-logging-and-the-flag">5b.5 Global callbacks, logging, and the  flag</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#misconception-i-will-add-print-statements-to-the-cli-instead">Misconception: "I will add print statements to the CLI instead"</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#try-this-run-the-same-job-twice">Try this: run the same job twice</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b6-the-command-as-a-trust-check">5b.6 The  command as a trust check</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b7-the-operator-verb">5b.7 : the operator verb</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#annotated-call-what-happens-after-enter">Annotated call: what happens after Enter</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b8-as-the-clis-destination">5b.8  as the CLI's destination</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#try-this-construct-a-request-without-typer">Try this: construct a request without Typer</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b9-flags-that-reshape-a-job-without-becoming-a-second-config-language">5b.9 Flags that reshape a job without becoming a second config language</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#misconception-if-it-is-in-yaml-i-should-also-expose-it-as-a-flag">Misconception: "If it is in YAML, I should also expose it as a flag"</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b10-llm-mode-resolution-at-the-rim-and-in-the-orchestrator">5b.10 LLM mode resolution at the rim and in the orchestrator</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b11-rich-output-for-humans-structured-results-for-machines">5b.11 Rich output for humans, structured results for machines</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#try-this-design-without-implementing-a-second-engine">Try this: design  without implementing a second engine</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b12-exit-codes-complete-the-contract">5b.12 Exit codes complete the contract</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#misconception-exit-0-if-we-wrote-any-markdown">Misconception: "Exit 0 if we wrote any Markdown"</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b13-the-same-container-a-different-rim">5b.13 : the same container, a different rim</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#try-this-health-check-a-served-process">Try this: health-check a served process</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b14-console-scripts-how-becomes-a-command">5b.14 Console scripts: how  becomes a command</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#misconception-i-will-tell-people-to-run-python-mainpy-forever">Misconception: "I will tell people to run python main.py forever"</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b15-composition-root-what-actually-builds">5b.15 Composition root: what  actually builds</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b16-a-fat-cli-so-you-can-recognize-one">5b.16 A fat CLI, so you can recognize one</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b17-annotated-map-of-the-real-body">5b.17 Annotated map of the real  body</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b18-how-and-travel-after-the-cli">5b.18 How  and  travel after the CLI</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#try-this-bisect-with-flags">Try this: bisect with flags</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b19-logging-as-the-operators-x-ray">5b.19 Logging as the operator's X-ray</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b20-arguments-versus-options-teaching-the-distinction">5b.20 Arguments versus options: teaching the distinction</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b21-enums-on-the-command-line">5b.21 Enums on the command line</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b22-testing-a-cli-without-turning-tests-into-scripts">5b.22 Testing a CLI without turning tests into scripts</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b23-help-text-is-part-of-the-product">5b.23 Help text is part of the product</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#try-this-audit-help-for-leaked-internals">Try this: audit help for leaked internals</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b24-working-directory-relative-paths-and-resolve">5b.24 Working directory, relative paths, and resolve()</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b25-versus-on-the-rim">5b.25  versus  on the rim</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b26-what-the-cli-must-never-import">5b.26 What the CLI must never import</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b27-serve-host-and-port-as-rim-not-as-settings">5b.27 Serve host and port as rim, not as settings</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b28-a-second-invented-cli-two-commands-one-facade">5b.28 A second invented CLI: two commands, one facade</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b29-failure-modes-you-will-actually-hit">5b.29 Failure modes you will actually hit</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b30-ci-usage-the-cli-as-a-scriptable-contract">5b.30 CI usage: the CLI as a scriptable contract</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b31-comparing-typer-to-a-hand-rolled-parser">5b.31 Comparing Typer to a hand-rolled parser</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b32-color-markup-and-non-interactive-environments">5b.32 Color, markup, and non-interactive environments</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b33-exercise-1-add-a-dry-run-flag-the-right-way">5b.33 Exercise 1: add a dry-run flag the right way</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b34-exercise-2-print-pagecount-only">5b.34 Exercise 2: print page_count only</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b35-exercise-3-refuse-to-document-the-lightdocbot-package-from-inside-itself-by-accident">5b.35 Exercise 3: refuse to document the LightDocBot package from inside itself by accident</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b36-exercise-4-map-a-new-operator-need-through-the-seams">5b.36 Exercise 4: map a new operator need through the seams</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b37-reading-the-full-as-one-story">5b.37 Reading the full  as one story</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b38-frequently-asked-beginner-questions">5b.38 Frequently asked beginner questions</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b39-common-typer-mistakes-with-repairs">5b.39 Common Typer mistakes, with repairs</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b40-what-thin-allows-next">5b.40 What "thin" allows next</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b41-recap-you-can-say-out-loud">5b.41 Recap you can say out loud</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5b42-closing-from-typed-flags-to-a-model-host">5b.42 Closing: from typed flags to a model host</a>
+                        </li>
+                        
+                  </ul>
+                </aside>
+                
+      </main>
+    </div>
+  </div>
+  <script src="assets/vendor/mermaid.min.js"></script>
+  <script src="assets/vendor/highlight.min.js"></script>
+  <script src="assets/js/site.js"></script>
+</body>
+</html>

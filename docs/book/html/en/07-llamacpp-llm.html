@@ -1,0 +1,1471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>llama.cpp and OpenAI-Compatible LLM Adapters · LightDocBot Design Ebook</title>
+  <meta name="description" content="Generated documentation site">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/vendor/atom-one-dark.min.css">
+</head>
+<body>
+  <div class="site">
+    <header class="topbar">
+      <button class="sidebar-toggle" id="sidebar-toggle" aria-label="Toggle navigation">☰</button>
+      <a href="index.html" class="brand">LightDocBot Design Ebook</a>
+      <div class="search-wrap">
+        <input type="search" id="search" placeholder="Search docs…" autocomplete="off">
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="sidebar" id="sidebar">
+        <nav class="nav" aria-label="Documentation">
+          <ul class="nav-list">
+            
+                        <li class="nav-item depth-0">
+                          
+                            <a href="index.html" class="nav-link">LightDocBot Design Ebook</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="00-front-matter.html" class="nav-link">Front Matter</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="01-overview.html" class="nav-link">Overview of LightDocBot</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="02-architecture.html" class="nav-link">High-Level Architecture</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="03-fastapi-pydantic.html" class="nav-link">FastAPI and Pydantic Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="04-langchain-langgraph.html" class="nav-link">LangChain and LangGraph Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="05-deepagents.html" class="nav-link">DeepAgents Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="06-typer-cli.html" class="nav-link">Typer CLI as an Agent Entry Point</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0 is-active">
+                          
+                            <a href="07-llamacpp-llm.html" class="nav-link">llama.cpp and OpenAI-Compatible LLM Adapters</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="08-mdweb-config.html" class="nav-link">MDWeb, Markdown Sites, and Safe Configuration</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="09-patterns-orchestration.html" class="nav-link">Architecture Patterns and Agent Orchestration</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="10-language-parsers.html" class="nav-link">Language Parser Mechanisms</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="11-doc-generation.html" class="nav-link">How API Documentation Is Generated</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="99-back-matter.html" class="nav-link">Back Matter</a>
+                            
+                        </li>
+                        
+          </ul>
+        </nav>
+      </aside>
+
+      <main class="content">
+        <article class="doc">
+          <header class="doc-header">
+            <h1>llama.cpp and OpenAI-Compatible LLM Adapters</h1>
+          </header>
+          <div class="doc-body"><h1 id="chapter-5c-llama.cpp-and-openai-compatible-llm-adapters">Chapter 5c — llama.cpp and OpenAI-Compatible LLM Adapters</h1>
+<p>Local-first agents rarely fail because the orchestration idea was
+wrong. They fail because the base URL is missing <code>/v1</code>, because the
+model id is still a placeholder, because cloud mode has no key, or
+because a thinking template returned HTTP 200 with empty <code>content</code>.
+LightDocBot's LLM layer exists to make those mundane failures boring
+and fixable. This chapter teaches the adapter you would build if your
+agent must talk to llama.cpp today and a cloud host tomorrow without
+rewriting writers or prompts.</p>
+<p>If you are new to &quot;running a model,&quot; do not start by importing
+LangChain. Start by understanding that a large language model in this
+product is a <em>network service</em>. The documentation job is a Python
+process. The model is usually another process. They meet over HTTP
+using a dialect that looks like OpenAI's chat API. llama.cpp's server
+speaks that dialect under <code>/v1</code>. So do many cloud vendors. LightDocBot
+therefore owns one adapter, not a zoo of SDKs.</p>
+<p>The files you will study live under
+<code>src/lightdocbot/infrastructure/llm/</code>:</p>
+<ul>
+<li><code>__init__.py</code> re-exports the factory and the provider.</li>
+<li><code>provider_factory.py</code> chooses an endpoint profile.</li>
+<li><code>openai_compatible.py</code> normalizes URLs, resolves keys, and builds
+LangChain's <code>ChatOpenAI</code>.</li>
+</ul>
+<p>Writers depend on the port <code>ILlmProvider</code> in <code>core/ports/llm.py</code>.
+Settings live in <code>LlmSettings</code> and <code>LlmEndpointSettings</code>. Compact
+enrichment in <code>application/agents/compact_writer.py</code> is the first
+real client of the chat model. You need all of those pieces to see
+why a missing slash can look like a &quot;broken agent.&quot;</p>
+<h2 id="c.1-first-principles-a-model-is-a-service-not-a-function">5c.1 First principles: a model is a service, not a function</h2>
+<p>Beginners often write this invented sketch on day one:</p>
+<pre><code class="language-python"># invented_wrong_model_as_function.py
+def complete(prompt: str) -&gt; str:
+    import my_bindings
+    weights = my_bindings.load(&quot;/models/huge.gguf&quot;)
+    return weights.generate(prompt)
+</code></pre>
+<p>That sketch hides four operational problems. Weights live in the
+application process, so a model crash takes down the job. Upgrading
+llama.cpp means reinstalling the Python package. Switching to a cloud
+host means rewriting the function. Shipping the agent means shipping
+gigabytes of weights or pretending the user's laptop already has them
+in the right path.</p>
+<p>LightDocBot's sketch is closer to this:</p>
+<pre><code class="language-python"># invented_right_model_as_service.py
+import httpx
+
+def complete(prompt: str, base_url: str, model: str, api_key: str) -&gt; str:
+    response = httpx.post(
+        f&quot;{base_url}/chat/completions&quot;,
+        headers={&quot;Authorization&quot;: f&quot;Bearer {api_key}&quot;},
+        json={
+            &quot;model&quot;: model,
+            &quot;messages&quot;: [{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: prompt}],
+            &quot;max_tokens&quot;: 512,
+        },
+        timeout=120.0,
+    )
+    response.raise_for_status()
+    return response.json()[&quot;choices&quot;][0][&quot;message&quot;][&quot;content&quot;]
+</code></pre>
+<p>The invented function is not what LightDocBot ships — LangChain's
+<code>ChatOpenAI</code> already speaks this protocol — but the idea is the
+product idea. Configure a base URL, a model id, and a key. Keep the
+weights elsewhere. Treat localhost and the public internet as the
+same shape of endpoint.</p>
+<h3 id="misconception-local-means-in-process">Misconception: &quot;Local means in-process&quot;</h3>
+<p>&quot;Local&quot; in LightDocBot means &quot;the endpoint profile named local,&quot;
+usually <code>http://127.0.0.1:8080/v1</code>. The model still runs in another
+process, often <code>llama-server</code> from llama.cpp. Local is about <em>where
+the bytes live and who can see the source tree</em>, not about linking a
+C++ library into Python.</p>
+<p>If you link bindings in-process, you gain lower latency and one fewer
+moving part. You lose isolation, you lose the ability to retarget
+cloud with a YAML change, and you teach every contributor a compiler
+story. For a teachable agent aimed at private repositories, HTTP
+<code>/v1</code> is the better default.</p>
+<h2 id="c.2-why-openai-compatible-http-beats-custom-protocols">5c.2 Why OpenAI-compatible HTTP beats custom protocols</h2>
+<p>A custom protocol feels original. It is also how your writer code
+grows <code>if host == &quot;llama&quot;:</code> branches. The OpenAI-compatible surface
+is a social standard in local inference: a <code>base_url</code> ending in
+<code>/v1</code>, <code>POST /chat/completions</code>, <code>GET /v1/models</code>, bearer tokens that
+many local servers ignore.</p>
+<p>LightDocBot leans on that social standard so compact prompts can be
+ordinary <code>SystemMessage</code> and <code>HumanMessage</code> objects. Deep mode can
+hand the same chat model to a tool harness. Neither writer knows
+whether the TCP connection ended on your laptop or in a vendor data
+center.</p>
+<pre><code class="language-python"># from core/ports/llm.py
+class ILlmProvider(ABC):
+    &quot;&quot;&quot;Creates chat models for local or cloud OpenAI-compatible endpoints.&quot;&quot;&quot;
+
+    @abstractmethod
+    def mode(self) -&gt; LlmMode:
+        &quot;&quot;&quot;Active LLM mode.&quot;&quot;&quot;
+
+    @abstractmethod
+    def create_chat_model(self) -&gt; Any:
+        &quot;&quot;&quot;Return a LangChain BaseChatModel instance.&quot;&quot;&quot;
+
+    @abstractmethod
+    def describe(self) -&gt; str:
+        &quot;&quot;&quot;Human-readable description of the active endpoint.&quot;&quot;&quot;
+</code></pre>
+<p>The port is small on purpose. LightDocBot does not need a grand
+multi-provider SDK on day one. It needs one honest adapter and a
+factory that can choose endpoint profiles. Add vendors by extending
+settings and selection, not by sprinkling <code>if provider ==</code> through
+agents.</p>
+<h3 id="try-this-list-models-on-a-running-local-server">Try this: list models on a running local server</h3>
+<p>If you already have llama.cpp's server on port 8080, run:</p>
+<pre><code class="language-text">curl -s http://127.0.0.1:8080/v1/models
+</code></pre>
+<p>You should receive JSON with a <code>data</code> array of model objects. The
+<code>id</code> field is what belongs in <code>config/local.yaml</code> under
+<code>llm.local.model</code>. If the server is not running, the curl fails
+immediately. That failure is healthier than a Python stack trace
+from inside a writer thirty seconds later. LightDocBot does not
+auto-discover models. Operators query <code>/v1/models</code> and write a real
+id. The committed default uses the placeholder <code>local-model</code> so a
+fresh clone does not pretend to know your GGUF filename.</p>
+<h2 id="c.3-settings-two-endpoint-profiles-and-shared-knobs">5c.3 Settings: two endpoint profiles and shared knobs</h2>
+<p>Open <code>src/lightdocbot/core/models/config.py</code> at the LLM types.</p>
+<pre><code class="language-python">class LlmEndpointSettings(BaseModel):
+    &quot;&quot;&quot;Connection settings for one OpenAI-compatible endpoint.&quot;&quot;&quot;
+
+    base_url: str = &quot;http://127.0.0.1:8080/v1&quot;
+    api_key: str | None = None
+    api_key_env: str | None = None
+    model: str = &quot;local-model&quot;
+    disable_thinking: bool = False
+    extra_body: dict | None = None
+
+
+class LlmSettings(BaseModel):
+    &quot;&quot;&quot;LLM provider selection and endpoints.&quot;&quot;&quot;
+
+    mode: LlmMode = LlmMode.LOCAL
+    temperature: float = 0.2
+    max_tokens: int = 512
+    local: LlmEndpointSettings = Field(default_factory=LlmEndpointSettings)
+    cloud: LlmEndpointSettings = Field(
+        default_factory=lambda: LlmEndpointSettings(
+            base_url=&quot;https://api.openai.com/v1&quot;,
+            api_key_env=&quot;OPENAI_API_KEY&quot;,
+            model=&quot;gpt-4.1-mini&quot;,
+        )
+    )
+</code></pre>
+<p>Read this as a table of facts.</p>
+<p><code>mode</code> chooses which nested profile is active when the CLI does not
+override. <code>temperature</code> and <code>max_tokens</code> are shared across profiles
+so a local experiment and a cloud experiment start from the same
+completion budget. Each profile then has its own URL, key policy,
+model id, thinking switch, and optional <code>extra_body</code>.</p>
+<p><code>config/default.yaml</code> mirrors the same tree in YAML so operators
+never have to guess the Pydantic field names:</p>
+<pre><code class="language-yaml">llm:
+mode: local  # local | cloud
+temperature: 0.2
+max_tokens: 512
+local:
+  base_url: http://127.0.0.1:8080/v1
+  api_key: null
+  api_key_env: LIGHTDOCBOT_LOCAL_API_KEY
+  model: local-model
+  disable_thinking: false
+cloud:
+  base_url: https://api.openai.com/v1
+  api_key: null
+  api_key_env: OPENAI_API_KEY
+  model: gpt-4.1-mini
+</code></pre>
+<p>The YAML comments are part of the teaching surface. They tell you
+to keep completions short so small context windows have room for
+the prompt. They tell you never to commit real secrets. They tell
+you the model id is a placeholder.</p>
+<h3 id="misconception-one-settings-object-per-vendor-sdk">Misconception: &quot;One settings object per vendor SDK&quot;</h3>
+<p>A beginner adds <code>OpenAISettings</code>, <code>LlamaCppSettings</code>, and later
+<code>AnthropicSettings</code>, then writes three factories. LightDocBot adds
+endpoint <em>profiles</em> that already speak one protocol. Vendor
+differences that still matter — thinking flags, extra JSON body
+fields — hang off the same profile. If you truly need a second
+protocol, add a second adapter that still implements <code>ILlmProvider</code>.
+Do not let writers see the vendor.</p>
+<h2 id="c.4-llmproviderfactory-selection-at-the-edge">5c.4 <code>LlmProviderFactory</code>: selection at the edge</h2>
+<pre><code class="language-python"># provider_factory.py
+class LlmProviderFactory:
+    &quot;&quot;&quot;Creates ``ILlmProvider`` instances from settings (Factory pattern).&quot;&quot;&quot;
+
+    def __init__(self, settings: LlmSettings) -&gt; None:
+        self._settings = settings
+
+    def create(self, mode: LlmMode | None = None) -&gt; ILlmProvider:
+        return LlmProviderFromSettings.build(self._settings, mode_override=mode)
+</code></pre>
+<p>The factory is almost a one-liner. That is not laziness. Creation
+policy belongs in one place so <code>--llm-mode</code> and YAML <code>mode</code> cannot
+diverge. <code>DocumentationOrchestrator.run</code> does this:</p>
+<pre><code class="language-python">        mode = request.llm_mode or self._settings.llm.mode
+request = request.model_copy(update={&quot;llm_mode&quot;: mode})
+llm_provider = self._create_provider(mode)
+</code></pre>
+<p>and <code>_create_provider</code> is:</p>
+<pre><code class="language-python">    def _create_provider(self, mode: LlmMode) -&gt; ILlmProvider:
+return self._llm_factory.create(mode)
+</code></pre>
+<p>Writers receive an <code>ILlmProvider</code>. They never branch on &quot;are we
+local?&quot; Compact enrichment asks for a chat model and invokes it.
+Deep mode receives the same model object and wraps it in a harness.
+Mode selection stays at the factory edge where settings and secrets
+already live. Mixing credential lookup into prompt code is how
+secret handling becomes untestable and how cloud keys leak into log
+lines next to system messages.</p>
+<p><code>LlmProviderFromSettings.build</code> is the actual profile picker:</p>
+<pre><code class="language-python">class LlmProviderFromSettings:
+&quot;&quot;&quot;Helper used by the factory to pick local vs cloud endpoint.&quot;&quot;&quot;
+
+@staticmethod
+def build(settings: LlmSettings, mode_override: LlmMode | None = None) -&gt; ILlmProvider:
+    mode = mode_override or settings.mode
+    endpoint = settings.local if mode is LlmMode.LOCAL else settings.cloud
+    return OpenAiCompatibleProvider(
+        mode=mode,
+        endpoint=endpoint,
+        temperature=settings.temperature,
+        max_tokens=settings.max_tokens,
+    )
+</code></pre>
+<p>Local versus cloud is a single ternary. If you add a third mode
+tomorrow, this helper grows a lookup table. Writers still do not
+change.</p>
+<h3 id="try-this-unit-test-the-factory-without-a-server">Try this: unit-test the factory without a server</h3>
+<p><code>tests/test_llm_factory.py</code> already does the smallest honest test:</p>
+<pre><code class="language-python">def test_factory_defaults_to_local() -&gt; None:
+    factory = LlmProviderFactory(LlmSettings())
+    provider = factory.create()
+    assert provider.mode() is LlmMode.LOCAL
+    assert &quot;local&quot; in provider.describe()
+
+
+def test_factory_cloud_override() -&gt; None:
+    factory = LlmProviderFactory(LlmSettings())
+    provider = factory.create(LlmMode.CLOUD)
+    assert provider.mode() is LlmMode.CLOUD
+</code></pre>
+<p>Copy that habit. You can test selection without llama.cpp, without
+network, and without keys. <code>describe()</code> is a string for humans and
+for assertions. It includes mode, model, and base URL. It must never
+include the API key.</p>
+<pre><code class="language-python">    def describe(self) -&gt; str:
+return (
+    f&quot;{self._mode.value} OpenAI-compatible &quot;
+    f&quot;model={self._endpoint.model} base_url={self._endpoint.base_url}&quot;
+)
+</code></pre>
+<h2 id="c.5-url-normalization-the-v1-footgun">5c.5 URL normalization: the <code>/v1</code> footgun</h2>
+<p>If you remember one function from this chapter, remember this one.</p>
+<pre><code class="language-python">def normalize_openai_compatible_base_url(base_url: str) -&gt; str:
+&quot;&quot;&quot;Ensure the client talks to ``.../v1`` (OpenAI-compatible root).&quot;&quot;&quot;
+cleaned = base_url.rstrip(&quot;/&quot;)
+if cleaned.endswith(&quot;/v1&quot;):
+    return cleaned
+return f&quot;{cleaned}/v1&quot;
+</code></pre>
+<p>OpenAI-compatible clients treat <code>base_url</code> as the <em>API root</em>, not as
+the full chat-completions path. They append <code>/chat/completions</code>
+themselves. Operators, especially after reading a random tutorial,
+sometimes paste:</p>
+<pre><code class="language-text">http://127.0.0.1:8080/v1/chat/completions
+</code></pre>
+<p>into YAML as <code>base_url</code>. The helper then sees no trailing <code>/v1</code>
+after you already ate the path, or worse, a client appends another
+segment and you request a nonsense URL. LightDocBot's helper only
+adds <code>/v1</code> when it is missing. It does not try to strip
+<code>/chat/completions</code>. Teaching operators to configure the API root is
+the real fix. The default YAML already includes <code>/v1</code> for localhost
+so the happy path is obvious.</p>
+<p>Let us walk examples as a table of strings.</p>
+<pre><code class="language-text">input                                      normalized
+http://127.0.0.1:8080                      http://127.0.0.1:8080/v1
+http://127.0.0.1:8080/                     http://127.0.0.1:8080/v1
+http://127.0.0.1:8080/v1                   http://127.0.0.1:8080/v1
+http://127.0.0.1:8080/v1/                  http://127.0.0.1:8080/v1
+https://api.openai.com/v1                  https://api.openai.com/v1
+</code></pre>
+<p>The helper runs in the provider constructor, so even a settings
+object with a bare host becomes a legal root before the first HTTP
+call:</p>
+<pre><code class="language-python">        self._endpoint = endpoint.model_copy(
+    update={&quot;base_url&quot;: normalize_openai_compatible_base_url(endpoint.base_url)}
+)
+</code></pre>
+<p><code>model_copy</code> keeps the original settings object untouched. The
+provider stores a normalized private copy. That matters in tests and
+in <code>GET /config</code>, which reports the settings-level URL, not a
+mutated global.</p>
+<h3 id="misconception-the-client-will-be-smart-about-urls">Misconception: &quot;The client will be smart about URLs&quot;</h3>
+<p>HTTP clients are not your product manager. They concatenate paths.
+A double <code>/v1/v1</code> or a <code>/v1/chat/completions/chat/completions</code> looks
+like a 404 from a healthy server. You will debug the model, the
+prompt, and the writer before you look at the URL. Normalize once at
+the adapter boundary. Log the normalized URL when creating the
+model. Then the transcript tells the truth.</p>
+<pre><code class="language-python">        logger.info(
+    &quot;Creating chat model mode=%s model=%s base_url=%s max_tokens=%s&quot;,
+    self._mode.value,
+    self._endpoint.model,
+    base_url,
+    self._max_tokens,
+)
+</code></pre>
+<h3 id="try-this-write-four-assertions">Try this: write four assertions</h3>
+<p>Invent a tiny test in your head or in a scratch file:</p>
+<pre><code class="language-python">from lightdocbot.infrastructure.llm.openai_compatible import (
+    normalize_openai_compatible_base_url as n,
+)
+
+assert n(&quot;http://127.0.0.1:8080&quot;) == &quot;http://127.0.0.1:8080/v1&quot;
+assert n(&quot;http://127.0.0.1:8080/&quot;) == &quot;http://127.0.0.1:8080/v1&quot;
+assert n(&quot;http://127.0.0.1:8080/v1&quot;) == &quot;http://127.0.0.1:8080/v1&quot;
+assert n(&quot;http://127.0.0.1:8080/v1/&quot;) == &quot;http://127.0.0.1:8080/v1&quot;
+</code></pre>
+<p>If you later teach a teammate one function in this package, teach
+this one. It pays for itself the first time someone pastes a URL
+from a browser address bar.</p>
+<h2 id="c.6-building-chatopenai">5c.6 Building <code>ChatOpenAI</code></h2>
+<p><code>create_chat_model</code> is the adapter's heart.</p>
+<pre><code class="language-python">    def create_chat_model(self) -&gt; Any:
+api_key = self._resolve_api_key()
+base_url = self._endpoint.base_url
+logger.info(
+    &quot;Creating chat model mode=%s model=%s base_url=%s max_tokens=%s&quot;,
+    self._mode.value,
+    self._endpoint.model,
+    base_url,
+    self._max_tokens,
+)
+extra_body: dict = dict(self._endpoint.extra_body or {})
+if self._endpoint.disable_thinking:
+    template_kwargs = dict(extra_body.get(&quot;chat_template_kwargs&quot;) or {})
+    template_kwargs.setdefault(&quot;enable_thinking&quot;, False)
+    extra_body[&quot;chat_template_kwargs&quot;] = template_kwargs
+
+kwargs: dict = {
+    &quot;model&quot;: self._endpoint.model,
+    &quot;api_key&quot;: api_key,
+    &quot;base_url&quot;: base_url,
+    &quot;temperature&quot;: self._temperature,
+    &quot;max_tokens&quot;: self._max_tokens,
+}
+if extra_body:
+    kwargs[&quot;extra_body&quot;] = extra_body
+return ChatOpenAI(**kwargs)
+</code></pre>
+<p>LangChain's <code>ChatOpenAI</code> class is named after one vendor and speaks
+the protocol many vendors share. LightDocBot uses it as a generic
+OpenAI-compatible client. The kwargs are the contract:</p>
+<ul>
+<li><code>model</code> must be a real id the server knows.</li>
+<li><code>api_key</code> is required by the client library even when the server
+ignores it.</li>
+<li><code>base_url</code> is the normalized <code>/v1</code> root.</li>
+<li><code>temperature</code> 0.2 keeps prose slightly flexible without turning
+documentation into fiction.</li>
+<li><code>max_tokens</code> 512 is a completion cap, not a context window.</li>
+</ul>
+<p><code>extra_body</code> is the escape hatch for JSON fields the typed client
+does not model. Thinking flags travel here. If <code>extra_body</code> is empty,
+LightDocBot omits it rather than sending <code>{}</code>. Some servers are
+picky. Empty extras are not a feature.</p>
+<p>Writers then call <code>model.invoke([...messages...])</code>. They do not
+construct <code>ChatOpenAI</code> themselves. If LangChain ever replaces that
+class, you change one adapter.</p>
+<h3 id="invented-teaching-client-so-you-see-the-http">Invented teaching client, so you see the HTTP</h3>
+<p>The following sketch is not used in production. It shows what
+<code>ChatOpenAI</code> is doing for you.</p>
+<pre><code class="language-python"># invented_chat_post.py
+from typing import Any
+import json
+import urllib.request
+
+
+def raw_chat(base_url: str, api_key: str, model: str, user: str) -&gt; str:
+    payload: dict[str, Any] = {
+        &quot;model&quot;: model,
+        &quot;messages&quot;: [
+            {&quot;role&quot;: &quot;system&quot;, &quot;content&quot;: &quot;You write API docs.&quot;},
+            {&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: user},
+        ],
+        &quot;temperature&quot;: 0.2,
+        &quot;max_tokens&quot;: 512,
+    }
+    req = urllib.request.Request(
+        url=f&quot;{base_url.rstrip('/')}/chat/completions&quot;,
+        data=json.dumps(payload).encode(&quot;utf-8&quot;),
+        headers={
+            &quot;Content-Type&quot;: &quot;application/json&quot;,
+            &quot;Authorization&quot;: f&quot;Bearer {api_key}&quot;,
+        },
+        method=&quot;POST&quot;,
+    )
+    with urllib.request.urlopen(req, timeout=120) as resp:
+        body = json.loads(resp.read().decode(&quot;utf-8&quot;))
+    return body[&quot;choices&quot;][0][&quot;message&quot;][&quot;content&quot;]
+</code></pre>
+<p>When a local server is down, this fails at <code>urlopen</code>. When the model
+id is wrong, you often get HTTP 404 or 400 with a JSON error. When
+thinking mode swallows <code>content</code>, you get HTTP 200 and an empty
+string. The rest of this chapter exists because that third case is
+the one people misdiagnose.</p>
+<h2 id="c.7-api-keys-environment-first-yaml-almost-never">5c.7 API keys: environment first, YAML almost never</h2>
+<pre><code class="language-python">    def _resolve_api_key(self) -&gt; str:
+# Prefer environment variables — never require secrets in committed YAML.
+if self._endpoint.api_key_env:
+    value = os.environ.get(self._endpoint.api_key_env)
+    if value:
+        return value
+    if self._mode is LlmMode.CLOUD:
+        raise RuntimeError(
+            f&quot;Cloud LLM requires environment variable {self._endpoint.api_key_env}&quot;
+        )
+if self._endpoint.api_key:
+    return self._endpoint.api_key
+# llama.cpp often ignores the key; provide a non-secret placeholder.
+return &quot;local-unused&quot;
+</code></pre>
+<p>Read the order as policy.</p>
+<ol>
+<li>If settings name an environment variable, and that variable is
+set, use it.</li>
+<li>If the variable is missing and we are in cloud mode, fail with a
+message that names the expected env key. Do not start a job that
+will 401 after parsing a thousand files.</li>
+<li>If YAML actually contains an inline <code>api_key</code>, use it. This is
+allowed for desperate local experiments and discouraged for
+anything committed.</li>
+<li>Otherwise return the placeholder <code>local-unused</code> because many
+llama.cpp servers never look at <code>Authorization</code>.</li>
+</ol>
+<p>Committed <code>config/default.yaml</code> sets <code>api_key: null</code> on both
+profiles. Cloud names <code>OPENAI_API_KEY</code>. Local names
+<code>LIGHTDOCBOT_LOCAL_API_KEY</code>. <code>.env.example</code> documents both. <code>.env</code>
+is gitignored. Tests refuse dummy secrets in default YAML.</p>
+<pre><code class="language-python"># from tests/test_config_loader.py
+assert &quot;api_key: local-unused&quot; not in text
+</code></pre>
+<p>The placeholder exists only at runtime inside the adapter, not as a
+committed fake key that someone might think is real.</p>
+<h3 id="misconception-i-will-put-the-key-in-yaml-so-teammates-get-it">Misconception: &quot;I will put the key in YAML so teammates get it&quot;</h3>
+<p>Teammates should not share cloud keys through git. They should each
+export <code>OPENAI_API_KEY</code> or use a secret store CI understands. Local
+servers that need a key should use <code>LIGHTDOCBOT_LOCAL_API_KEY</code>.
+Inline YAML keys leak through screenshots, copies of <code>local.yaml</code>,
+and backup tools. LightDocBot's policy is not paperwork. A
+documentation agent that reads private source trees must not become
+a secret-spreading tool through casual commits.</p>
+<p><code>GET /config</code> exposes base URLs and modes. It never returns keys:</p>
+<pre><code class="language-python">        return ConfigSummaryResponse(
+    llm_mode=settings.llm.mode,
+    local_base_url=settings.llm.local.base_url,
+    cloud_base_url=settings.llm.cloud.base_url,
+    mdweb_cli_path=str(settings.mdweb.cli_path),
+    markdown_dir=str(settings.output.markdown_dir),
+    html_dir=str(settings.output.html_dir),
+)
+</code></pre>
+<p>If you add fields to that summary, add URLs and modes, not secrets.</p>
+<h3 id="try-this-prove-cloud-mode-fails-closed">Try this: prove cloud mode fails closed</h3>
+<p>With the variable unset:</p>
+<pre><code class="language-python">import os
+from lightdocbot.core.enums import LlmMode
+from lightdocbot.core.models.config import LlmSettings
+from lightdocbot.infrastructure.llm.provider_factory import LlmProviderFactory
+
+os.environ.pop(&quot;OPENAI_API_KEY&quot;, None)
+provider = LlmProviderFactory(LlmSettings()).create(LlmMode.CLOUD)
+try:
+    provider.create_chat_model()
+    print(&quot;unexpected success&quot;)
+except RuntimeError as exc:
+    print(exc)
+</code></pre>
+<p>You should see a runtime error naming <code>OPENAI_API_KEY</code>. That is the
+adapter doing product work: fail before the pipeline pretends cloud
+enrichment is possible.</p>
+<h2 id="c.8-thinking-models-and-disable_thinking">5c.8 Thinking models and <code>disable_thinking</code></h2>
+<p>Some local chat templates emit reasoning into a side channel and
+leave the normal <code>content</code> field empty. From the HTTP client's point
+of view the call succeeded. From the documentation product's point
+of view nothing useful was written, and a naive writer might
+overwrite a good baseline with emptiness or report success after
+updating zero pages.</p>
+<p>LightDocBot defends twice: at the provider, and at the compact
+writer.</p>
+<p>Provider side, when <code>disable_thinking</code> is true:</p>
+<pre><code class="language-python">        extra_body: dict = dict(self._endpoint.extra_body or {})
+if self._endpoint.disable_thinking:
+    # llama.cpp + Qwen-style thinking models honor this chat template flag.
+    template_kwargs = dict(extra_body.get(&quot;chat_template_kwargs&quot;) or {})
+    template_kwargs.setdefault(&quot;enable_thinking&quot;, False)
+    extra_body[&quot;chat_template_kwargs&quot;] = template_kwargs
+</code></pre>
+<p><code>setdefault</code> matters. If an operator already put
+<code>enable_thinking: false</code> (or true) in <code>extra_body</code>, the adapter
+respects the explicit value. The flag is a defaulting helper, not a
+blunt overwrite. Copy <code>extra_body</code> before mutating so settings
+objects are not silently changed for the rest of the process.</p>
+<p><code>config/local.yaml.example</code> tells operators to set
+<code>disable_thinking: true</code> for Qwen-style GGUFs served by llama.cpp.
+The committed default leaves it <code>false</code> because not every local
+model needs it, and because surprising extra JSON can confuse a
+strict server.</p>
+<p>Writer side, <code>_message_text</code> in <code>compact_writer.py</code>:</p>
+<pre><code class="language-python">        if not text.strip():
+extra = getattr(response, &quot;additional_kwargs&quot;, None) or {}
+reasoning = extra.get(&quot;reasoning_content&quot;) or extra.get(&quot;reasoning&quot;)
+if isinstance(reasoning, str):
+    text = reasoning
+</code></pre>
+<p>If <code>content</code> is empty, the writer looks for <code>reasoning_content</code> as a
+last resort. That is recovery, not the preferred path. Prefer
+disabling thinking so documentation prose lands in <code>content</code>. Use
+the fallback so a misconfigured host still yields text instead of
+blank pages.</p>
+<p><code>_normalize_output</code> then refuses empty content:</p>
+<pre><code class="language-python">        if not content:
+return None
+</code></pre>
+<p>and refuses output with no Markdown heading:</p>
+<pre><code class="language-python">        if &quot;# &quot; not in text:
+return None
+</code></pre>
+<p>Empty enrichments are silent failures: HTTP 200, job continues,
+Markdown unchanged. The dual defense exists because silence looks
+like success until you open a file.</p>
+<h3 id="misconception-http-200-means-the-page-improved">Misconception: &quot;HTTP 200 means the page improved&quot;</h3>
+<p>Status codes tell you the server accepted the request. They do not
+tell you the product received usable prose. Always inspect
+<code>content</code>, and keep a deterministic baseline on disk <em>before</em> the
+LLM runs so a blank completion cannot vandalize structure. Chapter 5
+already taught that ordering. This chapter explains the blank.</p>
+<p>If you follow a Qwen GGUF tutorial and skip this section, you will
+believe the agent is broken. It may only be refusing to overwrite
+deterministic documentation with empty model output — or it may be
+writing nothing because thinking stole the completion.</p>
+<h3 id="try-this-log-one-raw-message">Try this: log one raw message</h3>
+<p>In a scratch session with a running local server, create a provider
+from settings and invoke a tiny prompt. Print <code>repr(response.content)</code>
+and <code>getattr(response, &quot;additional_kwargs&quot;, None)</code>. If content is
+<code>''</code> and kwargs hold a novel, set <code>disable_thinking: true</code> and try
+again. Do not start rewriting prompts until you have seen the raw
+message. Prompt work cannot fix a template that never puts prose in
+<code>content</code>.</p>
+<pre><code class="language-python"># invented probe
+from langchain_core.messages import HumanMessage
+from lightdocbot.infrastructure.config_loader import load_settings
+from lightdocbot.infrastructure.llm.provider_factory import LlmProviderFactory
+
+settings = load_settings()
+model = LlmProviderFactory(settings.llm).create().create_chat_model()
+response = model.invoke([HumanMessage(content=&quot;Reply with the word ping.&quot;)])
+print(&quot;CONTENT&quot;, repr(getattr(response, &quot;content&quot;, None)))
+print(&quot;KWARGS&quot;, getattr(response, &quot;additional_kwargs&quot;, None))
+</code></pre>
+<h2 id="c.9-temperature-max_tokens-and-context-windows">5c.9 Temperature, <code>max_tokens</code>, and context windows</h2>
+<p>These three numbers get mixed together in beginner conversations.
+Separate them.</p>
+<p><strong>Temperature</strong> is a sampling knob. <code>0.2</code> is LightDocBot's default.
+Documentation wants stable vocabulary. A temperature of <code>1.0</code> makes
+the writer more surprising, which is the opposite of API reference
+hygiene. You can still get invented methods at <code>0.2</code> if the prompt
+is weak; temperature is not a truth serum. It is a creativity dial.</p>
+<p><strong><code>max_tokens</code></strong> is the completion budget. LightDocBot defaults to
+512. That is how many tokens the model may <em>emit</em>, not how many it
+may <em>read</em>. Raising completion length cannot repair an oversized
+prompt. If input plus output exceed the server's context window, you
+get an error about inputs not fitting, not a longer essay.</p>
+<p><strong>Context window</strong> is a property of the <em>server and the GGUF</em>, not of
+LightDocBot YAML. A 4k-context small model cannot hold DeepAgents
+tool schemas, a long system prompt, and a fat <code>get_symbol</code> payload.
+That is why the product default writer is compact, why
+<code>max_context_chars</code> truncates facts, and why <code>max_tokens</code> stays
+modest.</p>
+<pre><code class="language-yaml"># from config/default.yaml
+temperature: 0.2
+# Keep completions short so small llama.cpp context windows have room for the prompt.
+max_tokens: 512
+</code></pre>
+<pre><code class="language-yaml"># agent section, same file
+writer_mode: compact
+max_context_chars: 3500
+</code></pre>
+<p>Compact mode exists partly so a 512-token completion budget can
+still yield a usable page when the input facts are truncated
+deliberately. Deep mode shares the same completion cap and still
+cannot fix input overflow caused by tool schemas and multi-turn
+history.</p>
+<h3 id="invented-overflow-story">Invented overflow story</h3>
+<pre><code class="language-text">System prompt:           400 tokens
+Tool schemas:           1200 tokens
+Two tool results:       1800 tokens
+History:                 700 tokens
+Completion budget:       512 tokens
+------------------------------------
+Total demand:           4612 tokens
+Server context:         4096 tokens
+Result:                 error, inputs do not fit
+</code></pre>
+<p>No YAML <code>max_tokens: 4096</code> repairs that. You must shrink input:
+compact writer, smaller tools, lower <code>max_context_chars</code>, or a
+larger host. LightDocBot chooses compact by default because
+local-first was a product goal.</p>
+<h2 id="c.10-how-compact-enrichment-actually-calls-the-model">5c.10 How compact enrichment actually calls the model</h2>
+<p>You should see a real client, not only the factory.</p>
+<pre><code class="language-python">        model = self._llm_provider.create_chat_model()
+# ...
+    response = model.invoke(
+        [
+            SystemMessage(content=_COMPACT_SYSTEM),
+            HumanMessage(content=prompt),
+        ]
+    )
+    content = self._message_text(response)
+    markdown = self._normalize_output(content, draft, page)
+    if markdown and markdown.strip() != draft.strip():
+        self._emitter.write_page(markdown_dir, page.relative_path, markdown)
+</code></pre>
+<p>The system prompt is short and contractual:</p>
+<pre><code class="language-python">_COMPACT_SYSTEM = (
+    &quot;You write short API reference Markdown for MDWeb. &quot;
+    &quot;Keep the YAML front matter (title, order) unchanged. &quot;
+    &quot;Do not invent APIs. Keep signatures accurate. &quot;
+    &quot;Reply with the full Markdown page only — no preamble.&quot;
+)
+</code></pre>
+<p>The human prompt includes truncated symbol facts and the current
+Markdown draft. The writer then:</p>
+<ol>
+<li>Extracts text, including reasoning fallback.</li>
+<li>Strips accidental ```markdown fences.</li>
+<li>Restores front matter if the model dropped it.</li>
+<li>Rejects output with no heading.</li>
+<li>Writes only if the text actually changed.</li>
+</ol>
+<p>The provider's job was to give a chat model that returns something
+in <code>content</code>. The writer's job is to treat that something as
+untrusted Markdown. Neither job should leak into <code>main.py</code>.</p>
+<p>Deep mode uses the same <code>create_chat_model()</code>:</p>
+<pre><code class="language-python">    def _create_deep_agent(self, toolset: DocumentationToolset) -&gt; Any:
+model = self._llm_provider.create_chat_model()
+tools = toolset.as_langchain_tools()
+# create_deep_agent or create_react_agent ...
+</code></pre>
+<p>Two harnesses, one adapter. That is the payoff of a small port.</p>
+<h2 id="c.11-environment-overrides-for-ci-and-quick-experiments">5c.11 Environment overrides for CI and quick experiments</h2>
+<p><code>config_loader.py</code> applies a handful of environment variables after
+YAML merge:</p>
+<pre><code class="language-python">    if os.environ.get(&quot;LIGHTDOCBOT_LLM_BASE_URL&quot;):
+    local[&quot;base_url&quot;] = os.environ[&quot;LIGHTDOCBOT_LLM_BASE_URL&quot;]
+if os.environ.get(&quot;LIGHTDOCBOT_LLM_MODEL&quot;):
+    local[&quot;model&quot;] = os.environ[&quot;LIGHTDOCBOT_LLM_MODEL&quot;]
+</code></pre>
+<p>These patch the <em>local</em> profile. They exist so CI and throwaway
+experiments can retarget a server without rewriting files. They are
+not a general &quot;every YAML key has an env twin&quot; system. Cloud URLs
+are not in this list. Keys are not in this list as values; keys use
+<code>api_key_env</code> names instead.</p>
+<p><code>.env.example</code> shows the same knobs commented out:</p>
+<pre><code class="language-text"># LIGHTDOCBOT_LLM_BASE_URL=http://127.0.0.1:8080/v1
+# LIGHTDOCBOT_LLM_MODEL=local-model
+</code></pre>
+<p>Dotenv loads from the project root with <code>override=False</code>, so a
+variable already exported in your shell wins. That is the correct
+precedence for CI: the runner's environment is truth.</p>
+<pre><code class="language-python">    load_dotenv(root / &quot;.env&quot;, override=False)
+</code></pre>
+<h3 id="try-this-override-the-model-id-without-editing-yaml">Try this: override the model id without editing YAML</h3>
+<pre><code class="language-text">LIGHTDOCBOT_LLM_MODEL=my-real-id lightdocbot generate samples/python_toy --skip-html --name toy
+</code></pre>
+<p>Then run <code>lightdocbot --verbose ...</code> and read the &quot;Creating chat
+model&quot; line. You should see <code>model=my-real-id</code>. If you still see
+<code>local-model</code>, either the process did not inherit the variable or
+<code>local.yaml</code> and merge order surprised you. Chapter 5d explains
+merge order. This chapter's lesson is that env overrides exist for
+the local URL and model id specifically.</p>
+<h2 id="c.12-logging-without-leaking-secrets">5c.12 Logging without leaking secrets</h2>
+<p>The create-model log line is a checklist of what is safe:</p>
+<pre><code class="language-text">mode, model, base_url, max_tokens
+</code></pre>
+<p>Unsafe, never log:</p>
+<pre><code class="language-text">api_key, Authorization headers, raw .env contents, extra_body if it
+might contain tokens
+</code></pre>
+<p>LightDocBot currently logs <code>extra_body</code> only indirectly by sending
+it. It does not print the key. If you add debug dumps, dump
+<code>provider.describe()</code> and <code>settings.llm.mode</code>, not
+<code>dict(os.environ)</code>.</p>
+<p>An invented bad log:</p>
+<pre><code class="language-python"># invented_bad_log.py — do not do this
+logger.info(&quot;headers=%s&quot;, {&quot;Authorization&quot;: f&quot;Bearer {api_key}&quot;})
+</code></pre>
+<p>An invented good log:</p>
+<pre><code class="language-python">logger.info(&quot;endpoint %s&quot;, provider.describe())
+</code></pre>
+<p>Code review for agent projects should treat key-shaped strings in
+logs as bugs, even in DEBUG.</p>
+<h2 id="c.13-failure-catalog-what-you-will-see-and-what-it-means">5c.13 Failure catalog: what you will see and what it means</h2>
+<p>Name the failures so they stop feeling like &quot;AI is flaky.&quot;</p>
+<p><strong>Connection refused.</strong> llama.cpp is not running on that host/port.
+Start the server. Check <code>base_url</code>. <code>--skip-llm</code> proves the rest of
+the pipeline.</p>
+<p><strong>404 on <code>/v1/models</code>.</strong> Wrong port, or the server is not the
+OpenAI-compatible one, or you doubled <code>/v1</code>. Curl the URL yourself.</p>
+<p><strong>404 or 400 on chat completions with a model error.</strong> The model id
+in YAML is still <code>local-model</code> or otherwise unknown. Curl
+<code>/v1/models</code> and copy a real id into <code>local.yaml</code>.</p>
+<p><strong>401/403 in cloud mode.</strong> Missing or wrong <code>OPENAI_API_KEY</code>. The
+adapter should have failed earlier if the env var was absent. If
+the var is present but invalid, the HTTP error arrives at invoke
+time. Compact writer logs a warning and skips that page.</p>
+<p><strong>Timeout.</strong> Local generation on a CPU-only small machine can exceed
+client timeouts. LangChain and httpx timeouts are not LightDocBot
+YAML today. If you hit this, either skip LLM, use a smaller model,
+or raise timeouts in a fork of the adapter — not in the writer.</p>
+<p><strong>HTTP 200, empty content.</strong> Thinking template. Set
+<code>disable_thinking: true</code>. Check <code>reasoning_content</code>.</p>
+<p><strong>HTTP 200, invented APIs.</strong> The model is too small or the prompt is
+being ignored. Keep the deterministic baseline. Tighten the system
+prompt. Do not raise temperature. Compact mode plus validation is
+the product's answer, not &quot;trust the model more.&quot;</p>
+<p><strong>Context overflow errors.</strong> Deep mode on a 4k window. Switch
+<code>writer_mode: compact</code> or use a larger host.</p>
+<pre><code class="language-python">            except Exception as exc:
+logger.warning(
+    &quot;Compact writer skipped %s (%s)&quot;,
+    page.relative_path,
+    exc,
+)
+</code></pre>
+<p>A skipped page is not a crashed job. The baseline remains. That is
+why the adapter's job is to make mundane failures visible in logs
+rather than fatal unless you are in cloud mode without a key.</p>
+<h2 id="c.14-why-there-is-no-automatic-model-discovery">5c.14 Why there is no automatic model discovery</h2>
+<p>A beginner asks for <code>GET /v1/models</code> inside <code>create_chat_model</code> to
+pick the first id. That is convenient on a laptop with one GGUF
+loaded. It is chaotic in CI with a shared server, and it hides
+misconfiguration. LightDocBot makes the operator write the id.</p>
+<p>Placeholder <code>local-model</code> is an alarm, not a default that magically
+works. <code>tests/test_config_loader.py</code> even asserts that a real
+<code>local.yaml</code> on the author's machine does <em>not</em> still say
+<code>local-model</code>, because a working checkout should have been
+personalized:</p>
+<pre><code class="language-python">    assert settings.llm.local.model != &quot;local-model&quot;
+</code></pre>
+<p>That assertion is environment-specific to a developer machine that
+already has <code>local.yaml</code>. A fresh clone without <code>local.yaml</code> keeps
+the placeholder. Both states are honest. Discovery would blur them.</p>
+<h3 id="invented-discovery-anti-pattern">Invented discovery anti-pattern</h3>
+<pre><code class="language-python"># invented — do not add
+def guess_model(base_url: str) -&gt; str:
+    import httpx
+    data = httpx.get(f&quot;{base_url}/models&quot;).json()[&quot;data&quot;]
+    return data[0][&quot;id&quot;]
+</code></pre>
+<p>Problems: extra network at container build, surprise model changes
+when someone loads a second GGUF, no record of operator intent,
+harder tests. If you add discovery, add it as an explicit CLI
+command <code>lightdocbot models</code> that prints ids. Do not guess inside
+the factory.</p>
+<h2 id="c.15-extra_body-as-a-vendor-seam">5c.15 <code>extra_body</code> as a vendor seam</h2>
+<p><code>LlmEndpointSettings.extra_body</code> is an optional dict. Advanced
+operators can pass llama.cpp sampling fields without LightDocBot
+modeling each one. The adapter copies the dict and may add
+<code>chat_template_kwargs</code>.</p>
+<pre><code class="language-python">        extra_body: dict = dict(self._endpoint.extra_body or {})
+</code></pre>
+<p>The copy is shallow. Nested dicts such as <code>chat_template_kwargs</code> are
+copied again before <code>setdefault</code>. That double copy is the difference
+between &quot;settings stay as loaded&quot; and &quot;the first <code>create_chat_model</code>
+mutates YAML-derived objects for everyone.&quot;</p>
+<pre><code class="language-yaml"># invented local.yaml fragment
+llm:
+  local:
+    extra_body:
+      chat_template_kwargs:
+        enable_thinking: false
+</code></pre>
+<p>If you already write that YAML, you can leave <code>disable_thinking</code>
+false; the explicit extra wins via <code>setdefault</code> only filling
+absence. Prefer the named flag anyway. Named flags are documentable.
+Raw extras are a power tool.</p>
+<p>Do not put API keys in <code>extra_body</code>. Someone will log it.</p>
+<h2 id="c.16-package-exports-and-import-paths">5c.16 Package exports and import paths</h2>
+<pre><code class="language-python"># infrastructure/llm/__init__.py
+from lightdocbot.infrastructure.llm.provider_factory import LlmProviderFactory
+from lightdocbot.infrastructure.llm.openai_compatible import OpenAiCompatibleProvider
+
+__all__ = [&quot;LlmProviderFactory&quot;, &quot;OpenAiCompatibleProvider&quot;]
+</code></pre>
+<p>Application code that is not the factory module should import the
+port, not the class, except at the composition root.
+<code>build_container</code> constructs <code>LlmProviderFactory(settings.llm)</code>.
+Writers type against <code>ILlmProvider</code>. That is hexagonal architecture
+in one sentence.</p>
+<pre><code class="language-python"># from composition/container.py
+llm_factory = LlmProviderFactory(settings.llm)
+</code></pre>
+<p>If a compact writer file ever imports <code>ChatOpenAI</code> directly, the
+seam has leaked. Search for that import in <code>application/</code> when you
+review a fork. It should not be there.</p>
+<h2 id="c.17-cloud-mode-as-a-profile-not-a-different-product">5c.17 Cloud mode as a profile, not a different product</h2>
+<p>Cloud mode is not &quot;use OpenAI's Python SDK.&quot; It is &quot;pick the cloud
+endpoint profile and require its env key.&quot; The same <code>ChatOpenAI</code>
+class runs. The same compact writer runs. The same prompts run. You
+changed YAML and an environment variable.</p>
+<p>That sameness is a teaching gift and a risk. The gift: writers stay
+stable. The risk: operators assume cloud quality will fix a bad
+prompt or a missing <code>disable_thinking</code> habit they never needed in
+the cloud. Cloud models usually put prose in <code>content</code>. Local
+thinking models often do not. Test both if you claim both work.</p>
+<p>Default cloud model id in YAML is <code>gpt-4.1-mini</code>. Treat it as an
+example, not a promise that your account has that exact id. Override
+in <code>local.yaml</code> or a team <code>--config</code>. Do not commit account-specific
+ids that surprise other machines if you can avoid it. The committed
+default is a portable illustration.</p>
+<pre><code class="language-python">            model=&quot;gpt-4.1-mini&quot;,
+</code></pre>
+<p>in the Pydantic default_factory matches the YAML. Keep them in sync
+when you change either.</p>
+<h2 id="c.18-annotated-walk-through-openai_compatible.py">5c.18 Annotated walk through <code>openai_compatible.py</code></h2>
+<p>Read the file as a sequence of responsibilities.</p>
+<ol>
+<li>Import logging, os, LangChain <code>ChatOpenAI</code>, enums, settings, port.</li>
+<li>Define <code>normalize_openai_compatible_base_url</code>.</li>
+<li>Define <code>OpenAiCompatibleProvider</code> with constructor normalization.</li>
+<li>Implement <code>mode</code>, <code>create_chat_model</code>, <code>describe</code>, <code>_resolve_api_key</code>.</li>
+<li>Define <code>LlmProviderFromSettings.build</code> as the profile picker.</li>
+</ol>
+<p>There is no retry loop. There is no streaming. There is no tokenizer.
+Those omissions are product scope. Streaming would matter for a chat
+UI. This product writes files. Retries can live in the writer
+(<code>max_write_retries</code>) rather than in HTTP, because a retry policy
+for documentation is about pages and validation, not about TCP.</p>
+<p>If you add retries at HTTP level, keep them in the adapter and make
+them visible in logs. Do not hide a triple retry inside
+<code>create_chat_model</code> without a counter. Silent retries look like a
+slow laptop.</p>
+<pre><code class="language-python"># invented retry sketch — not shipped
+for attempt in range(3):
+    try:
+        return ChatOpenAI(**kwargs)
+    except Exception:
+        logger.warning(&quot;create_chat_model attempt %s failed&quot;, attempt)
+</code></pre>
+<p>Note that constructing <code>ChatOpenAI</code> usually does not hit the
+network. Failures often occur at <code>invoke</code>. Retries belong around
+<code>invoke</code> in the writer, which already catches per-page exceptions.
+Do not duplicate that in the provider unless construction itself
+needs I/O.</p>
+<h2 id="c.19-a-fake-provider-for-tests-and-demos">5c.19 A fake provider for tests and demos</h2>
+<p>When you test writers, you should not need llama.cpp. Implement a
+tiny stand-in.</p>
+<pre><code class="language-python"># invented_fake_provider.py
+from lightdocbot.core.enums import LlmMode
+from lightdocbot.core.ports.llm import ILlmProvider
+
+
+class ScriptedModel:
+    def __init__(self, text: str) -&gt; None:
+        self._text = text
+
+    def invoke(self, messages: list) -&gt; object:
+        class Msg:
+            content = self._text
+            additional_kwargs: dict = {}
+        return Msg()
+
+
+class FakeProvider(ILlmProvider):
+    def __init__(self, text: str) -&gt; None:
+        self._text = text
+
+    def mode(self) -&gt; LlmMode:
+        return LlmMode.LOCAL
+
+    def create_chat_model(self) -&gt; object:
+        return ScriptedModel(self._text)
+
+    def describe(self) -&gt; str:
+        return &quot;fake local scripted model&quot;
+</code></pre>
+<p>Point a compact writer at <code>FakeProvider</code> and you can assert that
+front matter survived, or that empty <code>content</code> did not overwrite a
+draft. That test is more valuable than a live llama.cpp test in CI
+if CI has no GPU. Keep one optional live test for people who have a
+server, similar to <code>test_mdweb_generate_html</code> skipping when the CLI
+is missing.</p>
+<p>The port made the fake possible. If writers constructed <code>ChatOpenAI</code>
+directly, every test would need network or heavy mocking of LangChain
+internals.</p>
+<h2 id="c.20-security-notes-specific-to-llm-adapters">5c.20 Security notes specific to LLM adapters</h2>
+<p>A documentation agent reads source. Source may contain secrets that
+were already committed by mistake. Those secrets can flow into
+prompts if you dump whole files. Compact mode dumps <em>structured
+symbol JSON</em>, truncated, not raw files. Deep tools return selected
+symbols. Still, treat prompts as sensitive logs. Do not log full
+prompts at INFO. DEBUG may include them in a fork; default
+LightDocBot compact code logs page paths, not prompt bodies.</p>
+<p>Outbound, the adapter sends source-derived facts to whichever host
+you configured. Local mode keeps that traffic on loopback if the
+URL is loopback. Cloud mode sends facts to a vendor. That is why
+mode is an operator choice on the CLI and in YAML, not a hidden
+upgrade. Never &quot;fall back to cloud&quot; because local failed. A surprise
+cloud call is a privacy incident.</p>
+<pre><code class="language-python"># invented dangerous fallback — do not add
+try:
+    return local_provider.create_chat_model()
+except Exception:
+    return cloud_provider.create_chat_model()
+</code></pre>
+<p>LightDocBot does not do that. Failed local enrichment skips a page
+or fails the job. It does not phone home.</p>
+<h2 id="c.21-exercise-1-draw-the-hop-list-for-one-compact-page">5c.21 Exercise 1: draw the hop list for one compact page</h2>
+<p>On paper, list every hop from <code>--llm-mode local</code> to a Markdown write
+for <code>python/index.md</code>:</p>
+<ol>
+<li>Typer sets <code>DocJobRequest.llm_mode</code>.</li>
+<li>Orchestrator resolves mode against settings.</li>
+<li><code>LlmProviderFactory.create(mode)</code> picks the local endpoint.</li>
+<li><code>OpenAiCompatibleProvider</code> normalizes URL and holds temperature.</li>
+<li>Compact writer calls <code>create_chat_model()</code>.</li>
+<li><code>_resolve_api_key</code> returns env, YAML, or <code>local-unused</code>.</li>
+<li><code>ChatOpenAI.invoke</code> POSTs to <code>{base_url}/chat/completions</code>.</li>
+<li><code>_message_text</code> reads <code>content</code> or reasoning fallback.</li>
+<li><code>_normalize_output</code> restores front matter if needed.</li>
+<li><code>emitter.write_page</code> persists Markdown.</li>
+</ol>
+<p>If you can list those hops, you can debug any one of them without
+blaming &quot;the AI.&quot;</p>
+<h2 id="c.22-exercise-2-add-a-third-profile-named-staging">5c.22 Exercise 2: add a third profile named <code>staging</code></h2>
+<p>Design, do not rush to implement, a <code>LlmMode.STAGING</code> that points at
+an internal OpenAI-compatible gateway. Where do you add the enum
+value? Where does YAML grow a nested object? Where does
+<code>LlmProviderFromSettings.build</code> change? Do writers change?</p>
+<p>Teaching answer: enum, <code>LlmSettings.staging</code> endpoint, factory
+ternary becomes a mapping, YAML documents the URL, CLI <code>--llm-mode</code>
+gains a value for free because it already uses the enum. Writers
+unchanged. If your design required editing <code>compact_writer.py</code>, you
+broke the port.</p>
+<pre><code class="language-python"># invented mapping
+profiles = {
+    LlmMode.LOCAL: settings.local,
+    LlmMode.CLOUD: settings.cloud,
+    # LlmMode.STAGING: settings.staging,
+}
+endpoint = profiles[mode]
+</code></pre>
+<p>Mappings scale better than nested ternaries once you have three
+keys. Two keys can stay ternary. Either way, keep the mapping in the
+infrastructure helper.</p>
+<h2 id="c.23-exercise-3-refuse-placeholder-model-ids-at-runtime">5c.23 Exercise 3: refuse placeholder model ids at runtime</h2>
+<p>Should <code>create_chat_model</code> raise if <code>model == &quot;local-model&quot;</code>?
+Arguments for: fail fast, teach operators to curl <code>/v1/models</code>.
+Arguments against: unit tests and <code>--skip-llm</code> jobs should not need
+a real id; <code>--skip-llm</code> never creates a model if the writer path
+honors the flag, but container construction still builds a factory,
+not a client.</p>
+<p>Teaching answer: do not refuse at factory construction. Optionally
+refuse at <code>create_chat_model</code> in local mode with a clear error.
+That way <code>--skip-llm</code> still works with placeholders, and the first
+actual chat attempt explains itself.</p>
+<pre><code class="language-python"># invented guard
+if self._mode is LlmMode.LOCAL and self._endpoint.model == &quot;local-model&quot;:
+    raise RuntimeError(
+        &quot;llm.local.model is still 'local-model'. &quot;
+        &quot;GET /v1/models on your llama.cpp server and put a real id &quot;
+        &quot;in config/local.yaml.&quot;
+    )
+</code></pre>
+<p>Whether LightDocBot ships this guard later is a product choice. The
+exercise is to place it in the adapter, not in Typer, and not in the
+prompt.</p>
+<h2 id="c.24-exercise-4-redacted-describe">5c.24 Exercise 4: redacted describe()</h2>
+<p><code>describe</code> already omits keys. Add a <code>redacted_dict</code> method for
+debug endpoints.</p>
+<pre><code class="language-python"># invented
+def redacted_dict(self) -&gt; dict[str, str]:
+    return {
+        &quot;mode&quot;: self._mode.value,
+        &quot;model&quot;: self._endpoint.model,
+        &quot;base_url&quot;: self._endpoint.base_url,
+        &quot;max_tokens&quot;: str(self._max_tokens),
+        &quot;disable_thinking&quot;: str(self._endpoint.disable_thinking),
+        &quot;api_key_env&quot;: self._endpoint.api_key_env or &quot;&quot;,
+        &quot;api_key_set&quot;: &quot;yes&quot; if os.environ.get(self._endpoint.api_key_env or &quot;&quot;) else &quot;no&quot;,
+    }
+</code></pre>
+<p>Notice <code>api_key_set</code> is a boolean-as-string, not the key. <code>GET /config</code> could use this later. Do not add it by dumping
+<code>endpoint.model_dump()</code>.</p>
+<h2 id="c.25-llama.cpp-operator-loop-without-pretending-to-be-a-llama.cpp-manual">5c.25 llama.cpp operator loop, without pretending to be a llama.cpp manual</h2>
+<p>This book will not paste someone else's server flags. The operator
+loop, in LightDocBot's terms, is:</p>
+<ol>
+<li>Start your OpenAI-compatible server on a known host and port.</li>
+<li><code>curl http://127.0.0.1:8080/v1/models</code> and copy an id.</li>
+<li>Put that id in <code>config/local.yaml</code>.</li>
+<li>Set <code>disable_thinking</code> if you are on a thinking GGUF.</li>
+<li>Run <code>lightdocbot --verbose generate ...</code> and read the create-model
+log line.</li>
+<li>If pages do not change, inspect content versus reasoning.</li>
+<li>If the pipeline is wrong even with <code>--skip-llm</code>, stop blaming the
+server.</li>
+</ol>
+<p>Keep model weights out of git. Keep <code>local.yaml</code> out of git. Keep
+<code>.env</code> out of git. The agent repository documents the <em>adapter</em>, not
+your home directory.</p>
+<h2 id="c.26-why-langchain-appears-here-and-not-in-main.py">5c.26 Why LangChain appears here and not in <code>main.py</code></h2>
+<p>Chapter 4 taught LangChain as the chat-model library. This chapter
+shows the only infrastructure file that should import
+<code>langchain_openai.ChatOpenAI</code>. Compact writer imports
+<code>langchain_core.messages</code> because it builds message objects. That is
+a thinner dependency: messages are the language of chat, not the
+SDK of a vendor.</p>
+<p>If you cannot explain why <code>main.py</code> does not import <code>ChatOpenAI</code>,
+reread Chapter 5b. If you cannot explain why the provider does
+import it, you are missing this chapter's seam: adapters may depend
+on vendor libraries. Application core may not.</p>
+<pre><code class="language-text">core/ports/llm.py                 no LangChain types in the signatures (Any)
+infrastructure/llm/*.py           ChatOpenAI lives here
+application/agents/compact_writer messages + invoke
+application/agents/doc_writer     create_chat_model for deep harness
+main.py                           no LLM imports
+</code></pre>
+<h2 id="c.27-temperature-0-versus-0.2">5c.27 Temperature 0 versus 0.2</h2>
+<p>A frequent question: why not <code>temperature: 0</code> for maximum
+determinism? Some hosts treat 0 as a special greedy mode; others
+nudge it. LightDocBot chose 0.2 as &quot;mostly stable, slightly fluent.&quot;
+Documentation prose at temperature 0 can be repetitive and still
+wrong. Truth comes from parsers and from prompts that forbid
+invention, not from zero temperature.</p>
+<p>If you experiment, change YAML on one machine via <code>local.yaml</code>, not
+the committed default, until you have evidence. Keep the default
+conservative.</p>
+<h2 id="c.28-multiple-processes-one-gpu">5c.28 Multiple processes, one GPU</h2>
+<p>Operators sometimes run llama.cpp once and several LightDocBot jobs.
+That is supported because the model is a service. Operators
+sometimes start two servers on 8080 and 8081. Point
+<code>LIGHTDOCBOT_LLM_BASE_URL</code> at the one you mean. LightDocBot does not
+load-balance. If you need a queue, put it in front of llama.cpp, not
+inside the factory.</p>
+<pre><code class="language-text"># invented two-server layout
+http://127.0.0.1:8080/v1   # small model, compact writer
+http://127.0.0.1:8081/v1   # larger model, experiments
+</code></pre>
+<p>Switch with env or <code>local.yaml</code>. Do not hardcode ports in Python.</p>
+<h2 id="c.29-the-placeholder-key-local-unused">5c.29 The placeholder key <code>local-unused</code></h2>
+<p>Why a string at all? Because <code>ChatOpenAI</code> wants an <code>api_key</code>
+argument. Passing <code>None</code> may error inside the client. Passing
+<code>&quot;local-unused&quot;</code> makes the requirement visible in code review: this
+is not a secret. Tests forbid committing that string as YAML
+<code>api_key</code> so nobody thinks the placeholder is a configured token.</p>
+<pre><code class="language-python">        return &quot;local-unused&quot;
+</code></pre>
+<p>If a local server <em>requires</em> a key, set
+<code>LIGHTDOCBOT_LOCAL_API_KEY</code>. Do not change the placeholder to your
+real key in source code.</p>
+<h2 id="c.30-frequently-asked-beginner-questions">5c.30 Frequently asked beginner questions</h2>
+<p><strong>Do I need OpenAI to use LightDocBot?</strong> No. Default mode is local.
+<code>--skip-llm</code> needs no model at all.</p>
+<p><strong>Does local mode send my code to the internet?</strong> Not if <code>base_url</code>
+is loopback and you did not set cloud mode. Check <code>GET /config</code> and
+the create-model log line.</p>
+<p><strong>Why ChatOpenAI for llama.cpp?</strong> Protocol compatibility, not brand
+loyalty.</p>
+<p><strong>Can I use Anthropic?</strong> Not through this adapter unless they speak
+OpenAI-compatible HTTP at some URL. A new adapter would implement
+<code>ILlmProvider</code>. Do not add Anthropic imports to the compact writer.</p>
+<p><strong>Why is <code>create_chat_model</code> called per enrich, not once globally?</strong>
+Compact writer creates one model per <code>enrich_site</code>, then reuses it
+in the page loop. Deep writer creates one per deep agent. That is
+once per write phase, not once per page. Reusing the client is
+good. Caching it on the container for the process lifetime would
+also work; the factory is cheap compared to HTTP.</p>
+<p><strong>What if I pass <code>--llm-mode cloud</code> with skip_llm?</strong> You still
+construct a provider in the orchestrator today. The writer should
+not invoke it. Construction in cloud mode may already require the
+env key. If that bothers you, a future tightening could skip
+provider creation when <code>skip_llm</code> is true. Until then, export a
+dummy or real key, or do not select cloud when skipping.</p>
+<pre><code class="language-python">        llm_provider = self._create_provider(mode)
+writer = DocumentationWriterAgent(
+    llm_provider=llm_provider,
+    ...
+)
+</code></pre>
+<p>That eager creation is a seam worth knowing. <code>--skip-llm</code> is a
+writer flag, not a factory flag.</p>
+<h2 id="c.31-common-mistakes-with-repairs">5c.31 Common mistakes, with repairs</h2>
+<p><strong>Mistake: <code>base_url</code> includes <code>/chat/completions</code>.</strong> Repair:
+configure <code>/v1</code> only. Curl models first.</p>
+<p><strong>Mistake: committed real model filenames that include user paths.</strong>
+Repair: model <em>id</em> as the server reports it, not
+a machine-local absolute model file path (keep model ids and weights outside committed YAML).</p>
+<p><strong>Mistake: logging <code>str(kwargs)</code> including <code>api_key</code>.</strong> Repair: log
+<code>describe()</code>.</p>
+<p><strong>Mistake: catching cloud missing-key errors and falling back to
+local.</strong> Repair: fail. Mode is consent.</p>
+<p><strong>Mistake: setting <code>max_tokens</code> to the context size.</strong> Repair: leave
+room for the prompt. 512 is a completion cap.</p>
+<p><strong>Mistake: copying compact prompts into the provider.</strong> Repair:
+prompts stay in writers. Providers speak HTTP.</p>
+<p><strong>Mistake: instantiating <code>OpenAiCompatibleProvider</code> in a pipeline
+node.</strong> Repair: nodes receive a writer that already has a provider.</p>
+<h2 id="c.32-recap-you-can-say-out-loud">5c.32 Recap you can say out loud</h2>
+<p>&quot;LightDocBot talks to llama.cpp and to cloud hosts through one
+OpenAI-compatible adapter. A factory picks local or cloud endpoint
+settings. The adapter normalizes <code>/v1</code>, resolves keys from the
+environment, optionally disables thinking via <code>extra_body</code>, and
+returns a LangChain <code>ChatOpenAI</code>. Writers call <code>create_chat_model</code>
+and never see vendor branches. Empty content is a first-class
+hazard. Secrets stay out of git and out of <code>/config</code>. Local means
+loopback HTTP, not in-process weights.&quot;</p>
+<h2 id="c.33-closing-from-a-chat-client-to-files-on-disk">5c.33 Closing: from a chat client to files on disk</h2>
+<p>A working chat client is not a documentation site. The model returns
+strings. MDWeb and the Markdown builder turn structured truth plus
+those strings into a folder a static generator can compile. The next
+chapter is about that folder, the validator that defends it, the
+subprocess that compiles it, and the YAML merge order that keeps
+your home directory out of git.</p>
+<p>Chapter 5d stays in infrastructure: <code>markdown/</code>, <code>mdweb/</code>,
+<code>config_loader.py</code>, and <code>config/default.yaml</code>. The LLM adapter will
+appear only as the thing you can skip while still emitting a lawful
+Markdown site. That skip is not a demotion of this chapter. It is
+the product working when the server is down.
+)</p>
+</div>
+          <footer class="doc-footer">
+            <p>Generated by MDWeb for LightDocBot ebook</p>
+          </footer>
+        </article>
+
+        
+                <aside class="toc" aria-label="On this page">
+                  <p class="toc-title">On this page</p>
+                  <ul>
+                    
+                        <li class="toc-h1">
+                          <a href="#chapter-5c-llamacpp-and-openai-compatible-llm-adapters">Chapter 5c — llama.cpp and OpenAI-Compatible LLM Adapters</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c1-first-principles-a-model-is-a-service-not-a-function">5c.1 First principles: a model is a service, not a function</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#misconception-local-means-in-process">Misconception: "Local means in-process"</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c2-why-openai-compatible-http-beats-custom-protocols">5c.2 Why OpenAI-compatible HTTP beats custom protocols</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#try-this-list-models-on-a-running-local-server">Try this: list models on a running local server</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c3-settings-two-endpoint-profiles-and-shared-knobs">5c.3 Settings: two endpoint profiles and shared knobs</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#misconception-one-settings-object-per-vendor-sdk">Misconception: "One settings object per vendor SDK"</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c4-selection-at-the-edge">5c.4 : selection at the edge</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#try-this-unit-test-the-factory-without-a-server">Try this: unit-test the factory without a server</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c5-url-normalization-the-footgun">5c.5 URL normalization: the  footgun</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#misconception-the-client-will-be-smart-about-urls">Misconception: "The client will be smart about URLs"</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#try-this-write-four-assertions">Try this: write four assertions</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c6-building">5c.6 Building </a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#invented-teaching-client-so-you-see-the-http">Invented teaching client, so you see the HTTP</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c7-api-keys-environment-first-yaml-almost-never">5c.7 API keys: environment first, YAML almost never</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#misconception-i-will-put-the-key-in-yaml-so-teammates-get-it">Misconception: "I will put the key in YAML so teammates get it"</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#try-this-prove-cloud-mode-fails-closed">Try this: prove cloud mode fails closed</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c8-thinking-models-and">5c.8 Thinking models and </a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#misconception-http-200-means-the-page-improved">Misconception: "HTTP 200 means the page improved"</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#try-this-log-one-raw-message">Try this: log one raw message</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c9-temperature-and-context-windows">5c.9 Temperature, , and context windows</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#invented-overflow-story">Invented overflow story</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c10-how-compact-enrichment-actually-calls-the-model">5c.10 How compact enrichment actually calls the model</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c11-environment-overrides-for-ci-and-quick-experiments">5c.11 Environment overrides for CI and quick experiments</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#try-this-override-the-model-id-without-editing-yaml">Try this: override the model id without editing YAML</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c12-logging-without-leaking-secrets">5c.12 Logging without leaking secrets</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c13-failure-catalog-what-you-will-see-and-what-it-means">5c.13 Failure catalog: what you will see and what it means</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c14-why-there-is-no-automatic-model-discovery">5c.14 Why there is no automatic model discovery</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#invented-discovery-anti-pattern">Invented discovery anti-pattern</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c15-as-a-vendor-seam">5c.15  as a vendor seam</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c16-package-exports-and-import-paths">5c.16 Package exports and import paths</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c17-cloud-mode-as-a-profile-not-a-different-product">5c.17 Cloud mode as a profile, not a different product</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c18-annotated-walk-through">5c.18 Annotated walk through </a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c19-a-fake-provider-for-tests-and-demos">5c.19 A fake provider for tests and demos</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c20-security-notes-specific-to-llm-adapters">5c.20 Security notes specific to LLM adapters</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c21-exercise-1-draw-the-hop-list-for-one-compact-page">5c.21 Exercise 1: draw the hop list for one compact page</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c22-exercise-2-add-a-third-profile-named">5c.22 Exercise 2: add a third profile named </a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c23-exercise-3-refuse-placeholder-model-ids-at-runtime">5c.23 Exercise 3: refuse placeholder model ids at runtime</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c24-exercise-4-redacted-describe">5c.24 Exercise 4: redacted describe()</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c25-llamacpp-operator-loop-without-pretending-to-be-a-llamacpp-manual">5c.25 llama.cpp operator loop, without pretending to be a llama.cpp manual</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c26-why-langchain-appears-here-and-not-in">5c.26 Why LangChain appears here and not in </a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c27-temperature-0-versus-02">5c.27 Temperature 0 versus 0.2</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c28-multiple-processes-one-gpu">5c.28 Multiple processes, one GPU</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c29-the-placeholder-key">5c.29 The placeholder key </a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c30-frequently-asked-beginner-questions">5c.30 Frequently asked beginner questions</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c31-common-mistakes-with-repairs">5c.31 Common mistakes, with repairs</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c32-recap-you-can-say-out-loud">5c.32 Recap you can say out loud</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5c33-closing-from-a-chat-client-to-files-on-disk">5c.33 Closing: from a chat client to files on disk</a>
+                        </li>
+                        
+                  </ul>
+                </aside>
+                
+      </main>
+    </div>
+  </div>
+  <script src="assets/vendor/mermaid.min.js"></script>
+  <script src="assets/vendor/highlight.min.js"></script>
+  <script src="assets/js/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,2326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FastAPI and Pydantic Tutorial · LightDocBot Design Ebook</title>
+  <meta name="description" content="Generated documentation site">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/vendor/atom-one-dark.min.css">
+</head>
+<body>
+  <div class="site">
+    <header class="topbar">
+      <button class="sidebar-toggle" id="sidebar-toggle" aria-label="Toggle navigation">☰</button>
+      <a href="index.html" class="brand">LightDocBot Design Ebook</a>
+      <div class="search-wrap">
+        <input type="search" id="search" placeholder="Search docs…" autocomplete="off">
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="sidebar" id="sidebar">
+        <nav class="nav" aria-label="Documentation">
+          <ul class="nav-list">
+            
+                        <li class="nav-item depth-0">
+                          
+                            <a href="index.html" class="nav-link">LightDocBot Design Ebook</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="00-front-matter.html" class="nav-link">Front Matter</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="01-overview.html" class="nav-link">Overview of LightDocBot</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="02-architecture.html" class="nav-link">High-Level Architecture</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0 is-active">
+                          
+                            <a href="03-fastapi-pydantic.html" class="nav-link">FastAPI and Pydantic Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="04-langchain-langgraph.html" class="nav-link">LangChain and LangGraph Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="05-deepagents.html" class="nav-link">DeepAgents Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="06-typer-cli.html" class="nav-link">Typer CLI as an Agent Entry Point</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="07-llamacpp-llm.html" class="nav-link">llama.cpp and OpenAI-Compatible LLM Adapters</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="08-mdweb-config.html" class="nav-link">MDWeb, Markdown Sites, and Safe Configuration</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="09-patterns-orchestration.html" class="nav-link">Architecture Patterns and Agent Orchestration</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="10-language-parsers.html" class="nav-link">Language Parser Mechanisms</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="11-doc-generation.html" class="nav-link">How API Documentation Is Generated</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="99-back-matter.html" class="nav-link">Back Matter</a>
+                            
+                        </li>
+                        
+          </ul>
+        </nav>
+      </aside>
+
+      <main class="content">
+        <article class="doc">
+          <header class="doc-header">
+            <h1>FastAPI and Pydantic Tutorial</h1>
+          </header>
+          <div class="doc-body"><h1 id="chapter-3-fastapi-and-pydantic-in-lightdocbot">Chapter 3 — FastAPI and Pydantic in LightDocBot</h1>
+<p>When people say they want to “add an API to their agent,” they often
+mean they want a route that dumps a prompt into a model. That is the
+wrong first move. The first move is to decide which values are domain
+truth and which values are transport convenience. LightDocBot uses
+Pydantic for both, and FastAPI only at the rim. This chapter teaches
+that split by walking the real modules you would create if you were
+building the same system from scratch.</p>
+<p>If you are new to AI agents, you may have seen a tutorial that starts
+with <code>FastAPI()</code> on line one and a chat completion on line twenty. The
+demo looks like a product. Then someone posts a mistyped path, a missing
+field, or a string where a boolean should be, and the agent fails
+forty seconds later inside a writer you cannot see from the HTTP
+response. LightDocBot’s HTTP layer exists to prevent that class of
+surprise. It is not a chatbot. It is a typed door into a documentation
+job that already has a name: <code>DocJobRequest</code> in, <code>DocJobResult</code> out.</p>
+<p>You do not need prior FastAPI experience to follow this chapter. You do
+need a willingness to read small Python files slowly. The entire HTTP
+surface lives in two modules plus a few domain models they depend on:</p>
+<ul>
+<li><code>src/lightdocbot/api/schemas.py</code> — what JSON may look like</li>
+<li><code>src/lightdocbot/api/app.py</code> — how routes use those shapes</li>
+<li><code>src/lightdocbot/core/models/job.py</code> — what a job means</li>
+<li><code>src/lightdocbot/core/models/config.py</code> — what settings mean</li>
+<li><code>src/lightdocbot/composition/container.py</code> — how the process is wired</li>
+<li><code>src/lightdocbot/main.py</code> — how the CLI starts the same engine</li>
+</ul>
+<p>Open those files and keep them nearby. The rest of this chapter is a
+guided walk, not a second copy of the repository.</p>
+<h2 id="why-pydantic-sits-in-core-models-and-api-schemas">3.1 Why Pydantic sits in core models and API schemas</h2>
+<p>An agent project crosses many boundaries. YAML becomes settings. CLI
+flags become a job request. JSON becomes the same job request. Parser
+output becomes an <code>ApiModel</code>. A finished run becomes a result object
+that humans and machines both need to understand. Without a declared
+shape at each crossing, you get a fog of dictionaries. Keys appear and
+disappear. A path is sometimes a string and sometimes a <code>Path</code>. An enum
+is sometimes <code>&quot;local&quot;</code> and sometimes a typo that only fails inside a
+writer forty seconds later.</p>
+<p>Pydantic’s value in LightDocBot is not that it is fashionable. Its
+value is that every boundary can refuse nonsense early. Inside
+<code>core/models</code>, models describe what the application means. Inside
+<code>api/schemas.py</code>, models describe what a client may send and receive
+over HTTP. Both layers use the same library, but they answer different
+questions. Core asks what a documentation job needs. HTTP asks what is
+safe and convenient to serialize.</p>
+<p>If you build from scratch, create the domain models before you install
+FastAPI. A working <code>DocJobRequest</code> that you can construct in a unit
+test is more valuable than a <code>/generate</code> route that accepts an untyped
+dict. Tests in this repository already prove the point:
+<code>tests/test_orchestrator.py</code> never imports FastAPI. It builds a
+container, constructs a <code>DocJobRequest</code>, and calls
+<code>orchestrator.run</code>. The HTTP chapter comes third in this book because
+the job object had to exist first.</p>
+<h3 id="what-the-http-body-can-and-cannot-carry">3.1.1 What the HTTP body can and cannot carry</h3>
+<p>Before Pydantic enters the story, notice what crosses the wire on
+<code>POST /generate</code>. The body is UTF-8 text that a client serialized. It
+is not a Python object. It cannot contain a <code>pathlib.Path</code>, a live
+enum class, an open file handle, or any other in-process handle. It
+can only carry nested maps, lists, text, numbers, booleans, and a
+null marker. That limitation is why LightDocBot keeps a separate HTTP
+schema: the wire language is poorer than the domain language, and the
+route must translate deliberately.</p>
+<p>A request that means “document this tree, skip HTML, skip the model”
+might look like this on the wire:</p>
+<pre><code class="language-json">{
+  &quot;source_root&quot;: &quot;samples/python_toy&quot;,
+  &quot;markdown_dir&quot;: &quot;docs_out/markdown&quot;,
+  &quot;skip_html&quot;: true,
+  &quot;skip_llm&quot;: true,
+  &quot;project_name&quot;: &quot;python_toy&quot;
+}
+</code></pre>
+<p>That payload is not a <code>DocJobRequest</code>. It is not even a Python dict
+yet. It is text. FastAPI turns the text into a dict, then asks
+Pydantic to build a <code>GenerateRequest</code>. Only after that conversion
+succeeds does your route function run.</p>
+<p>Why does this matter for an agent beginner? Because the language model
+is not the only place where structure can be negotiated. The HTTP
+boundary also negotiates structure, and it should be stricter than a
+chat prompt. A prompt can shrug at a missing field and improvise. A
+job API must not.</p>
+<p>Another practical detail: the wire format used here does not allow
+comments or trailing commas. That is one reason LightDocBot keeps
+operator-facing settings in YAML (<code>config/default.yaml</code>) while keeping
+machine-posted job bodies in this stricter text form. Humans edit
+YAML. Programs post job JSON. Do not mash those two habits into one
+vague “data blob” in your head.</p>
+<h3 id="what-validation-means">3.1.2 What validation means</h3>
+<p>Validation, in this chapter, means checking that incoming data matches
+a declared shape before the rest of the program treats it as true.
+Pydantic validation is not moral judgment and it is not a full business
+rule engine. It answers questions like:</p>
+<ul>
+<li>Is <code>source_root</code> present?</li>
+<li>Is <code>skip_html</code> a boolean?</li>
+<li>Is <code>llm_mode</code> one of the allowed strings?</li>
+<li>Are optional fields either omitted, <code>null</code>, or the right type?</li>
+</ul>
+<p>It does not, by itself, answer:</p>
+<ul>
+<li>Does that directory exist on disk?</li>
+<li>Is the llama.cpp server reachable?</li>
+<li>Will MDWeb succeed?</li>
+<li>Is the project name a good title for humans?</li>
+</ul>
+<p>Those later questions need handlers, orchestrators, or adapters. A
+common beginner mistake is to believe that “we use Pydantic” means
+“invalid jobs cannot happen.” Invalid JSON cannot become a
+<code>GenerateRequest</code>. An invalid source directory can still arrive as a
+perfectly typed string. LightDocBot therefore validates in layers,
+which section 3.4 will unpack.</p>
+<p>Here is a teaching variant that shows the difference. This is not
+repository code. It is the kind of check people accidentally stuff into
+the wrong layer:</p>
+<pre><code class="language-python"># teaching variant — do not copy this into core/models/job.py
+from pydantic import BaseModel, field_validator
+from pathlib import Path
+
+
+class NaiveGenerateRequest(BaseModel):
+    source_root: str
+
+    @field_validator(&quot;source_root&quot;)
+    @classmethod
+    def must_exist(cls, value: str) -&gt; str:
+        if not Path(value).is_dir():
+            raise ValueError(&quot;source_root must be a directory&quot;)
+        return value
+</code></pre>
+<p>That validator looks responsible. It also ties a JSON schema to the
+machine that happens to be running the API process. A client on another
+host cannot send a path that exists on the worker’s disk and have the
+schema document that rule honestly. LightDocBot keeps “is this JSON
+well typed?” in Pydantic and “does this directory exist here?” in the
+route as an <code>HTTPException</code>. That split is a design choice, not a
+limitation of the library.</p>
+<h3 id="the-dictionary-fog-shown-rather-than-preached">3.1.3 The dictionary fog, shown rather than preached</h3>
+<p>Suppose you skipped Pydantic and wrote an agent job as a dict:</p>
+<pre><code class="language-python"># teaching variant — the fog
+job = {
+    &quot;source&quot;: &quot;/tmp/src&quot;,
+    &quot;skipLlm&quot;: True,
+    &quot;llm&quot;: &quot;loccal&quot;,
+}
+</code></pre>
+<p>A later function might look for <code>source_root</code>. Another might look for
+<code>skip_llm</code>. A third might compare <code>llm</code> to <code>&quot;local&quot;</code>. None of those
+mismatches fail at construction. They fail when a branch is missed.
+In an agent, that branch might be “call the model” versus “write
+deterministic Markdown,” and the miss might cost a cloud invoice or a
+hung local server.</p>
+<p>The real domain object refuses some of that fog at construction time.
+From <code>src/lightdocbot/core/models/job.py</code>:</p>
+<pre><code class="language-python">class DocJobRequest(BaseModel):
+&quot;&quot;&quot;Input parameters for a documentation generation job.&quot;&quot;&quot;
+
+source_root: Path
+markdown_dir: Path | None = None
+html_dir: Path | None = None
+project_name: str | None = None
+site_title: str | None = None
+llm_mode: LlmMode | None = None
+skip_html: bool = False
+skip_llm: bool = False
+config_path: Path | None = None
+</code></pre>
+<p>Field names are now part of the type. <code>llm_mode</code> cannot be <code>&quot;loccal&quot;</code>
+because <code>LlmMode</code> only knows <code>&quot;local&quot;</code> and <code>&quot;cloud&quot;</code>. <code>source_root</code> is
+a <code>Path</code>, so later code can call <code>.resolve()</code> without guessing. Optional
+outputs are <code>None</code> rather than missing keys.</p>
+<p>Try this in a Python shell from the project environment:</p>
+<pre><code class="language-python">from pathlib import Path
+from lightdocbot.core.models.job import DocJobRequest
+from lightdocbot.core.enums import LlmMode
+
+DocJobRequest(source_root=Path(&quot;/tmp/does-not-need-to-exist-yet&quot;))
+</code></pre>
+<p>That constructor succeeds even if the path is missing, because the
+domain model does not talk to the filesystem. Then try:</p>
+<pre><code class="language-python">from pydantic import ValidationError
+
+try:
+    DocJobRequest(source_root=Path(&quot;.&quot;), llm_mode=&quot;loccal&quot;)  # type: ignore[arg-type]
+except ValidationError as exc:
+    print(exc)
+</code></pre>
+<p>You should see a validation error naming <code>llm_mode</code>. That is the early
+refusal this chapter keeps celebrating. Notice you did not start
+uvicorn. You did not import FastAPI. Domain validation is useful
+without a web server.</p>
+<h3 id="two-neighborhoods-one-library">3.1.4 Two neighborhoods, one library</h3>
+<p>Pydantic is a single toolkit used in two neighborhoods.</p>
+<p>The core neighborhood (<code>core/models/job.py</code>, <code>core/models/config.py</code>,
+and related files) models meaning. Paths are <code>Path</code>. Nested settings
+are nested models. Defaults describe product behavior: local LLM,
+compact writer, Markdown under <code>docs_out/markdown</code>. These objects are
+imported by the orchestrator, the CLI, tests, and the API mapper. They
+must not import FastAPI.</p>
+<p>The HTTP neighborhood (<code>api/schemas.py</code>) models transport. Paths are
+<code>str</code>. Responses include only fields a client should see. Descriptions
+on <code>Field(...)</code> become OpenAPI documentation. These objects may import
+enums from core, because an enum is meaning that happens to serialize
+as a string. They should not import scanners, writers, or LangGraph.</p>
+<p>A teaching variant of the wrong neighborhood mix looks like this:</p>
+<pre><code class="language-python"># teaching variant — a core model that knows too much
+from fastapi import Query
+from pydantic import BaseModel
+
+
+class CoupledJob(BaseModel):
+    source_root: str
+    pretty: bool = Query(False)  # now the domain depends on FastAPI
+</code></pre>
+<p>If application code imports <code>CoupledJob</code>, every unit test becomes a
+web test. LightDocBot never does this. <code>DocJobRequest</code> has no FastAPI
+types. <code>GenerateRequest</code> has no <code>Path</code>. The mapper in <code>api/app.py</code>
+is the only function that must speak both languages.</p>
+<h3 id="misconceptions-to-drop-before-the-rest-of-the-chapter">3.1.5 Misconceptions to drop before the rest of the chapter</h3>
+<p>Misconception: “Pydantic is the database.” It is not. Nothing in
+LightDocBot persists jobs. A <code>DocJobResult</code> is a value object for one
+run. When the process exits, the result is gone unless a client saved
+the JSON. Section 3.10 will force you to feel that gap.</p>
+<p>Misconception: “If I annotate a FastAPI route with a dict, I have an
+API contract.” You have an untyped hole. OpenAPI will show a generic
+object. Clients will invent keys. You will debug them by reading logs.</p>
+<p>Misconception: “Settings models and request models should be the same
+class so I do not repeat fields.” Repetition at a boundary is cheaper
+than coupling YAML knobs to public JSON forever. Writer mode, token
+limits, and API keys belong in settings. Source root and skip flags
+belong on the job. The overlap you do see (<code>llm_mode</code>, output
+directories) is overlap of intent, not proof that one class should
+serve three masters.</p>
+<p>Misconception: “Validation is unfriendly.” Early structured failure is
+the friendly option. A 422 with a field location is kinder than a
+stack trace from a Markdown writer that assumed a boolean.</p>
+<p>Try this as a reading drill, not as a coding drill: skim
+<code>core/models/job.py</code> and <code>api/schemas.py</code> and mark every field that
+exists in only one file. You should find <code>config_path</code> on the domain
+request, <code>job_id</code> and counts on the result/response pair, and no
+secrets on either public HTTP model. Keep that list. Section 3.2 will
+explain each difference instead of treating them as accidents.</p>
+<h2 id="domain-models-versus-http-schemas">3.2 Domain models versus HTTP schemas</h2>
+<p>Open <code>src/lightdocbot/core/models/job.py</code> and
+<code>src/lightdocbot/api/schemas.py</code> side by side. <code>DocJobRequest</code> uses
+<code>Path</code> for <code>source_root</code> and for optional output directories. It
+carries optional <code>project_name</code>, <code>site_title</code>, <code>llm_mode</code>, and flags
+such as <code>skip_html</code> and <code>skip_llm</code>. There is also a <code>config_path</code>
+field that the CLI can set. <code>GenerateRequest</code> looks similar, but every
+path-like field is a <code>str</code>, because JSON has no native path type.</p>
+<p>That duplication is intentional. The FastAPI handler expands and
+resolves strings into <code>Path</code> objects, checks that the source root is a
+directory, and only then constructs a <code>DocJobRequest</code>. On the way out,
+<code>DocJobResult</code> becomes <code>GenerateResponse</code>, with paths turned back into
+strings for JSON. The conversion is a firewall. Clients cannot force
+the domain to accept a half-parsed path object, and the domain does not
+need to freeze HTTP field naming forever.</p>
+<h3 id="side-by-side-the-two-request-types">3.2.1 Side by side: the two request types</h3>
+<p>Here is the HTTP body model, quoted from <code>api/schemas.py</code>:</p>
+<pre><code class="language-python">class GenerateRequest(BaseModel):
+&quot;&quot;&quot;Body for POST /generate.&quot;&quot;&quot;
+
+source_root: str = Field(..., description=&quot;Path to the project source root&quot;)
+markdown_dir: str | None = None
+html_dir: str | None = None
+project_name: str | None = None
+site_title: str | None = None
+llm_mode: LlmMode | None = None
+skip_html: bool = False
+skip_llm: bool = False
+</code></pre>
+<p>And here, again, is the domain request from <code>core/models/job.py</code>:</p>
+<pre><code class="language-python">class DocJobRequest(BaseModel):
+&quot;&quot;&quot;Input parameters for a documentation generation job.&quot;&quot;&quot;
+
+source_root: Path
+markdown_dir: Path | None = None
+html_dir: Path | None = None
+project_name: str | None = None
+site_title: str | None = None
+llm_mode: LlmMode | None = None
+skip_html: bool = False
+skip_llm: bool = False
+config_path: Path | None = None
+</code></pre>
+<p>Read them as a table in your mind.</p>
+<table class="table">
+<thead>
+<tr>
+<th>Concern</th>
+<th><code>GenerateRequest</code></th>
+<th><code>DocJobRequest</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Source tree</td>
+<td><code>str</code></td>
+<td><code>Path</code></td>
+</tr>
+<tr>
+<td>Markdown output</td>
+<td><code>str \| None</code></td>
+<td><code>Path \| None</code></td>
+</tr>
+<tr>
+<td>HTML output</td>
+<td><code>str \| None</code></td>
+<td><code>Path \| None</code></td>
+</tr>
+<tr>
+<td>Project name</td>
+<td><code>str \| None</code></td>
+<td><code>str \| None</code></td>
+</tr>
+<tr>
+<td>Site title</td>
+<td><code>str \| None</code></td>
+<td><code>str \| None</code></td>
+</tr>
+<tr>
+<td>LLM mode</td>
+<td><code>LlmMode \| None</code></td>
+<td><code>LlmMode \| None</code></td>
+</tr>
+<tr>
+<td>Skip HTML</td>
+<td><code>bool = False</code></td>
+<td><code>bool = False</code></td>
+</tr>
+<tr>
+<td>Skip LLM</td>
+<td><code>bool = False</code></td>
+<td><code>bool = False</code></td>
+</tr>
+<tr>
+<td>Config path</td>
+<td>absent</td>
+<td><code>Path \| None</code></td>
+</tr>
+<tr>
+<td>OpenAPI description</td>
+<td>present on source</td>
+<td>unnecessary</td>
+</tr>
+</tbody>
+</table>
+<p>The shared fields are the job. The extra domain field is operator
+context from the CLI. The extra HTTP metadata is documentation for
+generated docs at <code>/docs</code>. Same library, different audience.</p>
+<p><code>Field(...)</code> on <code>source_root</code> means the field is required. In Pydantic
+v2, <code>...</code> (Ellipsis) is the historical way to say “no default.” A
+client who posts <code>{}</code> never reaches <code>generate</code>. FastAPI returns 422.
+The domain constructor also requires <code>source_root</code>, but tests pass a
+<code>Path</code> directly instead of JSON.</p>
+<h3 id="why-path-cannot-travel-in-json">3.2.2 Why <code>Path</code> cannot travel in JSON</h3>
+<p>JSON strings are just strings. <code>&quot;~/src&quot;</code> is not automatically your
+home directory. <code>&quot;docs_out/markdown&quot;</code> is not automatically relative to
+the repository. A Windows-style absolute path string is not automatically a Windows
+path object. If you declare <code>source_root: Path</code> on a FastAPI body
+model, Pydantic can coerce a string into a <code>Path</code>, and that sometimes
+works in demos. LightDocBot still keeps HTTP fields as <code>str</code> and
+performs conversion in the handler. The reason is pedagogical and
+practical: conversion is a moment where policy lives.</p>
+<p>Look at the real mapper in <code>api/app.py</code>:</p>
+<pre><code class="language-python">source = Path(body.source_root).expanduser()
+if not source.is_dir():
+    raise HTTPException(status_code=400, detail=f&quot;source_root not found: {source}&quot;)
+
+request = DocJobRequest(
+    source_root=source.resolve(),
+    markdown_dir=Path(body.markdown_dir).resolve() if body.markdown_dir else None,
+    html_dir=Path(body.html_dir).resolve() if body.html_dir else None,
+    project_name=body.project_name,
+    site_title=body.site_title,
+    llm_mode=body.llm_mode,
+    skip_html=body.skip_html,
+    skip_llm=body.skip_llm,
+)
+</code></pre>
+<p>Three policies hide in those few lines.</p>
+<p>First, <code>expanduser()</code> turns <code>~/code/foo</code> into an absolute-ish path
+under the worker’s home. That is operator courtesy. It is also a
+reminder that the path is interpreted on the server, not on the
+client. A CI machine’s <code>~</code> is not your laptop’s <code>~</code>.</p>
+<p>Second, <code>is_dir()</code> is a local filesystem check. A string that looks
+like a directory in JSON is not a directory until this process says
+so. Failure is HTTP 400, not a failed job object, because no job
+began.</p>
+<p>Third, <code>.resolve()</code> freezes the path after the check. Relative
+<code>markdown_dir</code> values become absolute against the process current
+working directory. The domain then carries <code>Path</code> objects so pipeline
+nodes never re-parse strings.</p>
+<p>Notice what is missing: <code>config_path=</code>. The API mapper does not set
+it. Settings were loaded when the container was built. The HTTP
+request cannot point the process at a different YAML file mid-flight.
+The CLI can pass <code>--config</code> because the CLI builds the container for
+that invocation. Section 3.9 returns to that asymmetry.</p>
+<h3 id="side-by-side-the-two-result-types">3.2.3 Side by side: the two result types</h3>
+<p>The outbound pair is as important as the inbound pair. Domain result
+from <code>core/models/job.py</code>:</p>
+<pre><code class="language-python">class DocJobResult(BaseModel):
+&quot;&quot;&quot;Outcome of a documentation generation job.&quot;&quot;&quot;
+
+job_id: str = Field(default_factory=lambda: str(uuid4()))
+status: JobStatus = JobStatus.PENDING
+source_root: Path | None = None
+markdown_dir: Path | None = None
+html_dir: Path | None = None
+project_name: str | None = None
+languages: list[str] = Field(default_factory=list)
+module_count: int = 0
+type_count: int = 0
+page_count: int = 0
+message: str | None = None
+errors: list[str] = Field(default_factory=list)
+llm_mode: LlmMode | None = None
+</code></pre>
+<p>HTTP response from <code>api/schemas.py</code>:</p>
+<pre><code class="language-python">class GenerateResponse(BaseModel):
+job_id: str
+status: JobStatus
+message: str | None = None
+markdown_dir: str | None = None
+html_dir: str | None = None
+project_name: str | None = None
+languages: list[str] = Field(default_factory=list)
+module_count: int = 0
+type_count: int = 0
+page_count: int = 0
+errors: list[str] = Field(default_factory=list)
+llm_mode: LlmMode | None = None
+</code></pre>
+<p>The domain keeps <code>source_root</code> on the result. The HTTP response does
+not echo it. That is a small product choice: the client already sent
+the source, and echoing server-resolved paths can leak worker layout.
+The HTTP response does return output directories as strings, because
+the client needs to know where artifacts went on the machine that ran
+the job.</p>
+<p><code>job_id</code> is required on the response and defaulted on the domain
+object. The route copies <code>result.job_id</code>. If the orchestrator returns
+a result without going through the default factory, the identifier
+still has to be a string. Counts default to zero so a failed job can
+still serialize without <code>None</code> arithmetic.</p>
+<p>The mapper on the way out is mechanical and should stay mechanical:</p>
+<pre><code class="language-python">return GenerateResponse(
+    job_id=result.job_id,
+    status=result.status,
+    message=result.message,
+    markdown_dir=str(result.markdown_dir) if result.markdown_dir else None,
+    html_dir=str(result.html_dir) if result.html_dir else None,
+    project_name=result.project_name,
+    languages=result.languages,
+    module_count=result.module_count,
+    type_count=result.type_count,
+    page_count=result.page_count,
+    errors=result.errors,
+    llm_mode=result.llm_mode,
+)
+</code></pre>
+<p>Resist the urge to write <code>GenerateResponse.model_validate(result)</code>.
+The types do not match (<code>Path</code> versus <code>str</code>), and a silent extra field
+on the domain object should not appear in JSON just because names
+overlap. Hand mapping is the firewall staying awake.</p>
+<h3 id="what-the-public-body-refuses-to-own">3.2.4 What the public body refuses to own</h3>
+<p>Notice what the API does not expose. Writer mode lives in settings,
+not in the public generate body. Token limits live in settings. MDWeb
+theme paths live in settings. API keys never appear on any HTTP
+schema. Scanning include lists live in YAML.</p>
+<p>That is a product choice: the HTTP surface stays small while operators
+still tune behavior through configuration. When you design your own
+agent API, ask which knobs belong per request and which belong to
+deployment. Putting every internal switch on the request schema creates
+a false sense of flexibility and a permanent compatibility burden.</p>
+<p>A teaching variant of the overloaded body looks like this:</p>
+<pre><code class="language-python"># teaching variant — too many knobs on the public contract
+class KitchenSinkGenerateRequest(BaseModel):
+    source_root: str
+    skip_html: bool = False
+    skip_llm: bool = False
+    writer_mode: str = &quot;compact&quot;
+    temperature: float = 0.2
+    max_tokens: int = 512
+    openai_key: str | None = None
+    exclude_dirs: list[str] = []
+    prompt_override: str | None = None
+</code></pre>
+<p>Each field is defensible in isolation. Together they turn every client
+into a configuration file, freeze names you might want to rename in
+YAML, and invite someone to paste a cloud key into an HTTP log.
+LightDocBot’s <code>GenerateRequest</code> is boring on purpose. Boring is how
+contracts survive.</p>
+<p><code>llm_mode</code> is the notable exception. It is optional on both the CLI
+and the HTTP body so one invocation can override the configured
+default without editing YAML. The orchestrator still does this:</p>
+<pre><code class="language-python">mode = request.llm_mode or self._settings.llm.mode
+request = request.model_copy(update={&quot;llm_mode&quot;: mode})
+</code></pre>
+<p>If the client omits <code>llm_mode</code>, settings win. If the client sends
+<code>&quot;cloud&quot;</code>, the request wins for that run. <code>model_copy</code> keeps the rest
+of the request intact. You will see that pattern again whenever a
+default must be resolved once and then treated as fact.</p>
+<h3 id="try-this-name-every-translator">3.2.5 Try this: name every translator</h3>
+<p>Write, on paper, the two translators LightDocBot already has:</p>
+<ol>
+<li>Typer flags → <code>DocJobRequest</code></li>
+<li><code>GenerateRequest</code> → <code>DocJobRequest</code></li>
+</ol>
+<p>Then write the two reverse translators:</p>
+<ol start="3">
+<li><code>DocJobResult</code> → Rich table + exit code</li>
+<li><code>DocJobResult</code> → <code>GenerateResponse</code></li>
+</ol>
+<p>If you cannot fill those four without looking, read <code>main.py</code> and
+<code>api/app.py</code> again before continuing. The architecture of Chapter 2 is
+not complete until you can see those four functions as the only places
+transport is allowed to matter.</p>
+<p>Misconception: “Duplicated fields mean I should use inheritance.”
+<code>class GenerateRequest(DocJobRequest)</code> would drag <code>Path</code> and
+<code>config_path</code> into JSON. <code>class DocJobRequest(GenerateRequest)</code> would
+drag HTTP descriptions into the orchestrator. Inheritance is the wrong
+tool for a boundary. Mapping is the right tool.</p>
+<p>Misconception: “I can share one model if I configure JSON encoders for
+<code>Path</code>.” You can. You will then spend a year explaining why a POSIX
+path string in a log is not the path the client sent. LightDocBot
+prefers obvious <code>str(...)</code> calls in one function.</p>
+<h2 id="settings-models-as-nested-contracts">3.3 Settings models as nested contracts</h2>
+<p><code>AppSettings</code> in <code>core/models/config.py</code> is a tree. <code>LlmSettings</code> holds
+mode, temperature, <code>max_tokens</code>, and nested local/cloud endpoints.
+Each endpoint knows a base URL, an optional inline key, an environment
+variable name for the real key, a model id, a <code>disable_thinking</code> flag,
+and an <code>extra_body</code> dictionary for vendor-specific chat options.
+<code>MdWebSettings</code> holds the CLI path, theme path, title, and footer.
+<code>ScanningSettings</code> lists include extensions and exclude directories.
+<code>OutputSettings</code> provides default Markdown and HTML directories.
+<code>AgentSettings</code> chooses writer mode, write retries, and context caps.</p>
+<p>Nested models keep YAML readable and validation local. If
+<code>llm.local.base_url</code> is malformed, you want failure at settings load,
+not halfway through MDWeb. LightDocBot loads YAML, merges layers,
+applies a few environment overrides by hand, and then calls
+<code>AppSettings.model_validate</code>. It does not use
+<code>pydantic-settings.BaseSettings</code> as the primary loader, even though
+the dependency may appear in the project. That is worth noticing when
+you build your own system: Pydantic validation and “settings from the
+environment” are related habits, not one mandatory base class.</p>
+<h3 id="the-root-is-a-composition-of-defaults">3.3.1 The root is a composition of defaults</h3>
+<p>The root model is small because the children do the work:</p>
+<pre><code class="language-python">class AppSettings(BaseModel):
+&quot;&quot;&quot;Root settings object loaded from config/default.yaml.&quot;&quot;&quot;
+
+llm: LlmSettings = Field(default_factory=LlmSettings)
+mdweb: MdWebSettings = Field(default_factory=MdWebSettings)
+scanning: ScanningSettings = Field(default_factory=ScanningSettings)
+output: OutputSettings = Field(default_factory=OutputSettings)
+agent: AgentSettings = Field(default_factory=AgentSettings)
+</code></pre>
+<p><code>default_factory=LlmSettings</code> means “if the YAML omits <code>llm:</code>,
+construct a fresh <code>LlmSettings()</code>.” That is different from sharing one
+mutable default object across instances. Beginners coming from bare
+Python dataclasses sometimes write <code>llm: LlmSettings = LlmSettings()</code>
+and then wonder why tests contaminate each other. Pydantic’s
+<code>Field(default_factory=...)</code> is the safe form for nested models and
+for lists.</p>
+<p>Try this:</p>
+<pre><code class="language-python">from lightdocbot.core.models.config import AppSettings
+
+empty = AppSettings()
+print(empty.llm.mode)
+print(empty.llm.local.base_url)
+print(empty.output.markdown_dir)
+print(empty.agent.writer_mode)
+</code></pre>
+<p>You should see the product defaults: local mode, the llama.cpp-style
+URL <code>http://127.0.0.1:8080/v1</code>, <code>docs_out/markdown</code>, and compact
+writer mode. Those defaults are not HTTP concerns. They are how the
+agent behaves when nobody posted JSON at all.</p>
+<h3 id="endpoint-settings-are-nested-on-purpose">3.3.2 Endpoint settings are nested on purpose</h3>
+<p>One LLM mode is not one server. LightDocBot always carries both a
+local endpoint and a cloud endpoint inside <code>LlmSettings</code>, then selects
+which one to use:</p>
+<pre><code class="language-python">class LlmEndpointSettings(BaseModel):
+    &quot;&quot;&quot;Connection settings for one OpenAI-compatible endpoint.&quot;&quot;&quot;
+
+    base_url: str = &quot;http://127.0.0.1:8080/v1&quot;
+    api_key: str | None = None
+    api_key_env: str | None = None
+    model: str = &quot;local-model&quot;
+    disable_thinking: bool = False
+    extra_body: dict | None = None
+
+
+class LlmSettings(BaseModel):
+    &quot;&quot;&quot;LLM provider selection and endpoints.&quot;&quot;&quot;
+
+    mode: LlmMode = LlmMode.LOCAL
+    temperature: float = 0.2
+    max_tokens: int = 512
+    local: LlmEndpointSettings = Field(default_factory=LlmEndpointSettings)
+    cloud: LlmEndpointSettings = Field(
+        default_factory=lambda: LlmEndpointSettings(
+            base_url=&quot;https://api.openai.com/v1&quot;,
+            api_key_env=&quot;OPENAI_API_KEY&quot;,
+            model=&quot;gpt-4.1-mini&quot;,
+        )
+    )
+</code></pre>
+<p>The cloud factory lambda is a teaching moment. Local defaults and
+cloud defaults are different objects. If both used
+<code>default_factory=LlmEndpointSettings</code>, cloud mode would silently aim
+at <code>127.0.0.1:8080</code> until an operator noticed. Nested models let each
+branch have its own story.</p>
+<p><code>api_key</code> may be inline, but the YAML comments and the loader treat
+that as a last resort. <code>api_key_env</code> names an environment variable.
+<code>/config</code> will never return either field. The HTTP summary only
+returns <code>local_base_url</code> and <code>cloud_base_url</code>. That is nested
+contracts meeting redaction: the settings tree is rich, the public
+projection is poor on purpose.</p>
+<p><code>disable_thinking</code> and <code>extra_body</code> exist because some local models
+put useful text in a reasoning channel. They are not FastAPI query
+parameters. They are deployment knowledge. If you promoted them onto
+<code>GenerateRequest</code>, every client would have to understand llama.cpp
+chat templates. Keep vendor scars in settings.</p>
+<h3 id="the-other-branches-of-the-tree">3.3.3 The other branches of the tree</h3>
+<p><code>MdWebSettings</code> is how LightDocBot invokes an external static site
+generator without pretending MDWeb is a Python library:</p>
+<pre><code class="language-python">class MdWebSettings(BaseModel):
+&quot;&quot;&quot;How LightDocBot invokes the MDWeb CLI.&quot;&quot;&quot;
+
+cli_path: Path = Path(&quot;mdweb&quot;)
+theme_path: Path | None = None
+site_title: str = &quot;API Reference&quot;
+footer: str | None = &quot;&lt;p&gt;Generated by LightDocBot&lt;/p&gt;&quot;
+</code></pre>
+<p><code>cli_path: Path = Path(&quot;mdweb&quot;)</code> is a bare command name, not
+necessarily a filesystem path under the repo. The loader special-cases
+that pattern so <code>&quot;mdweb&quot;</code> can stay on <code>PATH</code>. Relative paths that look
+like files are resolved against the project root. HTTP never sees this
+object whole; <code>/config</code> stringifies <code>cli_path</code> for operators.</p>
+<p><code>ScanningSettings</code> is a list of extensions and a list of directory
+names to skip. Those lists are why a generate job does not document
+<code>.venv</code>. They are not per-request fields. Changing them is a
+deployment or repository decision.</p>
+<p><code>OutputSettings</code> supplies default directories when a request omits
+<code>markdown_dir</code> and <code>html_dir</code>. The HTTP mapper only resolves paths
+when the body provided them. If both are omitted, the orchestrator and
+pipeline consult settings. Two layers of defaulting can confuse
+beginners: request defaults (<code>None</code> meaning “not specified”) versus
+settings defaults (actual directories). <code>None</code> on the request is not
+the same as <code>Path(&quot;docs_out/markdown&quot;)</code> on settings.</p>
+<p><code>AgentSettings</code> is the writer personality:</p>
+<pre><code class="language-python">class AgentSettings(BaseModel):
+&quot;&quot;&quot;Tunables for the documentation writer agent.&quot;&quot;&quot;
+
+max_write_retries: int = 2
+skip_llm_on_empty: bool = True
+writer_mode: WriterMode = WriterMode.COMPACT
+max_context_chars: int = 3500
+</code></pre>
+<p>This is the cluster of knobs people most often try to put on the HTTP
+body after the first demo. Resist. Compact versus deep changes
+resource needs. Context caps exist because small local models choke.
+Retries are operational. None of that is a source-tree fact.</p>
+<h3 id="yaml-is-the-human-projection-of-the-same-tree">3.3.4 YAML is the human projection of the same tree</h3>
+<p><code>config/default.yaml</code> is not a second schema. It is the committed,
+portable projection of <code>AppSettings</code>. A shortened view of the real
+file:</p>
+<pre><code class="language-yaml">llm:
+  mode: local
+  temperature: 0.2
+  max_tokens: 512
+  local:
+    base_url: http://127.0.0.1:8080/v1
+    api_key: null
+    api_key_env: LIGHTDOCBOT_LOCAL_API_KEY
+    model: local-model
+    disable_thinking: false
+  cloud:
+    base_url: https://api.openai.com/v1
+    api_key: null
+    api_key_env: OPENAI_API_KEY
+    model: gpt-4.1-mini
+
+output:
+  markdown_dir: docs_out/markdown
+  html_dir: docs_out/html
+
+agent:
+  writer_mode: compact
+  max_context_chars: 3500
+</code></pre>
+<p>Pydantic’s <code>model_validate</code> accepts this nested dict after YAML load
+and after merge. If someone writes <code>mode: loccal</code> in YAML, load fails
+before <code>create_app</code> returns. That is the same enum that protects JSON.
+One meaning, two texts.</p>
+<p>The loader’s order, from <code>infrastructure/config_loader.py</code>, is part of
+the contract:</p>
+<pre><code class="language-text">default.yaml → optional --config file → local.yaml → env overlays
+then AppSettings.model_validate(raw)
+then resolve relative paths against the project root
+</code></pre>
+<p>Later layers win among files, and <code>local.yaml</code> stays last so a
+committed shared file cannot clobber machine secrets. HTTP is not in
+this list. Posting JSON does not merge YAML. Posting JSON creates a
+job request that uses whatever settings the process already has.</p>
+<h3 id="path-resolution-after-validation">3.3.5 Path resolution after validation</h3>
+<p>Path fields on settings are resolved after validation so relative
+values make sense against the project root. That small post-step
+prevents a classic agent bug where a config file “works on my machine”
+because the process happened to start in the right directory.</p>
+<p>The helper in the loader treats three cases:</p>
+<ol>
+<li><code>None</code> stays <code>None</code>.</li>
+<li>Absolute paths stay absolute.</li>
+<li>Bare command names such as <code>mdweb</code> stay bare so <code>PATH</code> works.</li>
+<li>Other relative paths resolve against the repository root.</li>
+</ol>
+<p>That is not Pydantic. That is policy after Pydantic. Beginners often
+try to implement (3) as a field validator on <code>MdWebSettings</code>. Then
+unit tests that construct <code>MdWebSettings(cli_path=Path(&quot;mdweb&quot;))</code>
+suddenly depend on where the test process started. Keep coercion that
+needs a project root in the loader that knows the project root.</p>
+<p>Try this after reading <code>load_settings</code>:</p>
+<pre><code class="language-python">from lightdocbot.infrastructure.config_loader import load_settings
+
+settings = load_settings()
+print(type(settings))
+print(settings.mdweb.cli_path)
+print(settings.output.markdown_dir)
+</code></pre>
+<p>You are looking at a validated tree, not a dict from YAML. Attribute
+access is the point. <code>settings[&quot;llm&quot;]</code> should feel like a step
+backward.</p>
+<h3 id="why-the-primary-loader-is-not-basesettings">3.3.6 Why the primary loader is not BaseSettings</h3>
+<p><code>BaseSettings</code> from pydantic-settings is a legitimate tool. It maps
+environment variables onto fields with a naming convention. LightDocBot
+still loads YAML by hand, merges dicts, applies a few explicit env
+keys, and validates once. Reasons that matter for an agent beginner:</p>
+<ul>
+<li>YAML files are nested in a way operators already understand.</li>
+<li>Merge order across three files is easier to see in functions than
+in implicit env alias metadata.</li>
+<li>Only a handful of env vars are honored (<code>LIGHTDOCBOT_LLM_BASE_URL</code>,
+<code>LIGHTDOCBOT_LLM_MODEL</code>, <code>LIGHTDOCBOT_MDWEB_CLI</code>,
+<code>LIGHTDOCBOT_MDWEB_THEME</code>, plus keys named by <code>api_key_env</code>).</li>
+<li>Secrets should not need a unique env var for every nested field.</li>
+</ul>
+<p>You can adopt <code>BaseSettings</code> in your own agent. Do it because you
+want env-shaped configuration, not because a template imported it.
+LightDocBot’s lesson is: <code>model_validate</code> is the essential API.
+Everything around it is product policy.</p>
+<p>Misconception: “Nested models are over-engineering for a small YAML
+file.” Flat settings with keys like <code>llm_local_base_url</code> become
+unreadable at twenty fields and impossible at forty. Nesting is how
+the YAML and the Python stay isomorphic.</p>
+<p>Misconception: “<code>AppSettings</code> should be the FastAPI dependency.” If
+routes took <code>AppSettings</code> as a request body, clients could overwrite
+exclude directories and theme paths per call. The container holds
+settings for process lifetime. Routes read <code>box[&quot;container&quot;].settings</code>
+only for <code>/config</code>, and they project a redacted summary.</p>
+<h2 id="validation-enums-and-defaults">3.4 Validation, enums, and defaults</h2>
+<p>Enums in <code>core/enums.py</code> inherit from <code>str</code> and <code>Enum</code>. <code>LlmMode</code> is
+<code>local</code> or <code>cloud</code>. <code>WriterMode</code> is <code>compact</code> or <code>deep</code>. <code>JobStatus</code>
+includes <code>pending</code>, <code>running</code>, <code>succeeded</code>, <code>failed</code>, and <code>cancelled</code>.
+String enums keep YAML and OpenAPI readable while still rejecting
+<code>&quot;loccal&quot;</code> at parse time.</p>
+<p>Defaults matter as much as validation. <code>DocJobResult</code> creates a
+<code>job_id</code> with a UUID factory and starts at <code>pending</code>. In the current
+codebase, production paths mainly set <code>succeeded</code> or <code>failed</code>. The
+unused statuses are not wasted theater; they mark room for
+asynchronous jobs later without renaming the public contract. When you
+teach yourself to design agent APIs, leave honest extension points in
+enums rather than inventing a second status vocabulary six months
+later.</p>
+<h3 id="why-class-llmmodestr-enum-looks-odd-and-is-correct">3.4.1 Why <code>class LlmMode(str, Enum)</code> looks odd and is correct</h3>
+<pre><code class="language-python">class LlmMode(str, Enum):
+&quot;&quot;&quot;Which LLM backend to use for narrative generation.&quot;&quot;&quot;
+
+LOCAL = &quot;local&quot;
+CLOUD = &quot;cloud&quot;
+</code></pre>
+<p>Inheriting from <code>str</code> and <code>Enum</code> means a value is both an enum member
+and a string. JSON serialization emits <code>&quot;local&quot;</code>, not
+<code>{&quot;LlmMode&quot;: &quot;LOCAL&quot;}</code>. YAML can say <code>mode: local</code>. OpenAPI shows a
+string enum. Comparisons against the string <code>&quot;local&quot;</code> often succeed,
+which is convenient and slightly dangerous. Prefer
+<code>LlmMode.LOCAL</code> in Python and let the boundary serialize.</p>
+<p><code>JobStatus</code> is the HTTP-visible lifecycle:</p>
+<pre><code class="language-python">class JobStatus(str, Enum):
+&quot;&quot;&quot;Lifecycle status for a documentation job.&quot;&quot;&quot;
+
+PENDING = &quot;pending&quot;
+RUNNING = &quot;running&quot;
+SUCCEEDED = &quot;succeeded&quot;
+FAILED = &quot;failed&quot;
+CANCELLED = &quot;cancelled&quot;
+</code></pre>
+<p>Synchronous <code>/generate</code> will not linger in <code>running</code> for a client,
+because the response is written after <code>orchestrator.run</code> returns. The
+enum still includes <code>running</code> and <code>cancelled</code> so a future queue can
+reuse <code>GenerateResponse.status</code> without a breaking change. That is
+contract design hiding in an enum file.</p>
+<p><code>WriterMode</code> is not imported by <code>api/schemas.py</code>. Confirm it:</p>
+<pre><code class="language-python"># real imports from api/schemas.py
+from lightdocbot.core.enums import JobStatus, LlmMode
+</code></pre>
+<p>No <code>WriterMode</code>. The public JSON cannot select deep mode. Operators
+set it in YAML. If you add it to <code>GenerateRequest</code> later, you are
+making a product decision that local-first laptops may regret.</p>
+<h3 id="default-factories-versus-zero-values">3.4.2 Default factories versus zero values</h3>
+<p>Lists and UUIDs must not use mutable or shared defaults casually.</p>
+<pre><code class="language-python">job_id: str = Field(default_factory=lambda: str(uuid4()))
+languages: list[str] = Field(default_factory=list)
+errors: list[str] = Field(default_factory=list)
+</code></pre>
+<p>Each new <code>DocJobResult()</code> gets a new id and new lists. Integers can
+use <code>= 0</code> because <code>0</code> is immutable enough to share. Booleans use
+<code>False</code>. Optional paths use <code>None</code>.</p>
+<p>Try this:</p>
+<pre><code class="language-python">from lightdocbot.core.models.job import DocJobResult
+
+a = DocJobResult()
+b = DocJobResult()
+print(a.job_id == b.job_id)
+a.errors.append(&quot;boom&quot;)
+print(b.errors)
+</code></pre>
+<p>You want <code>False</code> on the id comparison and <code>[]</code> on <code>b.errors</code>. If you
+ever write <code>errors: list[str] = []</code> on a non-Pydantic class, you may
+not get that isolation. Pydantic models copy defaults more carefully,
+but <code>default_factory</code> is still the habit to learn.</p>
+<h3 id="three-moments-of-validation">3.4.3 Three moments of validation</h3>
+<p>Validation appears at three moments. Config load turns YAML into
+<code>AppSettings</code>. HTTP intake turns JSON into <code>GenerateRequest</code> and
+returns 422 on schema errors automatically through FastAPI. Domain
+construction then applies extra rules the schema cannot express alone,
+such as “this path must already be a directory.” Keep those extra
+rules in the handler or a small mapper. Do not pretend every business
+rule belongs inside the Pydantic model if the rule needs filesystem
+access.</p>
+<p>Moment one — settings:</p>
+<pre><code class="language-python">settings = AppSettings.model_validate(raw)
+</code></pre>
+<p>Moment two — HTTP body. You do not call this yourself. FastAPI does,
+because the route is typed:</p>
+<pre><code class="language-python">def generate(body: GenerateRequest) -&gt; GenerateResponse:
+...
+</code></pre>
+<p>Moment three — filesystem and mapping:</p>
+<pre><code class="language-python">if not source.is_dir():
+raise HTTPException(status_code=400, detail=f&quot;source_root not found: {source}&quot;)
+</code></pre>
+<p>A fourth unofficial moment happens inside the orchestrator: exceptions
+become <code>DocJobResult(status=FAILED, errors=[...])</code>. That is not schema
+validation. That is runtime folding. Section 3.8 treats it as error
+style, not as Pydantic.</p>
+<h3 id="openapi-briefly-because-the-schemas-already-are-a-spec">3.4.4 OpenAPI, briefly, because the schemas already are a spec</h3>
+<p>OpenAPI is a machine-readable description of an HTTP API: paths,
+methods, request bodies, response bodies, and status codes. FastAPI
+builds an OpenAPI document from your route signatures and Pydantic
+models. You do not write that document by hand in LightDocBot.</p>
+<p>When the server is running, two browser views usually exist:</p>
+<ul>
+<li><code>/docs</code> — Swagger UI generated from the OpenAPI JSON</li>
+<li><code>/redoc</code> — an alternate reader for the same document</li>
+<li><code>/openapi.json</code> — the document itself</li>
+</ul>
+<p><code>create_app</code> sets the metadata that appears at the top of that
+document:</p>
+<pre><code class="language-python">app = FastAPI(
+    title=&quot;LightDocBot&quot;,
+    description=&quot;Generate API reference Markdown and HTML from source trees&quot;,
+    version=__version__,
+)
+</code></pre>
+<p><code>response_model=HealthResponse</code> tells OpenAPI what <code>/health</code> returns.
+<code>body: GenerateRequest</code> tells OpenAPI what <code>/generate</code> accepts.
+<code>Field(..., description=&quot;Path to the project source root&quot;)</code> becomes
+help text on that property. String enums become enumerated string
+types. This is why HTTP schemas exist even when they look like twins
+of domain models: the public spec should describe JSON, not Python
+<code>Path</code> objects.</p>
+<p>You do not need to memorize OpenAPI YAML. You need to remember that
+every public Pydantic field is a promise to clients you have never
+met, including your future self writing a CI script.</p>
+<h3 id="what-a-422-looks-like-so-it-stops-feeling-mysterious">3.4.5 What a 422 looks like, so it stops feeling mysterious</h3>
+<p>If a client omits <code>source_root</code>, FastAPI never calls <code>generate</code>. The
+body is a structured error. A typical shape looks like this:</p>
+<pre><code class="language-json">{
+  &quot;detail&quot;: [
+    {
+      &quot;type&quot;: &quot;missing&quot;,
+      &quot;loc&quot;: [&quot;body&quot;, &quot;source_root&quot;],
+      &quot;msg&quot;: &quot;Field required&quot;,
+      &quot;input&quot;: {}
+    }
+  ]
+}
+</code></pre>
+<p><code>loc</code> is a path into the request. <code>body</code> means the JSON body, not a
+query string. If <code>llm_mode</code> is <code>&quot;loccal&quot;</code>, <code>loc</code> will name
+<code>llm_mode</code> and the type will describe an enum parsing failure.</p>
+<p>Try this with the in-process test client, which does not need a real
+TCP port:</p>
+<pre><code class="language-python">from fastapi.testclient import TestClient
+from lightdocbot.api.app import create_app
+from lightdocbot.composition.container import build_container
+
+client = TestClient(create_app(build_container()))
+print(client.post(&quot;/generate&quot;, json={}).status_code)
+print(client.post(&quot;/generate&quot;, json={}).json())
+</code></pre>
+<p>Expect 422 and a <code>detail</code> list. Then try a typed but missing directory:</p>
+<pre><code class="language-python">response = client.post(
+    &quot;/generate&quot;,
+    json={&quot;source_root&quot;: &quot;/definitely-not-a-real-light-doc-bot-tree&quot;},
+)
+print(response.status_code)
+print(response.json())
+</code></pre>
+<p>Expect 400 and <code>detail</code> as a string starting with
+<code>source_root not found</code>. That difference — list of field errors versus
+one handler message — is how you tell moment two from moment three
+without reading stack traces.</p>
+<p>Misconception: “422 means my route has a bug.” 422 means the client
+missed the contract. 500 means you probably have a bug. 400 in this
+service means the JSON was typed but unusable on this machine. 200
+with <code>status: failed</code> means a job ran and reported failure. Learn that
+vocabulary; it is most of HTTP debugging for this project.</p>
+<h2 id="the-fastapi-application-factory-and-appcontainer">3.5 The FastAPI application factory and <code>AppContainer</code></h2>
+<p><code>create_app</code> in <code>api/app.py</code> accepts an optional <code>AppContainer</code>. If
+none is provided, it builds one with <code>build_container()</code>. The factory
+stores the container in a small closure dictionary and defines routes
+that read from it. This pattern is humble and testable. Tests can
+inject a container. The CLI <code>serve</code> command can build a container with
+an explicit config path and pass it in. There is no global singleton
+that makes import order painful.</p>
+<p>Composition itself lives in <code>composition/container.py</code>.
+<code>build_container</code> loads settings, constructs scanners, parser
+registries, emitters, validators, MDWeb adapters, and an LLM factory,
+then hands those collaborators to <code>DocumentationOrchestrator</code>. The API
+never sees those collaborators directly. It only needs
+<code>container.settings</code> for the config summary and
+<code>container.orchestrator</code> for generate. That narrow view is the point
+of a composition root: the HTTP layer should not become a second
+wiring map.</p>
+<h3 id="why-a-factory-function-instead-of-app-fastapi-at-import">3.5.1 Why a factory function instead of <code>app = FastAPI()</code> at import</h3>
+<p>Many FastAPI tutorials export a module-level <code>app</code> object:</p>
+<pre><code class="language-python"># teaching variant — harder to test and harder to configure
+from fastapi import FastAPI
+
+app = FastAPI()
+container = build_container()  # runs at import, uses cwd, no tests
+
+
+@app.get(&quot;/health&quot;)
+def health() -&gt; dict:
+    return {&quot;status&quot;: &quot;ok&quot;}
+</code></pre>
+<p>Importing that module starts loading YAML. Tests cannot swap
+collaborators without patching globals. Two configs cannot produce two
+apps in one process cleanly. LightDocBot uses a factory:</p>
+<pre><code class="language-python">def create_app(container: AppContainer | None = None) -&gt; FastAPI:
+app = FastAPI(
+    title=&quot;LightDocBot&quot;,
+    description=&quot;Generate API reference Markdown and HTML from source trees&quot;,
+    version=__version__,
+)
+box = {&quot;container&quot;: container or build_container()}
+# route definitions that close over box ...
+return app
+</code></pre>
+<p><code>create_app</code> is a function you call after you know which container you
+want. <code>api/__init__.py</code> re-exports it and nothing else:</p>
+<pre><code class="language-python">&quot;&quot;&quot;FastAPI HTTP surface for LightDocBot.&quot;&quot;&quot;
+
+from lightdocbot.api.app import create_app
+
+__all__ = [&quot;create_app&quot;]
+</code></pre>
+<p>The package is a factory, not a running server. uvicorn receives the
+object the factory returns. That delay is how CLI <code>--config</code> can win.</p>
+<h3 id="the-box-dictionary-is-a-shared-lookup-not-a-framework">3.5.2 The <code>box</code> dictionary is a shared lookup, not a framework</h3>
+<pre><code class="language-python">box = {&quot;container&quot;: container or build_container()}
+</code></pre>
+<p>Route functions are nested inside <code>create_app</code>, so they can close over
+<code>box</code>. A nested function could also close over a local variable named
+<code>container</code>, and for today’s read-only use that would work. The dict
+is a tiny mutable holder: every route looks up the same key, and a
+future hot-reload could replace <code>box[&quot;container&quot;]</code> without redefining
+routes. LightDocBot does not hot-reload. The pattern still documents
+“there is one process-wide application graph, and routes do not own
+it.”</p>
+<p>Read a route with that in mind:</p>
+<pre><code class="language-python">@app.get(&quot;/config&quot;, response_model=ConfigSummaryResponse)
+def config_summary() -&gt; ConfigSummaryResponse:
+    settings = box[&quot;container&quot;].settings
+    return ConfigSummaryResponse(
+        llm_mode=settings.llm.mode,
+        local_base_url=settings.llm.local.base_url,
+        cloud_base_url=settings.llm.cloud.base_url,
+        mdweb_cli_path=str(settings.mdweb.cli_path),
+        markdown_dir=str(settings.output.markdown_dir),
+        html_dir=str(settings.output.html_dir),
+    )
+</code></pre>
+<p>The route does not call <code>load_settings()</code>. It does not construct
+<code>LlmProviderFactory</code>. It projects. If you ever find yourself importing
+<code>ProjectScanner</code> inside <code>api/app.py</code>, you have broken the factory
+story.</p>
+<h3 id="what-build_container-actually-constructs">3.5.3 What <code>build_container</code> actually constructs</h3>
+<p>Quoted from <code>composition/container.py</code>, slightly compressed:</p>
+<pre><code class="language-python">@dataclass
+class AppContainer:
+    &quot;&quot;&quot;Hold constructed application services.&quot;&quot;&quot;
+
+    settings: AppSettings
+    orchestrator: DocumentationOrchestrator
+
+
+def build_container(config_path: Path | None = None) -&gt; AppContainer:
+    settings = load_settings(config_path)
+    scanner = ProjectScanner(settings.scanning)
+    registry = ParserRegistry.with_defaults()
+    emitter = MarkdownSiteBuilder()
+    validator = MarkdownSiteValidator()
+    site_generator = MdWebCliAdapter(settings.mdweb)
+    llm_factory = LlmProviderFactory(settings.llm)
+
+    orchestrator = DocumentationOrchestrator(
+        settings=settings,
+        scanner=scanner,
+        parser_registry=registry,
+        emitter=emitter,
+        validator=validator,
+        site_generator=site_generator,
+        llm_factory=llm_factory,
+    )
+    return AppContainer(settings=settings, orchestrator=orchestrator)
+</code></pre>
+<p><code>AppContainer</code> only exposes two public attributes. Everything else is
+captured inside the orchestrator. FastAPI’s world is those two names.
+That is extreme narrowing, and it is why this chapter can stay about
+HTTP instead of becoming a second architecture chapter.</p>
+<p><code>config_path</code> enters at <code>build_container</code>, not at <code>create_app</code>. The
+app factory does not know YAML. The CLI <code>serve</code> command knows YAML,
+builds the container, and then asks for an app:</p>
+<pre><code class="language-python">container = build_container(config)
+api = create_app(container)
+uvicorn.run(api, host=host, port=port, log_level=&quot;info&quot;)
+</code></pre>
+<p>Tests do the same without uvicorn:</p>
+<pre><code class="language-python">container = build_container()
+client = TestClient(create_app(container))
+</code></pre>
+<p>That is the whole dependency injection story for HTTP. No decorator
+magic. No global <code>get_container()</code>. If this feels too simple, that is
+the lesson.</p>
+<h3 id="how-to-run-uvicorn-in-your-head">3.5.4 How to run uvicorn in your head</h3>
+<p>Beginners often treat <code>uvicorn</code> as a mysterious binary. Mentally it is
+a loop:</p>
+<ol>
+<li>Python starts. The CLI <code>serve</code> command runs.</li>
+<li><code>build_container(config)</code> loads YAML and wires the orchestrator.</li>
+<li><code>create_app(container)</code> builds a FastAPI object with three routes.</li>
+<li><code>uvicorn.run(api, host=&quot;127.0.0.1&quot;, port=8000)</code> binds a TCP port
+and speaks HTTP to that ASGI app.</li>
+<li>A request arrives. uvicorn calls FastAPI. FastAPI matches the path
+and method.</li>
+<li>For <code>POST /generate</code>, FastAPI reads the body, validates
+<code>GenerateRequest</code>, then calls <code>generate</code>.</li>
+<li><code>generate</code> returns a <code>GenerateResponse</code>. FastAPI encodes JSON.</li>
+<li>uvicorn writes the HTTP response.</li>
+</ol>
+<p>ASGI, for this chapter, means “a Python callable that understands
+HTTP in a standard way.” FastAPI is an ASGI app. uvicorn is a server
+that drives it. You do not implement ASGI yourself here.</p>
+<p><code>127.0.0.1</code> means only the local machine can connect. That matches a
+documentation agent that may point at private source trees. Binding
+<code>0.0.0.0</code> would listen on every interface. LightDocBot’s CLI default
+is the safer one. Change it only when you know who can reach the
+port.</p>
+<p><code>TestClient</code> skips steps 4 and 8 in the list above. It calls the ASGI
+app in process. That is why <code>tests/test_api.py</code> can assert JSON
+without opening a browser. Use TestClient for contract tests. Use
+real uvicorn when you want to see <code>/docs</code> or to connect another
+program.</p>
+<p>Try this mental substitution: every time you read <code>lightdocbot serve</code>,
+expand it to “load settings, wire orchestrator, build FastAPI, listen
+on 8000.” If you cannot expand it, you are not ready to add a fourth
+route.</p>
+<h3 id="factory-misconceptions">3.5.5 Factory misconceptions</h3>
+<p>Misconception: “I should use FastAPI Depends to inject the
+orchestrator.” You can, and larger apps often do. LightDocBot’s three
+routes do not justify a dependency tree. A closure over <code>box</code> is the
+Depends of a small factory. Learn Depends later when many routes share
+many resources with overlapping lifetimes.</p>
+<p>Misconception: “The container should be a module global so routes can
+live at top level.” Then <code>serve --config</code> becomes a race with import
+order. Factories exist to make construction a verb you call.</p>
+<p>Misconception: “<code>create_app()</code> without arguments is lazy and bad.” It
+is a convenience for experiments. Production CLI always passes a
+container. Tests always pass a container. The default argument is a
+door, not the preferred door.</p>
+<h2 id="route-design-health-config-generate">3.6 Route design: health, config, generate</h2>
+<p>LightDocBot’s HTTP surface has three routes on purpose.</p>
+<p><code>GET /health</code> answers whether the process is alive and which version
+it claims. Load balancers and humans both need that boring endpoint.</p>
+<p><code>GET /config</code> returns a redacted summary: LLM mode, base URLs, MDWeb
+CLI path, default output directories. It does not return API keys.
+Teaching yourself to publish configuration safely is part of agent
+design. Operators need visibility; attackers and casual logs do not
+need secrets.</p>
+<p><code>POST /generate</code> is the real work. It accepts <code>GenerateRequest</code>,
+validates the source root, maps into <code>DocJobRequest</code>, calls
+<code>orchestrator.run</code>, and maps the <code>DocJobResult</code> into
+<code>GenerateResponse</code>. The handler is synchronous. A long documentation
+job blocks the worker. There is no background task queue and no
+streaming progress channel in this version. That limitation is honest.
+If you need async jobs next, you already have <code>JobStatus</code> values
+waiting, but you should add persistence and a poll endpoint
+deliberately rather than pretending <code>def generate</code> is already a queue.</p>
+<h3 id="health-is-a-contract-for-the-process-started">3.6.1 Health is a contract for “the process started”</h3>
+<pre><code class="language-python">@app.get(&quot;/health&quot;, response_model=HealthResponse)
+def health() -&gt; HealthResponse:
+    return HealthResponse(status=&quot;ok&quot;, version=__version__)
+</code></pre>
+<p><code>HealthResponse</code> is almost trivial:</p>
+<pre><code class="language-python">class HealthResponse(BaseModel):
+status: str = &quot;ok&quot;
+version: str
+</code></pre>
+<p>It does not check llama.cpp. It does not check MDWeb. It does not
+scan a sample tree. A load balancer that wants to know “should I send
+traffic to this process?” should not wait on a model. Deep readiness
+checks belong on a different path if you add them later, and they
+should be named honestly (<code>/ready</code> versus <code>/health</code>) so nobody
+confuses liveness with dependency health.</p>
+<p>The test in <code>tests/test_api.py</code> asserts the boring truth:</p>
+<pre><code class="language-python">health = client.get(&quot;/health&quot;)
+assert health.status_code == 200
+assert health.json()[&quot;status&quot;] == &quot;ok&quot;
+</code></pre>
+<p>Try this once the server is in your mental model: <code>GET /health</code>
+should work even if <code>config/local.yaml</code> points at a missing model
+binary. If it does not, you accidentally coupled health to wiring
+that can fail. <code>create_app</code> currently builds the container before
+serving, so a broken YAML file fails at startup rather than at
+<code>/health</code>. That is acceptable: the process never became a server.</p>
+<h3 id="config-is-a-redacted-window-not-a-settings-dump">3.6.2 Config is a redacted window, not a settings dump</h3>
+<pre><code class="language-python">class ConfigSummaryResponse(BaseModel):
+llm_mode: LlmMode
+local_base_url: str
+cloud_base_url: str
+mdweb_cli_path: str
+markdown_dir: str
+html_dir: str
+</code></pre>
+<p>Compare that to <code>AppSettings</code> in your mind. Missing on purpose:</p>
+<ul>
+<li><code>api_key</code> and <code>api_key_env</code></li>
+<li><code>extra_body</code></li>
+<li><code>temperature</code> and <code>max_tokens</code></li>
+<li><code>writer_mode</code> and <code>max_context_chars</code></li>
+<li>scanning include/exclude lists</li>
+<li>MDWeb footer HTML</li>
+</ul>
+<p>An operator debugging “why did it call the cloud?” can see <code>llm_mode</code>
+and both base URLs. An operator debugging “where will Markdown go if I
+omit directories?” can see <code>markdown_dir</code>. A log scraper cannot pick
+up <code>OPENAI_API_KEY</code>. If you add fields later, apply the same test:
+would I paste this JSON into a public issue tracker? If no, it does
+not belong on <code>/config</code>.</p>
+<p>The test only asserts mode because that is the portable default:</p>
+<pre><code class="language-python">config = client.get(&quot;/config&quot;)
+assert config.status_code == 200
+assert config.json()[&quot;llm_mode&quot;] == &quot;local&quot;
+</code></pre>
+<p>Your machine’s <code>local.yaml</code> may change URLs. The committed default
+mode is local. That assertion is architecture, not vanity.</p>
+<h3 id="generate-is-the-only-verb">3.6.3 Generate is the only verb</h3>
+<p>REST purists sometimes want <code>POST /jobs</code>. LightDocBot uses
+<code>POST /generate</code> because the product verb is generate, and because
+there is no job collection to list. Naming the route after a resource
+you do not store would lie. When section 3.10 asks you to design
+<code>/job-summary</code>, you will feel the missing resource.</p>
+<p>The real test posts a body that matches how you should first try the
+API: skip HTML, skip LLM, point at a toy tree.</p>
+<pre><code class="language-python">response = client.post(
+    &quot;/generate&quot;,
+    json={
+        &quot;source_root&quot;: str(python_toy),
+        &quot;markdown_dir&quot;: str(tmp_path / &quot;md&quot;),
+        &quot;skip_html&quot;: True,
+        &quot;skip_llm&quot;: True,
+        &quot;project_name&quot;: &quot;python_toy&quot;,
+    },
+)
+assert response.status_code == 200
+body = response.json()
+assert body[&quot;status&quot;] == &quot;succeeded&quot;
+assert body[&quot;page_count&quot;] &gt; 0
+</code></pre>
+<p>HTTP 200 here means “the handler finished and returned a
+<code>GenerateResponse</code>.” It does not always mean the documentation is
+perfect. In this test, the orchestrator reports <code>succeeded</code>. In a
+messier tree, you could still see 200 with <code>&quot;status&quot;: &quot;failed&quot;</code> and a
+filled <code>errors</code> list. Do not treat status codes and job status as one
+flag. Section 3.8 is the full argument.</p>
+<p>A teaching curl, once uvicorn is running, looks like this:</p>
+<pre><code class="language-bash">curl -s http://127.0.0.1:8000/health
+curl -s http://127.0.0.1:8000/config
+curl -s http://127.0.0.1:8000/generate \
+  -H &quot;Content-Type: application/json&quot; \
+  -d '{&quot;source_root&quot;:&quot;samples/python_toy&quot;,&quot;skip_html&quot;:true,&quot;skip_llm&quot;:true}'
+</code></pre>
+<p>Those commands are not a substitute for tests. They are how you
+confirm the mental uvicorn loop with real bytes.</p>
+<h3 id="why-synchronous-blocking-generate-matters">3.6.4 Why synchronous blocking generate matters</h3>
+<p>The handler is declared as a plain function:</p>
+<pre><code class="language-python">@app.post(&quot;/generate&quot;, response_model=GenerateResponse)
+def generate(body: GenerateRequest) -&gt; GenerateResponse:
+    ...
+    result = box[&quot;container&quot;].orchestrator.run(request)
+    ...
+</code></pre>
+<p>It is <code>def</code>, not <code>async def</code>. <code>orchestrator.run</code> is also synchronous:
+it calls <code>graph.invoke(initial)</code> and waits. Scanning, parsing, writing
+Markdown, optional LLM calls, validation, and MDWeb all happen before
+the HTTP response starts.</p>
+<p>Why that matters:</p>
+<ul>
+<li>A second <code>POST /generate</code> to the same worker waits. There is no
+internal queue in this version.</li>
+<li>A <code>GET /health</code> during a long generate may wait too, depending on
+worker and threadpool behavior. Do not assume health stays snappy
+under load just because the handler is tiny.</li>
+<li>Clients must use a timeout larger than a documentation job. A
+twenty-second HTTP client timeout will look like “the API is down”
+when it is merely writing pages.</li>
+<li>You cannot honestly report <code>JobStatus.RUNNING</code> to the caller of
+this request, because the caller is blocked until the status is
+terminal.</li>
+</ul>
+<p>FastAPI will run <code>def</code> routes in a threadpool so an <code>async def</code>
+health route could theoretically still execute on the event loop.
+That is not a promise you should productize. LightDocBot currently
+defines all three routes as <code>def</code>. Treat one worker as one busy
+person doing one job.</p>
+<p>A teaching variant people reach for too early:</p>
+<pre><code class="language-python"># teaching variant — this is not how LightDocBot works
+@app.post(&quot;/generate&quot;)
+async def generate(body: GenerateRequest, background_tasks: BackgroundTasks):
+    background_tasks.add_task(run_job, body)
+    return {&quot;status&quot;: &quot;running&quot;}
+</code></pre>
+<p>That snippet creates the illusion of a job queue without persistence,
+without a job id lookup, and without cancellation. <code>JobStatus</code> already
+has <code>running</code> and <code>cancelled</code> so you can build that system later. Do
+not fake it inside <code>BackgroundTasks</code> and then discover you cannot
+answer “what happened to job X?” Section 3.10 is the exercise that
+makes this pain concrete.</p>
+<p>When you add async later, the split will look like:</p>
+<ol>
+<li><code>POST /generate</code> enqueues, returns <code>job_id</code> and <code>pending</code>.</li>
+<li>A worker process runs <code>orchestrator.run</code>.</li>
+<li><code>GET /jobs/{id}</code> returns the stored <code>GenerateResponse</code>.</li>
+</ol>
+<p>That is a different product. The current code is allowed to be the
+simple product.</p>
+<h3 id="try-this-trace-one-test-through-the-factory">3.6.5 Try this: trace one test through the factory</h3>
+<p>Open <code>tests/test_api.py</code> and read it as a story, not as assertions.</p>
+<pre><code class="language-python">def test_health_and_generate(python_toy: Path, tmp_path: Path, repo_root: Path) -&gt; None:
+container = build_container()
+client = TestClient(create_app(container))
+...
+</code></pre>
+<p><code>python_toy</code> is a fixture pointing at a sample tree. <code>tmp_path</code> is
+pytest’s temporary directory so the test does not write into
+<code>docs_out/</code> in the repo. <code>build_container()</code> loads real YAML from the
+project. That means the test is an integration test, not a pure unit
+test of the mapper. It is still cheaper than starting uvicorn.</p>
+<p>Then the test hits all three routes in one function: health, config,
+generate. That is a smoke test of the HTTP surface, not a complete
+matrix. Missing cases you can add later for your own agent:</p>
+<ul>
+<li>422 on empty body</li>
+<li>400 on missing directory</li>
+<li>200 with <code>skip_llm</code> false if you mock the LLM</li>
+<li><code>/config</code> never contains <code>api_key</code></li>
+</ul>
+<p>Try writing those on paper as extra tests. Implementing them is
+optional; designing them trains the same muscle as designing
+<code>/job-summary</code>.</p>
+<p>Misconception: “Three routes is too few for an agent.” Agents fail
+when they grow surfaces faster than they grow meaning. A chat UI, a
+streaming socket, a prompt playground, and a generate route that all
+call different functions is how you get four products. Start with
+health, a safe config window, and one verb.</p>
+<h2 id="request-lifecycle-in-detail">3.7 Request lifecycle in detail</h2>
+<p>A client posts JSON. FastAPI parses it into <code>GenerateRequest</code>. If
+required fields are missing or types are wrong, the framework returns
+422 before your code runs. Your handler then expands <code>source_root</code>,
+checks <code>is_dir()</code>, and returns HTTP 400 when the directory is absent.
+Optional output directories are resolved if present. The handler
+builds <code>DocJobRequest</code> without a per-request config path, because
+settings were fixed when the container was built.</p>
+<p><code>DocumentationOrchestrator.run</code> normalizes <code>llm_mode</code>, constructs a
+writer and pipeline nodes for this run, compiles the LangGraph, and
+invokes it with an initial state. When the graph finishes, a
+<code>DocJobResult</code> comes back with counts, paths, a status, a message, and
+an errors list. The route copies those fields into
+<code>GenerateResponse</code>, converting paths to strings.</p>
+<p>Two failure styles coexist, and you should understand both before
+copying the design. A bad source root is an HTTP error: the request
+never became a meaningful job. A job that ran, wrote partial Markdown,
+and still collected validation errors is usually still HTTP 200 with
+<code>status</code> set to <code>failed</code> and <code>errors</code> filled in. The CLI treats
+non-success as a nonzero exit. The API treats the JSON body as the
+contract. Neither choice is universal. What matters is that you pick
+a rule and document it. Silent HTTP 500s for expected documentation
+problems are worse than an explicit failed job object.</p>
+<h3 id="lifecycle-as-a-numbered-walk">3.7.1 Lifecycle as a numbered walk</h3>
+<p>Walk this sequence with a successful <code>skip_llm</code> / <code>skip_html</code> job in
+mind, the same shape as the API test.</p>
+<ol>
+<li><p><strong>Bytes arrive.</strong> The HTTP request method is <code>POST</code>, the path is
+<code>/generate</code>, the header <code>Content-Type</code> is <code>application/json</code>, and
+the body is UTF-8 JSON.</p>
+</li>
+<li><p><strong>Routing.</strong> FastAPI matches the decorator
+<code>@app.post(&quot;/generate&quot;, response_model=GenerateResponse)</code>. A <code>GET</code>
+to the same path would 405. A typo <code>/genrate</code> would 404.</p>
+</li>
+<li><p><strong>JSON parse.</strong> Invalid JSON (trailing comma, single quotes) fails
+before Pydantic field checks. The client sees an HTTP error about
+JSON, not about <code>source_root</code>.</p>
+</li>
+<li><p><strong>Pydantic <code>GenerateRequest</code>.</strong> Fields coerce. <code>&quot;skip_html&quot;: true</code>
+becomes Python <code>True</code>. Missing optionals become <code>None</code> or their
+defaults (<code>skip_html</code> defaults to <code>False</code>). <code>llm_mode</code> if present
+must be an <code>LlmMode</code>. Failure here is 422 with <code>detail</code> as a list.</p>
+</li>
+<li><p><strong>Handler starts.</strong> Now you are in <code>generate</code> in <code>api/app.py</code>.
+Logging at this point would already know the typed body.</p>
+</li>
+<li><p><strong>Path policy.</strong> <code>Path(body.source_root).expanduser()</code> then
+<code>is_dir()</code>. Failure here is 400 with a string <code>detail</code>.</p>
+</li>
+<li><p><strong>Domain mapping.</strong> <code>DocJobRequest(...)</code> with resolved paths and
+without <code>config_path</code>. If this constructor raised, you would have a
+bug in the mapper, because the HTTP model already constrained the
+overlapping fields. Treat mapper failures as 500s you should not
+see in normal use.</p>
+</li>
+<li><p><strong>Facade call.</strong> <code>box[&quot;container&quot;].orchestrator.run(request)</code>.
+This is the same call the CLI makes. From here until step 11, HTTP
+does not exist.</p>
+</li>
+<li><p><strong>Mode normalization.</strong>
+<code>mode = request.llm_mode or self._settings.llm.mode</code>, then
+<code>model_copy</code>. The graph will see a concrete mode.</p>
+</li>
+<li><p><strong>Graph invoke.</strong> Initial <code>PipelineState</code> holds the request, zero
+write attempts, and empty error lists. Nodes scan, parse, plan,
+write, validate, maybe render HTML, and finalize. Chapter 4
+teaches those nodes. For this chapter, treat the graph as a
+function from request to state-with-result.</p>
+</li>
+<li><p><strong>Result extraction.</strong> If <code>graph.invoke</code> raises, the orchestrator
+catches <code>Exception</code>, logs, and returns a <code>DocJobResult</code> with
+<code>FAILED</code>. If the graph returns without <code>result</code>, the orchestrator
+synthesizes a failed result. Otherwise it returns
+<code>final_state[&quot;result&quot;]</code>.</p>
+</li>
+<li><p><strong>HTTP mapping.</strong> Paths to strings, fields copied, <code>GenerateResponse</code>
+constructed.</p>
+</li>
+<li><p><strong>Serialization.</strong> FastAPI encodes the response model as JSON.
+<code>JobStatus.SUCCEEDED</code> becomes <code>&quot;succeeded&quot;</code>. Lists become JSON
+arrays. <code>None</code> becomes <code>null</code>.</p>
+</li>
+<li><p><strong>HTTP 200.</strong> The status code is success of transport and
+handler, not a duplicate of <code>body.status</code>.</p>
+</li>
+</ol>
+<p>Hold that list until it is boring. Agent HTTP bugs are usually “we
+skipped a step” bugs: validating disk before JSON, returning domain
+objects directly, or treating step 14 as step 11.</p>
+<h3 id="the-orchestrators-tryexcept-is-part-of-the-lifecycle">3.7.2 The orchestrator’s try/except is part of the lifecycle</h3>
+<p>Quoted from <code>documentation_orchestrator.py</code>:</p>
+<pre><code class="language-python">try:
+    final_state: PipelineState = graph.invoke(initial)
+except Exception as exc:
+    logger.exception(&quot;Documentation job failed&quot;)
+    return DocJobResult(
+        status=JobStatus.FAILED,
+        source_root=request.source_root,
+        markdown_dir=request.markdown_dir,
+        html_dir=request.html_dir,
+        project_name=request.project_name,
+        message=str(exc),
+        errors=[str(exc)],
+        llm_mode=mode,
+    )
+
+result = final_state.get(&quot;result&quot;)
+if result is None:
+    return DocJobResult(
+        status=JobStatus.FAILED,
+        source_root=request.source_root,
+        message=&quot;Pipeline finished without a result&quot;,
+        errors=[&quot;Pipeline finished without a result&quot;],
+        llm_mode=mode,
+    )
+return result
+</code></pre>
+<p>The API does not catch these cases itself. It does not need to. A
+failed <code>DocJobResult</code> still maps to <code>GenerateResponse</code>. The client
+receives JSON with <code>status</code> and <code>errors</code>. The process does not crash.
+That is why <code>/generate</code> can return 200 for a failed job: the HTTP
+handler succeeded at asking the facade, and the facade succeeded at
+speaking failure in the domain language.</p>
+<p><code>logger.exception</code> still writes a stack trace to server logs. Clients
+get <code>str(exc)</code>, which is thinner. That split is intentional. Logs are
+for operators of the process. JSON is for programs.</p>
+<h3 id="lifecycle-when-the-directory-is-missing">3.7.3 Lifecycle when the directory is missing</h3>
+<p>Skip steps 8–12. After step 6 fails:</p>
+<pre><code class="language-python">raise HTTPException(status_code=400, detail=f&quot;source_root not found: {source}&quot;)
+</code></pre>
+<p>FastAPI turns that exception into:</p>
+<pre><code class="language-json">{
+  &quot;detail&quot;: &quot;source_root not found: /definitely-not-a-real-light-doc-bot-tree&quot;
+}
+</code></pre>
+<p>No <code>job_id</code>. No <code>errors</code> list. No <code>GenerateResponse</code>. The client must
+handle this shape differently from a job result. That is annoying and
+correct. You cannot assign a job id to work you refused to start
+without also inventing a store for refused work.</p>
+<h3 id="lifecycle-when-json-is-wrong">3.7.4 Lifecycle when JSON is wrong</h3>
+<p>Skip steps 5–12. FastAPI returns 422. Your function object was never
+called. Breakpoints inside <code>generate</code> will not hit. Beginners lose
+hours here because they debug the handler for a request that never
+entered it. If you need to confirm, log at import time or use
+middleware; do not sprinkle prints in a function that 422 skipped.</p>
+<h3 id="try-this-write-the-lifecycle-as-a-comment-in-your-notes">3.7.5 Try this: write the lifecycle as a comment in your notes</h3>
+<p>Copy the fourteen steps into a notebook and annotate each with “HTTP”,
+“Pydantic”, “mapper”, or “domain.” You should find that domain owns
+the long middle, HTTP owns the rim, and Pydantic appears twice: once
+on the way in (<code>GenerateRequest</code>) and once on the way out
+(<code>GenerateResponse</code>), plus whatever the domain models already did.</p>
+<p>Misconception: “The graph should return <code>GenerateResponse</code> so I can
+skip mapping.” Then application code depends on API schemas. Chapter
+2 forbade that import direction. Mapping is the price of a clean
+rim.</p>
+<p>Misconception: “I should stream tokens from <code>/generate</code> because
+agents stream.” This generate job streams pages to disk, not tokens to
+the browser. Streaming HTTP would mix a writer implementation detail
+into the public contract. If you want progress, design a job resource
+with status, do not bolt Server-Sent Events onto a blocking mapper.</p>
+<h2 id="error-surfacing-without-lying-to-clients">3.8 Error surfacing without lying to clients</h2>
+<p>LightDocBot avoids a giant exception middleware on purpose. Schema
+errors are FastAPI’s. Directory mistakes are <code>HTTPException</code>. Almost
+everything inside the orchestrator is caught and folded into
+<code>DocJobResult</code>. Uncaught disasters can still escape, but the ordinary
+path prefers a structured failure over a stack trace in the client’s
+face.</p>
+<p>This habit transfers well to other agents. Tool loops fail often.
+Model servers flake. Validators disagree with writers. If every flake
+becomes an untyped 500, your API consumers cannot automate recovery.
+If every flake becomes a typed result with an errors list, they can
+retry, skip HTML, or fall back to deterministic mode.</p>
+<h3 id="a-map-of-error-styles">3.8.1 A map of error styles</h3>
+<p>Keep this map nearby while you design your own agent HTTP:</p>
+<table class="table">
+<thead>
+<tr>
+<th>What happened</th>
+<th>Mechanism</th>
+<th>HTTP</th>
+<th>Body shape</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Missing JSON field</td>
+<td>Pydantic / FastAPI</td>
+<td>422</td>
+<td><code>detail</code> list</td>
+</tr>
+<tr>
+<td><code>llm_mode: &quot;loccal&quot;</code></td>
+<td>Pydantic enum</td>
+<td>422</td>
+<td><code>detail</code> list</td>
+</tr>
+<tr>
+<td>Source path not a directory</td>
+<td><code>HTTPException</code></td>
+<td>400</td>
+<td><code>detail</code> string</td>
+</tr>
+<tr>
+<td>Graph raised unexpectedly</td>
+<td>orchestrator except</td>
+<td>200</td>
+<td><code>GenerateResponse</code> failed</td>
+</tr>
+<tr>
+<td>Graph finished without <code>result</code></td>
+<td>orchestrator branch</td>
+<td>200</td>
+<td><code>GenerateResponse</code> failed</td>
+</tr>
+<tr>
+<td>Validation errors in the site</td>
+<td>result status/errors</td>
+<td>200</td>
+<td><code>GenerateResponse</code> failed</td>
+</tr>
+<tr>
+<td>Bug in the mapper itself</td>
+<td>uncaught</td>
+<td>500</td>
+<td>FastAPI default</td>
+</tr>
+</tbody>
+</table>
+<p>The last row should stay rare. If you see 500s in normal documentation
+failures, you leaked an exception that the orchestrator should have
+folded.</p>
+<h3 id="httpexception-is-for-this-request-is-not-a-job">3.8.2 HTTPException is for “this request is not a job”</h3>
+<pre><code class="language-python">raise HTTPException(status_code=400, detail=f&quot;source_root not found: {source}&quot;)
+</code></pre>
+<p><code>HTTPException</code> is FastAPI’s way to stop the handler with a specific
+status code. It is not for “MDWeb returned nonzero.” It is not for
+“the model timed out.” Those events happen after a job exists. Use
+job errors there.</p>
+<p>A teaching variant of the wrong use:</p>
+<pre><code class="language-python"># teaching variant — lying with HTTP status
+try:
+    result = orchestrator.run(request)
+except Exception as exc:
+    raise HTTPException(status_code=500, detail=str(exc))
+</code></pre>
+<p>Now a client that wanted to automate must parse HTML-ish FastAPI
+errors instead of <code>GenerateResponse.errors</code>. The CLI and the API would
+also disagree unless you duplicate the same except in Typer. LightDocBot
+puts the except in the orchestrator so both doors stay aligned.</p>
+<h3 id="job-errors-are-for-this-job-happened">3.8.3 Job errors are for “this job happened”</h3>
+<p><code>DocJobResult.errors</code> is a list of strings. That is intentionally
+simple. There is no error code enum yet. There is no structured
+<code>{stage, path, message}</code> object yet. Beginners over-structure this
+list on day one and then never fill it consistently. LightDocBot
+fills strings from validation and from exception text. You can wrap
+strings later without breaking clients if you add a parallel field;
+changing <code>errors: list[str]</code> to a list of objects would be a breaking
+JSON change.</p>
+<p><code>status</code> is the summary. <code>message</code> is an optional human sentence.
+<code>errors</code> is the expandable list. A client should branch on <code>status</code>
+and only print <code>errors</code> when it is not empty. The CLI does exactly
+that with Rich.</p>
+<h3 id="cli-exit-codes-versus-http-200">3.8.4 CLI exit codes versus HTTP 200</h3>
+<p>From <code>main.py</code>, after the same <code>orchestrator.run</code>:</p>
+<pre><code class="language-python">if result.status is not JobStatus.SUCCEEDED:
+raise typer.Exit(code=1)
+</code></pre>
+<p>The CLI asks, “should a shell script continue?” The API asks, “did I
+return a typed object?” Those questions are different, so the answers
+are allowed to differ. A CI job using the CLI fails the step. A CI
+job using HTTP must read JSON <code>status</code>. If you wrap the API in a
+script that only checks HTTP 200, you will publish failed docs and
+call it success.</p>
+<p>This is one of the sharpest beginner traps in agent HTTP. Write it on
+a sticky note: <strong>200 means the facade answered; <code>status</code> means the
+job.</strong></p>
+<p>Try this thought experiment: a tree parses, Markdown writes, MDWeb is
+skipped, validation finds a broken link, status is <code>failed</code>.</p>
+<ul>
+<li>CLI: table prints, errors print in red, process exits 1.</li>
+<li>API: JSON 200, <code>&quot;status&quot;: &quot;failed&quot;</code>, <code>&quot;errors&quot;: [&quot;...&quot;]</code>.</li>
+</ul>
+<p>Same <code>DocJobResult</code>. Two translators. No disagreement about the
+domain, only about the transport idiom.</p>
+<h3 id="what-you-should-not-add-yet">3.8.5 What you should not add yet</h3>
+<p>Do not add a catch-all middleware that converts every exception into
+<code>{&quot;error&quot;: &quot;...&quot;}</code> until you know you have exceptions that escape.
+Do not return stack traces in JSON. Do not map <code>FAILED</code> to HTTP 500
+after the fact; you will break clients who already handle 200 plus
+status. Do not hide 422s behind a custom body unless you are ready to
+maintain a second error schema.</p>
+<p>Misconception: “APIs should use one error format.” Ideal, expensive.
+LightDocBot accepts FastAPI’s 422, a 400 string, and a 200 job
+object because those three events are not the same kind of event.
+Unifying them too early produces a lowest-common-denominator JSON
+that is worse at all three jobs.</p>
+<h2 id="how-typer-cli-and-fastapi-share-one-facade">3.9 How Typer CLI and FastAPI share one facade</h2>
+<p>Open <code>main.py</code> and <code>api/app.py</code> together. The CLI builds a container,
+constructs a <code>DocJobRequest</code> from Typer parameters, and calls the
+same <code>orchestrator.run</code>. The <code>serve</code> command builds a container and
+passes it into <code>create_app</code>, then runs uvicorn. There is no second
+documentation engine for HTTP.</p>
+<p>That is the pattern you should copy on day one of your own project.
+Invent the facade method first: <code>run(request) -&gt; result</code>. Then invent
+translators. CLI flags are one translator. JSON is another. A future
+message queue consumer can be a third. If you let FastAPI call
+parsers directly, you will eventually duplicate that logic in the CLI
+and regret it.</p>
+<h3 id="the-facade-signature-is-the-product">3.9.1 The facade signature is the product</h3>
+<p>From <code>DocumentationOrchestrator</code>:</p>
+<pre><code class="language-python">def run(self, request: DocJobRequest) -&gt; DocJobResult:
+...
+</code></pre>
+<p>Everything about “generate documentation” that is not transport must
+fit through that hole. If you need a new behavior, you usually add a
+field to <code>DocJobRequest</code> or a setting to <code>AppSettings</code>, not a new
+method on the HTTP app. Methods explode. Fields compose.</p>
+<p>The class docstring says it plainly:</p>
+<pre><code class="language-python">class DocumentationOrchestrator:
+&quot;&quot;&quot;Single entry point used by the CLI and FastAPI layers.&quot;&quot;&quot;
+</code></pre>
+<p>Believe the docstring. When you add a Slack bot later, it should call
+<code>run</code> too.</p>
+<h3 id="two-constructions-of-the-same-request">3.9.2 Two constructions of the same request</h3>
+<p>CLI construction from <code>main.py</code>:</p>
+<pre><code class="language-python">request = DocJobRequest(
+    source_root=source.resolve(),
+    markdown_dir=markdown_dir.resolve() if markdown_dir else None,
+    html_dir=html_dir.resolve() if html_dir else None,
+    project_name=project_name,
+    site_title=site_title,
+    llm_mode=llm_mode,
+    skip_html=skip_html,
+    skip_llm=skip_llm,
+    config_path=config,
+)
+</code></pre>
+<p>API construction from <code>api/app.py</code> (again, for comparison):</p>
+<pre><code class="language-python">request = DocJobRequest(
+    source_root=source.resolve(),
+    markdown_dir=Path(body.markdown_dir).resolve() if body.markdown_dir else None,
+    html_dir=Path(body.html_dir).resolve() if body.html_dir else None,
+    project_name=body.project_name,
+    site_title=body.site_title,
+    llm_mode=body.llm_mode,
+    skip_html=body.skip_html,
+    skip_llm=body.skip_llm,
+)
+</code></pre>
+<p>The only structural difference is <code>config_path=config</code> on the CLI.
+Typer also checks <code>exists=True, file_okay=False</code> on the source
+argument before your code runs, which is why the CLI can skip the
+<code>HTTPException</code> equivalent. Different translators, same destination
+type.</p>
+<h3 id="serve-is-a-translator-that-does-not-generate">3.9.3 <code>serve</code> is a translator that does not generate</h3>
+<pre><code class="language-python">@app.command(&quot;serve&quot;)
+def serve_cmd(
+    host: str = typer.Option(&quot;127.0.0.1&quot;, help=&quot;Bind host&quot;),
+    port: int = typer.Option(8000, help=&quot;Bind port&quot;),
+    config: Optional[Path] = typer.Option(None, &quot;--config&quot;, &quot;-c&quot;, help=&quot;YAML config path&quot;),
+) -&gt; None:
+    &quot;&quot;&quot;Start the FastAPI HTTP server.&quot;&quot;&quot;
+    container = build_container(config)
+    api = create_app(container)
+    console.print(f&quot;Serving LightDocBot on http://{host}:{port}&quot;)
+    uvicorn.run(api, host=host, port=port, log_level=&quot;info&quot;)
+</code></pre>
+<p><code>serve</code> does not construct <code>DocJobRequest</code>. It constructs the
+process. HTTP clients construct requests later. Settings are frozen at
+this moment. Changing <code>config/local.yaml</code> on disk will not affect an
+already running server until you restart. That is surprising if you
+came from web frameworks that reload on every request, and it is
+normal for a job worker.</p>
+<p>Try this as an operator drill: start <code>serve</code>, call <code>/config</code>, change
+a YAML value, call <code>/config</code> again, observe no change, restart, observe
+the change. You have just learned process lifetime.</p>
+<h3 id="shared-facade-misconceptions">3.9.4 Shared facade misconceptions</h3>
+<p>Misconception: “The CLI should call HTTP locally so there is only one
+entry.” Then every local generate needs a running server, tests need
+ports, and failures include connection errors. LightDocBot inverts
+that: HTTP calls the same function the CLI already called. In-process
+is the shared path. Network is optional.</p>
+<p>Misconception: “I will put business if-statements in both Typer and
+FastAPI.” Example: skipping LLM when a flag is set by branching in
+each entrypoint. The orchestrator already receives <code>skip_llm</code>. Put
+the branch where <code>run</code> lives. Entries only translate.</p>
+<p>Misconception: “FastAPI is the real product; the CLI is a demo.” For
+a documentation agent, the CLI is how developers work. HTTP is how
+automation works. Neither is a demo if they share the facade. If they
+diverge, both become demos of different bugs.</p>
+<h3 id="try-this-add-a-fictional-third-door-on-paper">3.9.5 Try this: add a fictional third door on paper</h3>
+<p>Design a <code>lightdocbot.mq</code> module that reads a JSON message from a
+queue. What would it do?</p>
+<pre><code class="language-python"># teaching variant — a third translator, not in the repo
+def handle_message(payload: dict, container: AppContainer) -&gt; DocJobResult:
+    body = GenerateRequest.model_validate(payload)
+    source = Path(body.source_root).expanduser()
+    if not source.is_dir():
+        return DocJobResult(
+            status=JobStatus.FAILED,
+            message=f&quot;source_root not found: {source}&quot;,
+            errors=[f&quot;source_root not found: {source}&quot;],
+        )
+    request = DocJobRequest(
+        source_root=source.resolve(),
+        skip_html=body.skip_html,
+        skip_llm=body.skip_llm,
+        project_name=body.project_name,
+        llm_mode=body.llm_mode,
+    )
+    return container.orchestrator.run(request)
+</code></pre>
+<p>Notice you might reuse <code>GenerateRequest</code> for JSON that did not come
+from FastAPI. That is allowed: the HTTP schema is a JSON schema, not
+a FastAPI-only object. Notice also that without HTTP, <code>HTTPException</code>
+is the wrong tool; the teaching variant returns a failed
+<code>DocJobResult</code> instead. Transport dictates error style. The facade
+still returns one result type.</p>
+<p>If that exercise feels natural, you understand section 3.9. If you
+wanted to import <code>create_app</code> inside the queue worker, read this
+section again.</p>
+<h2 id="exercise-design-a-read-only-job-summary-endpoint">3.10 Exercise: design a read-only job-summary endpoint</h2>
+<p>Design, but do not rush to implement, a <code>GET</code> endpoint that summarizes
+the last completed job or a job id you have stored. Decide what
+belongs in the response: counts, paths, status, errors, maybe whether
+LLM enrichment was used. Decide what must not belong: raw prompts,
+API keys, entire Markdown bodies. Decide whether the endpoint needs a
+store, because the current orchestrator returns a result and forgets
+it. The point of the exercise is to feel how quickly “just one more
+route” forces persistence and lifecycle questions that Chapter 2’s
+architecture already anticipated.</p>
+<p>When you can explain why <code>GenerateRequest</code> is not <code>DocJobRequest</code>,
+why <code>/config</code> is redacted, and why CLI and API share one orchestrator,
+you are ready for Chapter 4. There the typed job becomes a graph of
+stages, and LangChain appears only where chat messages are actually
+required.</p>
+<h3 id="start-from-what-the-process-currently-forgets">3.10.1 Start from what the process currently forgets</h3>
+<p>After <code>orchestrator.run</code> returns, LightDocBot has a <code>DocJobResult</code> in
+memory for the length of the handler. The CLI prints it and exits.
+The API serializes it and drops it. <code>job_id</code> is a UUID that identifies
+nothing stored. That is honest for v1 and incomplete for a summary
+endpoint.</p>
+<p>So the first design question is not “what JSON fields?” It is “where
+does the truth live after the request ends?” Options, from smallest
+to largest:</p>
+<ol>
+<li><p><strong>Process memory.</strong> A dict on the container, <code>job_id</code> to result.
+Dies on restart. Unsafe with multiple workers unless you never have
+multiple workers. Enough for a local demo.</p>
+</li>
+<li><p><strong>A JSON file per job.</strong> Simple, inspectable, easy to leak source
+paths if the directory is public. Need retention policy.</p>
+</li>
+<li><p><strong>A real database.</strong> Too much for this tutorial project unless you
+already needed it.</p>
+</li>
+</ol>
+<p>If you choose (1), <code>AppContainer</code> grows a third attribute. That is a
+composition change, not an HTTP-only change. The CLI would not record
+jobs unless you also teach <code>generate_cmd</code> to save. Suddenly the
+“HTTP-only” feature wants a domain store. That is the architectural
+punchline of the exercise.</p>
+<h3 id="sketch-a-response-schema-that-is-not-a-dump">3.10.2 Sketch a response schema that is not a dump</h3>
+<p>A teaching variant, not repository code:</p>
+<pre><code class="language-python"># teaching variant — design only
+from pydantic import BaseModel, Field
+from lightdocbot.core.enums import JobStatus, LlmMode
+
+
+class JobSummaryResponse(BaseModel):
+    job_id: str
+    status: JobStatus
+    project_name: str | None = None
+    languages: list[str] = Field(default_factory=list)
+    module_count: int = 0
+    type_count: int = 0
+    page_count: int = 0
+    markdown_dir: str | None = None
+    html_dir: str | None = None
+    llm_mode: LlmMode | None = None
+    used_llm: bool | None = None
+    error_count: int = 0
+    errors_preview: list[str] = Field(default_factory=list)
+</code></pre>
+<p>Compare this to <code>GenerateResponse</code>. Differences you should have a
+reason for:</p>
+<ul>
+<li><code>used_llm</code> is not on <code>GenerateResponse</code> today. Pipeline state has
+<code>used_llm</code>. Exposing it requires the result object to carry it, not
+just the graph state. That is a domain change.</li>
+<li><code>error_count</code> plus <code>errors_preview</code> avoids returning a thousand
+validation strings to a dashboard widget. Full errors might stay on
+<code>GET /jobs/{id}</code> while the summary stays small.</li>
+<li>No <code>source_root</code>, same privacy instinct as the current generate
+response.</li>
+<li>No Markdown bodies. A summary that returns <code>index.md</code> contents will
+become an accidental file server.</li>
+</ul>
+<p>Forbidden fields, say them out loud:</p>
+<ul>
+<li>prompts from <code>application/agents/prompts.py</code></li>
+<li><code>api_key</code></li>
+<li><code>extra_body</code></li>
+<li>raw parser dumps of every symbol</li>
+<li>the entire <code>ApiModel</code></li>
+</ul>
+<p>If a UI needs a page, the UI should read the Markdown directory on
+the worker with operator access, or you should add a dedicated
+authenticated artifact endpoint later. Do not smuggle files through
+the summary.</p>
+<h3 id="choose-an-url-that-admits-you-have-no-collection">3.10.3 Choose an URL that admits you have no collection</h3>
+<p>Candidates:</p>
+<pre><code class="language-text">GET /job-summary
+GET /jobs/latest
+GET /jobs/{job_id}
+</code></pre>
+<p><code>GET /job-summary</code> matches the exercise title and implies a singleton:
+the last job this process remembers. That fits in-memory storage and
+lies if two generates overlap (they cannot, if generate is blocking
+on one worker — another reason the sync design leaks into API shape).</p>
+<p><code>GET /jobs/{job_id}</code> is the grown-up resource. It requires a store
+keyed by id and a 404 when the id is unknown. 404 is an HTTPException
+again: “this request is not a job we know,” which rhymes with 400 on
+missing directories.</p>
+<p><code>GET /jobs/latest</code> is a convenience alias that still needs a total
+order. Timestamps are not on <code>DocJobResult</code> today. You would add
+<code>started_at</code> / <code>finished_at</code> on the domain result before you can
+define “latest” without a side table.</p>
+<p>Pick one and write down the 404/empty behavior. An empty store should
+not 500. A 404 with <code>detail: &quot;no jobs recorded&quot;</code> is clearer than a
+fake succeeded summary.</p>
+<h3 id="error-style-for-the-new-route">3.10.4 Error style for the new route</h3>
+<p>Apply section 3.8. Looking up a missing id is HTTP 404, not a
+<code>JobSummaryResponse</code> with <code>status=failed</code>. Failed means a job ran.
+Unknown means you have no job. Do not reuse <code>FAILED</code> for absence.</p>
+<p>If you add <code>GET /jobs/{job_id}</code> and the job is still running, then
+you have finally used <code>JobStatus.RUNNING</code>. That only happens if
+generate is no longer blocking the same request. The summary endpoint
+therefore pressures you to split enqueue from execute. Notice how a
+read-only GET forced a write-path redesign. That is not scope creep.
+That is lifecycle becoming visible.</p>
+<h3 id="a-handler-sketch-that-stays-a-mapper">3.10.5 A handler sketch that stays a mapper</h3>
+<pre><code class="language-python"># teaching variant — design only
+@app.get(&quot;/job-summary&quot;, response_model=JobSummaryResponse)
+def job_summary() -&gt; JobSummaryResponse:
+    store = box[&quot;container&quot;].jobs  # does not exist yet
+    latest = store.latest()
+    if latest is None:
+        raise HTTPException(status_code=404, detail=&quot;no jobs recorded&quot;)
+    return JobSummaryResponse(
+        job_id=latest.job_id,
+        status=latest.status,
+        project_name=latest.project_name,
+        languages=latest.languages,
+        module_count=latest.module_count,
+        type_count=latest.type_count,
+        page_count=latest.page_count,
+        markdown_dir=str(latest.markdown_dir) if latest.markdown_dir else None,
+        html_dir=str(latest.html_dir) if latest.html_dir else None,
+        llm_mode=latest.llm_mode,
+        error_count=len(latest.errors),
+        errors_preview=latest.errors[:5],
+    )
+</code></pre>
+<p>The handler still does not scan trees. It still does not call LangGraph.
+It maps a stored domain object to an HTTP schema. If your sketch
+imports <code>ProjectScanner</code>, you accidentally designed a second generate.</p>
+<p>Saving would happen after <code>run</code> in both doors, or inside <code>run</code> itself.
+Inside <code>run</code> keeps CLI and API aligned — same lesson as error folding.
+A store write is then part of the facade, not part of FastAPI. That
+is the design I hope you circle on the page even if you never code it.</p>
+<h3 id="try-this-a-one-page-design-review">3.10.6 Try this: a one-page design review</h3>
+<p>Answer these questions in writing before you open <code>app.py</code> for real:</p>
+<ol>
+<li>What URL, method, and status codes?</li>
+<li>Which Pydantic response model, field by field?</li>
+<li>What is stored, where, and for how long?</li>
+<li>Who writes the store: orchestrator, CLI, API, or all of them?</li>
+<li>What is redacted compared to <code>DocJobResult</code>?</li>
+<li>How does this interact with blocking <code>def generate</code>?</li>
+<li>What test would <code>tests/test_api.py</code> gain?</li>
+<li>What must Chapter 4’s graph never import from <code>api.schemas</code>?</li>
+</ol>
+<p>If question 8 is hard, you are not done. The summary endpoint is still
+a rim translator. The graph speaks <code>DocJobResult</code> only.</p>
+<p>Misconception: “I can reconstruct a summary by reading <code>docs_out/</code>.”
+Output directories can be reused, overwritten, or pointed at <code>/tmp</code>.
+Without a job id and a stored result, you are guessing. Files on disk
+are artifacts, not the job record.</p>
+<p>Misconception: “OpenAPI will design this for me.” OpenAPI will
+describe whatever model you type. It will not tell you that you forgot
+a store. Schemas are not architecture.</p>
+<h3 id="what-success-looks-like-for-the-exercise">3.10.7 What success looks like for the exercise</h3>
+<p>You succeed at this exercise when you can say, without implementing,
+something like:</p>
+<blockquote class="blockquote">
+<p>I would add a <code>JobRecord</code> store on the container, persist
+<code>DocJobResult</code> inside <code>DocumentationOrchestrator.run</code>, expose
+<code>GET /jobs/{job_id}</code> with <code>JobSummaryResponse</code>, return 404 when
+missing, never include prompts or keys, and keep <code>/generate</code>
+synchronous until I have that store. <code>/job-summary</code> would be an
+alias for the most recent id in a single-worker process.</p>
+</blockquote>
+<p>If your answer is “just return the last GenerateResponse from a global
+variable in <code>app.py</code>,” you have rebuilt the module-global trap from
+section 3.5. If your answer is “run the pipeline again to summarize,”
+you have designed a destructive GET. Keep going until the summary is
+read-only in both HTTP semantics and implementation.</p>
+<h2 id="closing-the-rim-is-thin-on-purpose">Closing: the rim is thin on purpose</h2>
+<p>LightDocBot’s FastAPI layer is short because the domain is long. You
+should now be able to open <code>api/app.py</code> and see only a factory, three
+routes, and two mappings. You should be able to open <code>api/schemas.py</code>
+and see JSON’s view of a job, not Python’s view of a job. You should
+be able to open <code>core/models/job.py</code> and <code>core/models/config.py</code> and
+see meaning that the CLI already uses without a web server.</p>
+<p>Pydantic is the language of those views. Validation is the refusal
+to pretend a dict is a job. OpenAPI is the brochure FastAPI prints
+from the HTTP view. uvicorn is the loop that listens. JSON is the
+text on the wire. Synchronous generate is a product limit you should
+name rather than hide. The <code>/job-summary</code> exercise is how you test
+whether you understood the limit.</p>
+<p>When those sentences feel obvious, start Chapter 4. The
+<code>DocJobRequest</code> you mapped so carefully becomes the seed of
+<code>PipelineState</code>, and the HTTP chapter can stay out of the graph —
+which was the entire point of putting FastAPI at the rim.</p>
+</div>
+          <footer class="doc-footer">
+            <p>Generated by MDWeb for LightDocBot ebook</p>
+          </footer>
+        </article>
+
+        
+                <aside class="toc" aria-label="On this page">
+                  <p class="toc-title">On this page</p>
+                  <ul>
+                    
+                        <li class="toc-h1">
+                          <a href="#chapter-3-fastapi-and-pydantic-in-lightdocbot">Chapter 3 — FastAPI and Pydantic in LightDocBot</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#31-why-pydantic-sits-in-core-models-and-api-schemas">3.1 Why Pydantic sits in core models and API schemas</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#311-what-the-http-body-can-and-cannot-carry">3.1.1 What the HTTP body can and cannot carry</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#312-what-validation-means">3.1.2 What validation means</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#313-the-dictionary-fog-shown-rather-than-preached">3.1.3 The dictionary fog, shown rather than preached</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#314-two-neighborhoods-one-library">3.1.4 Two neighborhoods, one library</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#315-misconceptions-to-drop-before-the-rest-of-the-chapter">3.1.5 Misconceptions to drop before the rest of the chapter</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#32-domain-models-versus-http-schemas">3.2 Domain models versus HTTP schemas</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#321-side-by-side-the-two-request-types">3.2.1 Side by side: the two request types</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#322-why-cannot-travel-in-json">3.2.2 Why  cannot travel in JSON</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#323-side-by-side-the-two-result-types">3.2.3 Side by side: the two result types</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#324-what-the-public-body-refuses-to-own">3.2.4 What the public body refuses to own</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#325-try-this-name-every-translator">3.2.5 Try this: name every translator</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#33-settings-models-as-nested-contracts">3.3 Settings models as nested contracts</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#331-the-root-is-a-composition-of-defaults">3.3.1 The root is a composition of defaults</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#332-endpoint-settings-are-nested-on-purpose">3.3.2 Endpoint settings are nested on purpose</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#333-the-other-branches-of-the-tree">3.3.3 The other branches of the tree</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#334-yaml-is-the-human-projection-of-the-same-tree">3.3.4 YAML is the human projection of the same tree</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#335-path-resolution-after-validation">3.3.5 Path resolution after validation</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#336-why-the-primary-loader-is-not-basesettings">3.3.6 Why the primary loader is not BaseSettings</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#34-validation-enums-and-defaults">3.4 Validation, enums, and defaults</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#341-why-looks-odd-and-is-correct">3.4.1 Why  looks odd and is correct</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#342-default-factories-versus-zero-values">3.4.2 Default factories versus zero values</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#343-three-moments-of-validation">3.4.3 Three moments of validation</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#344-openapi-briefly-because-the-schemas-already-are-a-spec">3.4.4 OpenAPI, briefly, because the schemas already are a spec</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#345-what-a-422-looks-like-so-it-stops-feeling-mysterious">3.4.5 What a 422 looks like, so it stops feeling mysterious</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#35-the-fastapi-application-factory-and">3.5 The FastAPI application factory and </a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#351-why-a-factory-function-instead-of-at-import">3.5.1 Why a factory function instead of  at import</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#352-the-dictionary-is-a-shared-lookup-not-a-framework">3.5.2 The  dictionary is a shared lookup, not a framework</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#353-what-actually-constructs">3.5.3 What  actually constructs</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#354-how-to-run-uvicorn-in-your-head">3.5.4 How to run uvicorn in your head</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#355-factory-misconceptions">3.5.5 Factory misconceptions</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#36-route-design-health-config-generate">3.6 Route design: health, config, generate</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#361-health-is-a-contract-for-the-process-started">3.6.1 Health is a contract for “the process started”</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#362-config-is-a-redacted-window-not-a-settings-dump">3.6.2 Config is a redacted window, not a settings dump</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#363-generate-is-the-only-verb">3.6.3 Generate is the only verb</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#364-why-synchronous-blocking-generate-matters">3.6.4 Why synchronous blocking generate matters</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#365-try-this-trace-one-test-through-the-factory">3.6.5 Try this: trace one test through the factory</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#37-request-lifecycle-in-detail">3.7 Request lifecycle in detail</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#371-lifecycle-as-a-numbered-walk">3.7.1 Lifecycle as a numbered walk</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#372-the-orchestrators-tryexcept-is-part-of-the-lifecycle">3.7.2 The orchestrator’s try/except is part of the lifecycle</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#373-lifecycle-when-the-directory-is-missing">3.7.3 Lifecycle when the directory is missing</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#374-lifecycle-when-json-is-wrong">3.7.4 Lifecycle when JSON is wrong</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#375-try-this-write-the-lifecycle-as-a-comment-in-your-notes">3.7.5 Try this: write the lifecycle as a comment in your notes</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#38-error-surfacing-without-lying-to-clients">3.8 Error surfacing without lying to clients</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#381-a-map-of-error-styles">3.8.1 A map of error styles</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#382-httpexception-is-for-this-request-is-not-a-job">3.8.2 HTTPException is for “this request is not a job”</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#383-job-errors-are-for-this-job-happened">3.8.3 Job errors are for “this job happened”</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#384-cli-exit-codes-versus-http-200">3.8.4 CLI exit codes versus HTTP 200</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#385-what-you-should-not-add-yet">3.8.5 What you should not add yet</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#39-how-typer-cli-and-fastapi-share-one-facade">3.9 How Typer CLI and FastAPI share one facade</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#391-the-facade-signature-is-the-product">3.9.1 The facade signature is the product</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#392-two-constructions-of-the-same-request">3.9.2 Two constructions of the same request</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#393-is-a-translator-that-does-not-generate">3.9.3  is a translator that does not generate</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#394-shared-facade-misconceptions">3.9.4 Shared facade misconceptions</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#395-try-this-add-a-fictional-third-door-on-paper">3.9.5 Try this: add a fictional third door on paper</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#310-exercise-design-a-read-only-job-summary-endpoint">3.10 Exercise: design a read-only job-summary endpoint</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#3101-start-from-what-the-process-currently-forgets">3.10.1 Start from what the process currently forgets</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#3102-sketch-a-response-schema-that-is-not-a-dump">3.10.2 Sketch a response schema that is not a dump</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#3103-choose-an-url-that-admits-you-have-no-collection">3.10.3 Choose an URL that admits you have no collection</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#3104-error-style-for-the-new-route">3.10.4 Error style for the new route</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#3105-a-handler-sketch-that-stays-a-mapper">3.10.5 A handler sketch that stays a mapper</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#3106-try-this-a-one-page-design-review">3.10.6 Try this: a one-page design review</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#3107-what-success-looks-like-for-the-exercise">3.10.7 What success looks like for the exercise</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#closing-the-rim-is-thin-on-purpose">Closing: the rim is thin on purpose</a>
+                        </li>
+                        
+                  </ul>
+                </aside>
+                
+      </main>
+    </div>
+  </div>
+  <script src="assets/vendor/mermaid.min.js"></script>
+  <script src="assets/vendor/highlight.min.js"></script>
+  <script src="assets/js/site.js"></script>
+</body>
+</html>

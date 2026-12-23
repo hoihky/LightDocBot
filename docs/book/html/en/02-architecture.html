@@ -1,0 +1,1203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>High-Level Architecture · LightDocBot Design Ebook</title>
+  <meta name="description" content="Generated documentation site">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/vendor/atom-one-dark.min.css">
+</head>
+<body>
+  <div class="site">
+    <header class="topbar">
+      <button class="sidebar-toggle" id="sidebar-toggle" aria-label="Toggle navigation">☰</button>
+      <a href="index.html" class="brand">LightDocBot Design Ebook</a>
+      <div class="search-wrap">
+        <input type="search" id="search" placeholder="Search docs…" autocomplete="off">
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="sidebar" id="sidebar">
+        <nav class="nav" aria-label="Documentation">
+          <ul class="nav-list">
+            
+                        <li class="nav-item depth-0">
+                          
+                            <a href="index.html" class="nav-link">LightDocBot Design Ebook</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="00-front-matter.html" class="nav-link">Front Matter</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="01-overview.html" class="nav-link">Overview of LightDocBot</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0 is-active">
+                          
+                            <a href="02-architecture.html" class="nav-link">High-Level Architecture</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="03-fastapi-pydantic.html" class="nav-link">FastAPI and Pydantic Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="04-langchain-langgraph.html" class="nav-link">LangChain and LangGraph Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="05-deepagents.html" class="nav-link">DeepAgents Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="06-typer-cli.html" class="nav-link">Typer CLI as an Agent Entry Point</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="07-llamacpp-llm.html" class="nav-link">llama.cpp and OpenAI-Compatible LLM Adapters</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="08-mdweb-config.html" class="nav-link">MDWeb, Markdown Sites, and Safe Configuration</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="09-patterns-orchestration.html" class="nav-link">Architecture Patterns and Agent Orchestration</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="10-language-parsers.html" class="nav-link">Language Parser Mechanisms</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="11-doc-generation.html" class="nav-link">How API Documentation Is Generated</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="99-back-matter.html" class="nav-link">Back Matter</a>
+                            
+                        </li>
+                        
+          </ul>
+        </nav>
+      </aside>
+
+      <main class="content">
+        <article class="doc">
+          <header class="doc-header">
+            <h1>High-Level Architecture</h1>
+          </header>
+          <div class="doc-body"><h1 id="chapter-2-high-level-architecture">Chapter 2 — High-Level Architecture</h1>
+<p>Architecture is the set of decisions that remain expensive to reverse after the demo works. In an ordinary web service that sentence is already true. In an AI agent it is louder, because the demo is unusually easy and the maintenance bill is unusually late. You can paste a repository into a chat window, ask for documentation, and watch fluent Markdown appear. That trick feels like a product. It is not a product. It is a conversation that forgot where facts live.</p>
+<p>LightDocBot’s architecture is deliberately conservative: keep domain meaning inward, push I/O outward, and make the documentation job visible as a graph of named stages. This chapter is the blueprint you should copy when building a similar agent from scratch. It is written for people who have never shipped an agent before, and for people who have shipped one too quickly. Both groups tend to skip the same step. They skip naming the job.</p>
+<p>A documentation job is not “talk to a model.” A documentation job is a request that names a source tree, a pair of output directories, a few policy flags, and a hoped-for result. The request becomes scan data, then parsed modules, then a page plan, then Markdown, then optional HTML, then a result object that tells an operator what happened. If you can hold that sentence while you read, the rest of the chapter is commentary. If you cannot, keep the sentence on a sticky note. Agents become chaotic when the sentence dissolves into “just call the LLM.”</p>
+<p>The files you will keep open while reading this chapter live under <code>src/lightdocbot/</code>. The inner circle is <code>core/</code>. The use-case ring is <code>application/</code>. The messy world is <code>infrastructure/</code>. The wiring desk is <code>composition/container.py</code>. The two front doors are <code>main.py</code> and <code>api/app.py</code>. You do not need to memorize every class yet. You need to learn which direction imports are allowed to travel.</p>
+<h2 id="the-clean-architecture-dependency-rule">2.1 The clean-architecture dependency rule</h2>
+<p>Clean architecture is easier to feel than to define. Imagine you are standing in a kitchen. Recipes, ingredient names, and the idea of “a meal” live in the center of the room. Knives, ovens, delivery apps, and the restaurant’s front door live at the edges. If the recipe for soup starts mentioning a particular brand of stove, you can no longer cook the soup in a different kitchen. The recipe has been contaminated by a tool.</p>
+<p>Source code has the same contamination problem. A domain model named <code>ApiType</code> should know that types have methods, properties, and a qualified name. It should not know that FastAPI exists. A port named <code>IProjectScanner</code> should know that scanning a root path returns a <code>ProjectScanResult</code>. It should not know that <code>pathlib.Path.rglob</code> is how the current scanner walks a disk. Those details belong to an adapter. Adapters may change every year. Domain meaning should not.</p>
+<p>Draw a circle. In the center sit entities and ports: <code>ApiModel</code>, <code>PagePlan</code>, <code>DocJobRequest</code>, <code>ILanguageParser</code>, <code>ILlmProvider</code>, and similar names. Around that center sits application logic: orchestration, pipeline nodes, writers that depend on ports rather than concrete HTTP clients. Outside that layer sit adapters: filesystem scanners, language parsers, llama.cpp clients, MDWeb subprocess wrappers, YAML loaders. At the rim sit delivery mechanisms: Typer and FastAPI.</p>
+<p>The rule is simple to state and easy to violate: source code dependencies point inward. A parser may import a core model. A core model must not import a parser. An API route may call an orchestrator. An orchestrator must not import FastAPI types. When you feel tempted to “just import the adapter here,” stop and ask whether you are teaching the domain about a transport detail.</p>
+<p>Here is the same idea as concentric rings. The arrows are imports. They only point toward the center.</p>
+<pre><code class="language-text">  +------------------------------------------------------------------+
+| Delivery: Typer CLI (main.py)  |  FastAPI (api/app.py)           |
+|   &quot;translate flags / JSON into DocJobRequest&quot;                    |
++------------------------------+-----------------------------------+
+                               | imports
+                               v
++------------------------------------------------------------------+
+| Composition: build_container() in composition/container.py       |
+|   &quot;the only place allowed to know many concrete classes at once&quot; |
++------------------------------+-----------------------------------+
+                               | constructs
+                               v
++------------------------------------------------------------------+
+| Application: orchestrator, LangGraph nodes, writers, planners    |
+|   depends on PORTS, not on httpx / subprocess / FastAPI          |
++------------------------------+-----------------------------------+
+                               | uses
+                               v
++------------------------------------------------------------------+
+| Core: models, enums, ports, job request/result                   |
+|   no sockets, no env secrets, no Typer, no LangChain clients     |
++------------------------------------------------------------------+
+
+Infrastructure adapters sit beside application, pointing INWARD:
+  ProjectScanner -&gt; IProjectScanner
+  PythonParser   -&gt; ILanguageParser
+  OpenAiCompatibleProvider -&gt; ILlmProvider
+  MarkdownSiteBuilder -&gt; IMarkdownEmitter
+  MdWebCliAdapter -&gt; ISiteGenerator
+</code></pre>
+<p>A mermaid version of the same map is useful when you redraw it on a whiteboard. Notice that <code>core</code> has no outgoing arrows to the other packages. That emptiness is the architecture.</p>
+<pre class="mermaid">flowchart TB
+    subgraph delivery [Delivery]
+        CLI["main.py Typer"]
+        API["api/app.py FastAPI"]
+    end
+    subgraph composition [Composition]
+        BUILD["build_container"]
+    end
+    subgraph application [Application]
+        ORCH["DocumentationOrchestrator"]
+        GRAPH["LangGraph pipeline"]
+        WRITER["DocumentationWriterAgent"]
+    end
+    subgraph core [Core]
+        MODELS["DocJobRequest ApiModel PagePlan"]
+        PORTS["IProjectScanner ILanguageParser ILlmProvider ..."]
+    end
+    subgraph infra [Infrastructure]
+        SCAN["ProjectScanner"]
+        PARSE["PythonParser CSharpParser CppParser"]
+        LLM["OpenAiCompatibleProvider"]
+        MD["MarkdownSiteBuilder"]
+        WEB["MdWebCliAdapter"]
+    end
+    CLI --> BUILD
+    API --> BUILD
+    BUILD --> ORCH
+    ORCH --> GRAPH
+    GRAPH --> WRITER
+    ORCH --> PORTS
+    WRITER --> PORTS
+    SCAN --> PORTS
+    PARSE --> PORTS
+    LLM --> PORTS
+    MD --> PORTS
+    WEB --> PORTS
+    PORTS --> MODELS
+</pre>
+<p>Why bother? Because agent projects churn at the edges. Model hosts change. CLI flags accumulate. HTML generators evolve. If those changes keep bleeding into the center, every experiment becomes a rewrite. The point of the inward-dependency habit in LightDocBot is not to win an aesthetics contest. It is to keep a parser rewrite from forcing a FastAPI rewrite, and a theme rewrite from forcing a prompt rewrite.</p>
+<p>Beginners often hear “dependency inversion” and assume they need a framework. You do not. In Python the inversion is mostly an import habit plus constructor arguments. A pipeline node asks for <code>IProjectScanner</code>. The composition root hands it a <code>ProjectScanner</code>. The node never writes <code>from lightdocbot.infrastructure.scanning.project_scanner import ProjectScanner</code>. That one missing import is the difference between a stage that can be tested with a fake scanner and a stage that secretly requires a real disk.</p>
+<p>A second analogy helps when the kitchen metaphor wears out. Think of a library. The catalog cards in the middle of the building describe books by title and author. They do not describe the brand of the barcode scanner at the front desk. If you print the scanner’s USB protocol onto the catalog card, you will have to reprint every card when the desk hardware changes. <code>ApiModel</code> is a catalog card. <code>OpenAiCompatibleProvider</code> is desk hardware.</p>
+<p>A third analogy is an embassy. Diplomats in the inner courtyard speak in treaties: <code>DocJobRequest</code>, <code>DocJobResult</code>, <code>IMarkdownEmitter</code>. Couriers at the gate speak HTTP, subprocess argv, and YAML. Composition is the receptionist who introduces a courier to a diplomat. If a diplomat starts dialing HTTP themselves, the embassy no longer has a single place to change the phone system.</p>
+<p>LightDocBot maps onto those pictures with almost boring honesty. Look at <code>src/lightdocbot/core/ports/scanner.py</code>. The port is eight lines of meaning:</p>
+<pre><code class="language-python">class IProjectScanner(ABC):
+&quot;&quot;&quot;Walks a source root and returns an inventory of parseable files.&quot;&quot;&quot;
+
+@abstractmethod
+def scan(self, root: Path) -&gt; ProjectScanResult:
+    &quot;&quot;&quot;Scan *root* and return discovered source files.&quot;&quot;&quot;
+</code></pre>
+<p>That class does not mention <code>rglob</code>, exclude directories, or file size. Those details live in <code>src/lightdocbot/infrastructure/scanning/project_scanner.py</code>, where <code>ProjectScanner.scan</code> walks the tree, skips <code>.venv</code> and <code>__pycache__</code>, and builds <code>SourceFile</code> records. The application layer, in <code>PipelineNodes.scan_tree</code>, only says <code>self._scanner.scan(request.source_root)</code>. The node could not care less whether the scanner uses <code>rglob</code> or a git index.</p>
+<p>The same split repeats for every capability. <code>ILanguageParser.parse_file</code> returns <code>list[ApiModule]</code>. <code>PythonParser</code> uses the standard library <code>ast</code> module to fill those modules. <code>ILlmProvider.create_chat_model</code> returns “a chat model handle.” <code>OpenAiCompatibleProvider</code> builds LangChain’s <code>ChatOpenAI</code> against llama.cpp or a cloud endpoint. <code>ISiteGenerator.generate</code> takes two directories and a title. <code>MdWebCliAdapter</code> shells out with a 120 second timeout. In every pair, the inner name is stable and the outer name is allowed to be ugly.</p>
+<p>What does “dependencies point inward” mean in actual Python? It means you can draw a forbidden-import test in your head. Open <code>src/lightdocbot/core/models/api.py</code>. Its imports are <code>pydantic</code> and <code>lightdocbot.core.enums</code>. That is legal. If you ever see <code>from fastapi import HTTPException</code> in that file, the center has been punctured. Open <code>src/lightdocbot/application/pipeline/nodes.py</code>. Its collaborators are typed as <code>IProjectScanner</code>, <code>IMarkdownEmitter</code>, <code>IMarkdownValidator</code>, and <code>ISiteGenerator</code>. That is legal. If you ever see <code>subprocess.run</code> inside <code>render_html</code>, the node has stolen the adapter’s job.</p>
+<p>There is a subtle beginner trap here. People copy a tutorial that puts <code>ChatOpenAI</code> construction inside the function that writes the prompt. The code works. Then they want a second model host. Then they want tests that do not hit the network. Then they want the CLI and the API to share the client. Each of those wants requires pulling the construction back out. LightDocBot pulls it out on day one by putting <code>ILlmProvider</code> in <code>core/ports/llm.py</code> and the LangChain import in <code>infrastructure/llm/openai_compatible.py</code>.</p>
+<p>Another trap is the phrase “the LLM is the architecture.” It is not. The LLM is a collaborator behind a port, and in LightDocBot it is an optional collaborator. <code>DocumentationWriterAgent.write_site</code> always emits a deterministic baseline first. Only then does it ask whether <code>use_llm</code> is true. That order is an architectural decision. It says: facts are not allowed to depend on a socket to port 8080.</p>
+<p>You can practice the dependency rule with a tiny invented agent that is not LightDocBot. Suppose you are building a “summarize this folder” toy. The wrong first file is <code>openai_client.py</code>. The right first files are a request object and a port.</p>
+<pre><code class="language-python"># teaching snippet: a toy agent that still obeys the inward rule
+from abc import ABC, abstractmethod
+from pathlib import Path
+from pydantic import BaseModel
+
+
+class SummarizeRequest(BaseModel):
+    root: Path
+    skip_llm: bool = False
+
+
+class SummarizeResult(BaseModel):
+    file_count: int
+    summary: str
+    errors: list[str] = []
+
+
+class IFolderReader(ABC):
+    @abstractmethod
+    def list_texts(self, root: Path) -&gt; list[str]:
+        raise NotImplementedError
+</code></pre>
+<p>Nothing in that snippet knows about OpenAI. A later adapter can read files. A later writer can call a model. A later CLI can build <code>SummarizeRequest</code>. That is the whole trick, scaled down until it fits on an index card. LightDocBot is the same trick scaled up until it fills <code>src/lightdocbot/</code>.</p>
+<p>When you are unsure whether a new class belongs in <code>core</code> or <code>infrastructure</code>, ask two questions. First: would this name still make sense if we replaced llama.cpp with a different local server, MDWeb with a different static generator, and Typer with a different CLI kit? If yes, it is probably core or application. Second: does this class open a socket, spawn a process, parse a vendor-specific wire format, or read the environment for secrets? If yes, it is infrastructure. Settings models sit in core because they are the vocabulary of configuration, but the YAML loader that fills them sits in infrastructure. That split is visible in <code>core/models/config.py</code> versus <code>infrastructure/config_loader.py</code>.</p>
+<p>A mermaid sequence diagram makes the runtime version of the rule obvious. Delivery never talks to a parser. Parsers never talk to FastAPI. Everyone talks through the job.</p>
+<pre class="mermaid">sequenceDiagram
+    participant User
+    participant CLI as Typer CLI
+    participant Box as AppContainer
+    participant Orch as Orchestrator
+    participant Graph as LangGraph
+    participant Ports as Ports/Adapters
+    User->>CLI: lightdocbot generate samples/python_toy
+    CLI->>Box: build_container(config)
+    CLI->>CLI: DocJobRequest(...)
+    CLI->>Orch: run(request)
+    Orch->>Graph: invoke(initial PipelineState)
+    Graph->>Ports: scan / parse / emit / validate / generate
+    Ports-->>Graph: scan, ApiModel, files, errors
+    Graph-->>Orch: state with DocJobResult
+    Orch-->>CLI: DocJobResult
+    CLI-->>User: Rich table
+</pre>
+<p>Misconception: “Clean architecture means I cannot use LangChain types anywhere except infrastructure.” Almost. Application writers in LightDocBot do touch LangChain message objects inside <code>CompactPageWriter</code>, because that file is the specialist that talks to a chat model handle. The port still returns <code>Any</code> from <code>create_chat_model</code> so <code>core</code> does not import LangChain. The lesson is not “never see a vendor type.” The lesson is “do not let vendor types become the language of the domain.” <code>ApiFunction.signature</code> is domain language. <code>HumanMessage</code> is not.</p>
+<p>Misconception: “If I put interfaces on everything, I am doing architecture.” Empty interfaces that mirror a single class one-to-one are noise. LightDocBot’s ports exist because a second implementation is plausible: a different scanner, a fourth parser, a cloud versus local LLM, a stub site generator in tests. If you will never replace a thing and you will never test it behind a fake, a port is optional. Introduce the port when the seam is real.</p>
+<p>Misconception: “The composition root is a layer that other layers may import freely.” Delivery may import composition. Application should not import <code>build_container</code> to construct its own friends. If a pipeline node starts calling <code>build_container()</code>, you have created a circular life: the graph builds the container that builds the graph. LightDocBot avoids that by constructing <code>PipelineNodes</code> inside <code>DocumentationOrchestrator.run</code> from already-injected ports.</p>
+<p>Exercise 2.1-A. Open <code>src/lightdocbot/core/models/job.py</code> and <code>src/lightdocbot/api/schemas.py</code>. Write down which fields exist in both <code>DocJobRequest</code> and <code>GenerateRequest</code>, and which fields exist only on the HTTP schema. Explain in two sentences why the HTTP schema is allowed to use <code>str</code> paths while the domain request uses <code>Path</code>.</p>
+<p>Exercise 2.1-B. On paper, list every <code>from lightdocbot...</code> import in <code>core/</code>. Confirm that none of them mention <code>infrastructure</code>, <code>application</code>, <code>composition</code>, <code>api</code>, or <code>main</code>. If you ever find one, you have found a bug in the architecture, not a style nit.</p>
+<p>Exercise 2.1-C. Invent a one-page agent that reviews Git diffs. Draw four rings. Place <code>DiffRequest</code>, <code>IDiffReader</code>, <code>ReviewOrchestrator</code>, and <code>GitCliAdapter</code> on the drawing. Check that no arrow points outward.</p>
+<h2 id="package-responsibilities-and-the-imports-you-should-forbid">2.2 Package responsibilities and the imports you should forbid</h2>
+<p>A package is a folder with a job. LightDocBot’s jobs are written on the folder names, which is a kindness you should copy. <code>core</code> owns meaning. <code>application</code> owns procedure. <code>infrastructure</code> owns mechanisms. <code>composition</code> owns construction. <code>api</code> and <code>main.py</code> own translation. If you cannot say the job in one verb, the folder is probably two folders.</p>
+<p><code>core</code> owns domain models, enums, ports, and exceptions that mean something in the business of documentation. It should not open sockets, read environment variables for secrets, or know about Typer. Walk the files. <code>core/enums.py</code> defines <code>Language</code>, <code>LlmMode</code>, <code>SymbolKind</code>, <code>JobStatus</code>, <code>PageKind</code>, and <code>WriterMode</code>. Those names are the dialect of the product. <code>core/models/api.py</code> defines the inventory: parameters, properties, functions, types, modules, and the aggregated <code>ApiModel</code>. <code>core/models/scan.py</code> defines the pre-parse inventory. <code>core/models/pages.py</code> defines the site the writer must produce. <code>core/models/job.py</code> defines the job contract. <code>core/models/config.py</code> defines settings shapes. <code>core/ports/</code> defines the verbs the rest of the system is allowed to depend on.</p>
+<p><code>application</code> owns use cases and workflow: the orchestrator, LangGraph construction, writer strategies, and validation policies expressed against ports. <code>DocumentationOrchestrator</code> is the facade every front door should speak. <code>PipelineNodes</code> are the named stages. <code>build_documentation_graph</code> is the wiring of those stages into an executable procedure. <code>ApiModelBuilder</code> and <code>PagePlanner</code> are deterministic application services. <code>DocumentationWriterAgent</code> and <code>CompactPageWriter</code> are the narration specialists. They may call a chat model through <code>ILlmProvider</code>. They must not construct <code>ChatOpenAI</code> themselves, and they must not import Typer.</p>
+<p><code>infrastructure</code> owns the messy world: filesystem, HTTP, subprocesses, concrete parsers. <code>ProjectScanner</code> walks disks. <code>PythonParser</code>, <code>CSharpParser</code>, and <code>CppParser</code> chew source text. <code>ParserRegistry</code> chooses a parser. <code>MarkdownSiteBuilder</code> prints baseline Markdown. <code>MarkdownSiteValidator</code> checks front matter, headings, and relative links. <code>MdWebCliAdapter</code> runs an external CLI. <code>OpenAiCompatibleProvider</code> wraps LangChain. <code>config_loader.py</code> merges YAML and environment variables. Ugly code is allowed here. Leaking that ugliness inward is not.</p>
+<p><code>composition</code> is the only place that is allowed to know about many concrete classes at once, because its job is wiring. Read <code>src/lightdocbot/composition/container.py</code> as a cast list, not as cleverness. It constructs settings, a scanner, a parser registry, an emitter, a validator, a site generator, an LLM factory, and an orchestrator, then puts the two long-lived objects into <code>AppContainer</code>. Tests can ignore this file and build narrower graphs. Production should prefer it, so construction does not fork.</p>
+<p><code>api</code> and the CLI entry in <code>main.py</code> are translators. The CLI turns flags into <code>DocJobRequest</code> and prints <code>DocJobResult</code> with Rich. FastAPI turns JSON into the same request and returns a <code>GenerateResponse</code>. Neither translator plans pages. Neither translator parses C#. If you catch a route function calling <code>PythonParser</code> directly, you have created a second, unofficial engine.</p>
+<p>Forbidden imports are more useful than slogans. Do not import <code>httpx</code> from <code>core</code>. Do not import FastAPI request models from application pipeline nodes. Do not let a language parser construct an LLM client “because it might want to ask a question.” If a parser needs help, that help should still be a parsing concern, not a chat session.</p>
+<p>Here is a BAD example invented for teaching. It looks convenient. It is how agent codebases rot.</p>
+<pre><code class="language-python"># BAD: a core model that learned about FastAPI and disk I/O
+from fastapi import HTTPException
+from pathlib import Path
+from pydantic import BaseModel
+
+
+class ApiType(BaseModel):
+    name: str
+    qualified_name: str
+
+    def write_as_http(self, output_dir: str) -&gt; None:
+        path = Path(output_dir) / f&quot;{self.name}.md&quot;
+        if not path.parent.exists():
+            raise HTTPException(status_code=500, detail=&quot;missing docs dir&quot;)
+        path.write_text(f&quot;# {self.name}\n&quot;)
+</code></pre>
+<p>The class can no longer be used in a CLI-only process without dragging FastAPI along. It can no longer be unit-tested without creating directories. It has two jobs: meaning and delivery. Split them.</p>
+<pre><code class="language-python"># GOOD: core stays boring; delivery translates
+from pydantic import BaseModel
+
+
+class ApiType(BaseModel):
+    name: str
+    qualified_name: str
+    methods: list[str] = []
+</code></pre>
+<p>A second BAD example lives at the parser boundary. Beginners often “just ask the model” when a regex fails.</p>
+<pre><code class="language-python"># BAD: parser reaches sideways into the LLM adapter
+from lightdocbot.infrastructure.llm.openai_compatible import OpenAiCompatibleProvider
+from lightdocbot.core.models.api import ApiModule
+
+
+class ImaginaryRustParser:
+    def parse_file(self, path, source: str) -&gt; list[ApiModule]:
+        provider = OpenAiCompatibleProvider(...)  # construction + I/O in a parser
+        model = provider.create_chat_model()
+        guess = model.invoke(f&quot;extract the public API from: {source[:4000]}&quot;)
+        return []  # plus whatever the model invented
+</code></pre>
+<p>The GOOD shape is the one LightDocBot actually uses. <code>BaseLanguageParser.parse_file</code> catches exceptions and returns an empty list. <code>PythonParser._parse_source</code> uses <code>ast.parse</code>. No chat session is involved. Narrative happens later, after <code>ApiModel</code> exists, inside the writer.</p>
+<pre><code class="language-python"># GOOD: parser depends only on core models (from BaseLanguageParser)
+def parse_file(self, path: Path, source: str) -&gt; list[ApiModule]:
+    try:
+        return self._parse_source(path, source)
+    except Exception:
+        logger.exception(&quot;Failed to parse %s with %s&quot;, path, type(self).__name__)
+        return []
+</code></pre>
+<p>A third BAD example is an application node that imports FastAPI types “so it can fail with the right status code.”</p>
+<pre><code class="language-python"># BAD: pipeline node speaking HTTP
+from fastapi import HTTPException
+from lightdocbot.application.pipeline.state import PipelineState
+
+
+def scan_tree(self, state: PipelineState) -&gt; PipelineState:
+    request = state[&quot;request&quot;]
+    if not request.source_root.exists():
+        raise HTTPException(status_code=400, detail=&quot;missing source&quot;)
+    scan = self._scanner.scan(request.source_root)
+    return {&quot;scan&quot;: scan}
+</code></pre>
+<p>The GOOD version in <code>src/lightdocbot/application/pipeline/nodes.py</code> lets the scanner raise <code>FileNotFoundError</code>, or lets the API layer check the path before the job starts. FastAPI’s <code>generate</code> handler already does that check:</p>
+<pre><code class="language-python"># GOOD: HTTP stays in api/app.py
+source = Path(body.source_root).expanduser()
+if not source.is_dir():
+    raise HTTPException(status_code=400, detail=f&quot;source_root not found: {source}&quot;)
+</code></pre>
+<p>The corresponding CLI path in <code>main.py</code> uses Typer’s <code>exists=True, file_okay=False</code> on the <code>source</code> argument. Same policy, two translators, zero HTTP types in the graph.</p>
+<p>Here is a compact table of import permissions. It is not a linter. It is a teaching checklist.</p>
+<pre><code class="language-text">Importer              May import                         Must not import
+--------------------  ---------------------------------  ------------------------------
+core                  pydantic, stdlib, core.*           infrastructure, application,
+                                                         composition, api, typer,
+                                                         fastapi, langchain, subprocess
+
+application           core models/ports/enums,           fastapi, typer, httpx,
+                      other application modules,         subprocess, yaml loaders,
+                      langgraph (workflow runtime)       ChatOpenAI construction
+
+infrastructure        core, vendor libs, stdlib          fastapi routes, typer.Typer,
+                                                         application.pipeline.graph
+                                                         (no re-entering the outer graph)
+
+composition           application + infrastructure       (this is the messy-on-purpose
+                      + core                             exception: wiring may see all)
+
+api / main.py         composition, core job models,      language parsers, ChatOpenAI,
+                      their own framework                MDWeb argv details
+</code></pre>
+<p>LightDocBot is mostly faithful to that table. One honest seam is worth naming so you do not pretend the repository is a temple. <code>DocumentationOrchestrator</code> in <code>application/services/documentation_orchestrator.py</code> type-hints <code>llm_factory: LlmProviderFactory</code> and imports that factory from infrastructure. A stricter design would place a tiny <code>ILlmProviderFactory</code> port in <code>core</code> and keep the concrete factory name out of application. The current code is still far better than constructing <code>ChatOpenAI</code> in a node. Treat the seam as a place you could tighten later, not as permission to import adapters everywhere.</p>
+<p>Another seam: <code>CompactPageWriter</code> imports <code>langchain_core.messages</code>. That file is an application specialist that already received an <code>ILlmProvider</code>. The vendor type is local to the specialist. The planner and the scanner never see it. That locality is the habit to copy.</p>
+<p>Package <code>__init__.py</code> files in this repository re-export a few names for convenience. Convenience re-exports are fine when they do not create import cycles. They become harmful when <code>core/__init__.py</code> starts importing infrastructure “so callers can write one import.” Do not flatten the architecture into a single barrel file. Beginners love barrel files because they reduce typing. They also hide the dependency rule until a cycle appears at runtime.</p>
+<p>When you add a feature, choose a home by asking which sentence from Chapter 1 owns it. “Support Rust public modules” is a parser plus a registry entry, which means infrastructure and a core enum value. “Make the docs funnier” is a writer prompt, which means application agents. “Change the sidebar theme” is MDWeb settings, which means configuration and the site-generator adapter. “Expose a new HTTP field” is <code>api/schemas.py</code> plus a translator into <code>DocJobRequest</code>. Features that seem to need all four homes at once are usually four features pretending to be one.</p>
+<p>A teaching snippet for your own agent’s package tree can be tiny. Resist the urge to create twenty folders.</p>
+<pre><code class="language-text">myagent/
+core/
+  models/job.py
+  ports/reader.py
+application/
+  orchestrator.py
+infrastructure/
+  git_reader.py
+composition/
+  container.py
+main.py
+</code></pre>
+<p>That skeleton is enough to practice forbidden imports. It is closer to LightDocBot than a single <code>agent.py</code> file, and closer to shippable than a hexagonal-architecture starter kit with forty empty interfaces.</p>
+<p>Misconception: “<code>infrastructure</code> is a junk drawer, so any new file can go there.” If the new file contains a policy such as “always emit a baseline before calling the model,” that policy is application. Infrastructure implements how Markdown bytes hit the disk. Application decides when.</p>
+<p>Misconception: “Application may import infrastructure as long as I only import factories.” Factories are still concrete. Prefer a port. LightDocBot’s orchestrator currently takes the concrete <code>LlmProviderFactory</code>; you can do better in your own agent by declaring <code>create(mode) -&gt; ILlmProvider</code> on a port.</p>
+<p>Misconception: “Tests justify any import.” Tests may import anything because they are not a runtime layer. Production modules do not inherit that freedom. A unit test that constructs <code>PythonParser</code> directly is fine. <code>PagePlanner</code> constructing <code>PythonParser</code> is not.</p>
+<p>Exercise 2.2-A. Write a fake <code>IProjectScanner</code> in a test file that returns one <code>SourceFile</code>. Run the mental experiment: which production modules can accept your fake without changing their source? The answer should include <code>PipelineNodes</code> and <code>DocumentationOrchestrator</code>, not <code>ProjectScanner</code>.</p>
+<p>Exercise 2.2-B. For each of the following one-line ideas, name the package that should own the first file you would create: (1) add <code>.rs</code> to include extensions, (2) add a <code>/jobs/{id}</code> HTTP route, (3) add a <code>--json</code> CLI flag, (4) add a prompt sentence forbidding invented methods, (5) add a 60s timeout around llama.cpp. There is a right-enough answer for each.</p>
+<p>Exercise 2.2-C. Invent BAD and GOOD import lists for a “meeting notes agent.” The BAD list should include <code>openai</code> inside a Pydantic entity. The GOOD list should put the entity in core and the client in infrastructure.</p>
+<h2 id="end-to-end-data-flow-from-source-root-to-docjobresult">2.3 End-to-end data flow from source root to <code>DocJobResult</code></h2>
+<p>A job begins as a <code>DocJobRequest</code>. That object carries the source root, output roots, project title, LLM mode, and flags such as whether to skip LLM enrichment or HTML generation. The request is domain-shaped. It does not know whether it arrived from a CLI flag set or a JSON body. That ignorance is the point. Two doors, one contract.</p>
+<p>Read <code>src/lightdocbot/core/models/job.py</code> slowly. Each field is a decision you should make on day one of your own agent.</p>
+<pre><code class="language-python">class DocJobRequest(BaseModel):
+&quot;&quot;&quot;Input parameters for a documentation generation job.&quot;&quot;&quot;
+
+source_root: Path
+markdown_dir: Path | None = None
+html_dir: Path | None = None
+project_name: str | None = None
+site_title: str | None = None
+llm_mode: LlmMode | None = None
+skip_html: bool = False
+skip_llm: bool = False
+config_path: Path | None = None
+</code></pre>
+<p><code>source_root</code> is the only required path because you cannot document a tree you have not named. <code>markdown_dir</code> and <code>html_dir</code> are optional so settings can supply defaults from <code>AppSettings.output</code>. <code>project_name</code> and <code>site_title</code> are optional so the scan root’s folder name and <code>mdweb.site_title</code> can fill in. <code>llm_mode</code> is optional so the request can defer to <code>settings.llm.mode</code>. The two skip flags are first-class policy, not afterthoughts: they are how the architecture encodes degraded success. <code>config_path</code> lets an operator point at a YAML file without making the domain parser know about argparse.</p>
+<p>The matching result is not a pile of files. It is a structured report.</p>
+<pre><code class="language-python">class DocJobResult(BaseModel):
+job_id: str = Field(default_factory=lambda: str(uuid4()))
+status: JobStatus = JobStatus.PENDING
+source_root: Path | None = None
+markdown_dir: Path | None = None
+html_dir: Path | None = None
+project_name: str | None = None
+languages: list[str] = Field(default_factory=list)
+module_count: int = 0
+type_count: int = 0
+page_count: int = 0
+message: str | None = None
+errors: list[str] = Field(default_factory=list)
+llm_mode: LlmMode | None = None
+</code></pre>
+<p>Counts exist so a Rich table and a JSON response can tell an operator whether the job was empty. <code>errors</code> exist so partial work can be reported without pretending success. <code>job_id</code> exists so logs and HTTP clients can correlate. <code>status</code> uses <code>JobStatus</code> from <code>core/enums.py</code>: pending, running, succeeded, failed, cancelled. LightDocBot’s current pipeline mainly produces succeeded or failed, but the enumeration is already wide enough for a future queue.</p>
+<p>Between request and result sits <code>PipelineState</code>. It is the backpack passed from node to node. LangGraph wants a shared state schema. LightDocBot gives it a <code>TypedDict</code> in <code>src/lightdocbot/application/pipeline/state.py</code>.</p>
+<pre><code class="language-python">class PipelineState(TypedDict, total=False):
+&quot;&quot;&quot;Mutable graph state passed between pipeline nodes.&quot;&quot;&quot;
+
+request: DocJobRequest
+scan: ProjectScanResult
+api_model: ApiModel
+page_plan: PagePlan
+markdown_dir: str
+html_dir: str
+validation_errors: list[str]
+write_attempts: int
+used_llm: bool
+result: DocJobResult
+errors: list[str]
+extras: dict[str, Any]
+</code></pre>
+<p><code>total=False</code> means a node may return a partial dictionary. That is how LangGraph reducers typically merge updates: <code>scan_tree</code> returns only <code>{&quot;scan&quot;: scan}</code> and the rest of the backpack remains. Beginners coming from “one big dataclass I mutate in place” need to relearn this. Prefer returning the keys you changed. Do not copy the entire state through every node by habit; it hides what the node owns.</p>
+<p>Annotate the backpack field by field, because this is the data flow.</p>
+<p><code>request</code> is placed in the initial state by <code>DocumentationOrchestrator.run</code>. It never needs to be recomputed. Nodes read it. They should not invent a second request object.</p>
+<p><code>scan</code> appears after <code>scan_tree</code>. It is a <code>ProjectScanResult</code> with <code>root</code>, <code>files</code>, <code>languages</code>, and <code>skipped_dirs</code>. Each <code>SourceFile</code> has <code>path</code>, <code>relative_path</code>, <code>language</code>, and <code>size_bytes</code>. This is not documentation. It is a guest list.</p>
+<p><code>api_model</code> appears after <code>parse_symbols</code>. Despite the node name, parsing and merging already happen inside <code>ApiModelBuilder.build</code>. The model contains <code>project_name</code>, <code>root</code>, <code>modules</code>, and <code>languages</code>. Each module contains types and free functions. Each type contains methods and properties. This is the structured heart of the run. If this object is wrong, every later page is theater.</p>
+<p><code>page_plan</code> appears after <code>plan_pages</code>. <code>PagePlanner.plan</code> decides an index page, per-language indexes, per-module pages, and per-type pages. Paths look like <code>python/python_toy.calculator.ops/types/Calculator.md</code>. The writer does not decide the sitemap while writing. The plan already exists.</p>
+<p><code>markdown_dir</code> and <code>html_dir</code> are stored as strings because they are outputs of path resolution, not nested models. <code>write_markdown</code> resolves <code>request.markdown_dir or settings.output.markdown_dir</code>. <code>render_html</code> resolves the HTML directory unless <code>skip_html</code> is set.</p>
+<p><code>validation_errors</code> is the list returned by <code>IMarkdownValidator.validate</code>. Empty means the planned pages look like an MDWeb site: files exist, front matter exists, a heading exists, relative <code>.md</code> links resolve. Non-empty may trigger repair.</p>
+<p><code>write_attempts</code> starts at 0 in the orchestrator’s initial state. <code>write_markdown</code> increments it. The conditional edge <code>route_after_validate</code> consults it. Retry policy without a counter is how graphs loop forever.</p>
+<p><code>used_llm</code> records whether a writer pass actually talked to a model. Operators debugging <code>--skip-llm</code> versus a failed enrichment need that bit.</p>
+<p><code>result</code> is written last by <code>finalize</code>. If the graph throws before that, the orchestrator catches the exception and builds a failed <code>DocJobResult</code> itself.</p>
+<p><code>errors</code> is a general bag distinct from <code>validation_errors</code>. Finalize concatenates them. Keeping validation separate lets repair logic look at site-rule failures without confusing them with “the scanner raised.”</p>
+<p><code>extras</code> is an opaque debug pocket. Use it sparingly. If a value has a real name, give it a real key. Bags that swallow architecture are how TypedDicts become JSON soup.</p>
+<p>The transformation along the happy path looks like this.</p>
+<pre><code class="language-text">DocJobRequest
+    |  scan_tree
+    v
+ProjectScanResult          # files + languages
+    |  parse_symbols  (ApiModelBuilder + IParserRegistry)
+    v
+ApiModel                   # modules / types / functions
+    |  build_api_model     # currently a clarity no-op
+    v
+ApiModel (unchanged)
+    |  plan_pages
+    v
+PagePlan                   # PlannedPage list
+    |  write_markdown      # baseline + optional LLM
+    v
+markdown_dir on disk
+    |  validate_markdown   # maybe repair_site
+    v
+validation_errors (hopefully [])
+    |  render_html         # unless skip_html
+    v
+html_dir on disk
+    |  finalize
+    v
+DocJobResult
+</code></pre>
+<p>Watch the same flow in the orchestrator, because the backpack is packed there. From <code>documentation_orchestrator.py</code>:</p>
+<pre><code class="language-python">def run(self, request: DocJobRequest) -&gt; DocJobResult:
+mode = request.llm_mode or self._settings.llm.mode
+request = request.model_copy(update={&quot;llm_mode&quot;: mode})
+
+llm_provider = self._create_provider(mode)
+writer = DocumentationWriterAgent(
+    llm_provider=llm_provider,
+    emitter=self._emitter,
+    agent_settings=self._settings.agent,
+)
+nodes = PipelineNodes(...)
+graph = build_documentation_graph(nodes)
+
+initial: PipelineState = {
+    &quot;request&quot;: request,
+    &quot;write_attempts&quot;: 0,
+    &quot;errors&quot;: [],
+    &quot;validation_errors&quot;: [],
+}
+final_state: PipelineState = graph.invoke(initial)
+return final_state[&quot;result&quot;]  # with guards omitted here
+</code></pre>
+<p>Notice that LLM mode is resolved before the graph starts. Nodes should not each re-decide local versus cloud. Notice that the writer is constructed per job. A process-wide writer would cache the wrong mode if two HTTP requests disagreed. Notice that initial state is small. Empty lists are present so later <code>state.get(&quot;errors&quot;) or []</code> does not surprise you with <code>None</code>.</p>
+<p>The CLI packs the request like this, from <code>main.py</code>:</p>
+<pre><code class="language-python">request = DocJobRequest(
+    source_root=source.resolve(),
+    markdown_dir=markdown_dir.resolve() if markdown_dir else None,
+    html_dir=html_dir.resolve() if html_dir else None,
+    project_name=project_name,
+    site_title=site_title,
+    llm_mode=llm_mode,
+    skip_html=skip_html,
+    skip_llm=skip_llm,
+    config_path=config,
+)
+result = container.orchestrator.run(request)
+</code></pre>
+<p>The API packs the same object from a JSON body in <code>api/app.py</code>. The body’s <code>source_root</code> is a string because JSON has no Path type. Translation is the API’s job:</p>
+<pre><code class="language-python">request = DocJobRequest(
+    source_root=source.resolve(),
+    markdown_dir=Path(body.markdown_dir).resolve() if body.markdown_dir else None,
+    html_dir=Path(body.html_dir).resolve() if body.html_dir else None,
+    project_name=body.project_name,
+    site_title=body.site_title,
+    llm_mode=body.llm_mode,
+    skip_html=body.skip_html,
+    skip_llm=body.skip_llm,
+)
+</code></pre>
+<p>After <code>finalize</code>, the CLI prints a Rich table of <code>job_id</code>, <code>status</code>, counts, paths, and errors. The API copies the same fields into <code>GenerateResponse</code>. If you add a field to the result, you will likely add it in three places: the domain model, the CLI table, and the HTTP schema. That repetition is acceptable. Hiding the domain result behind a private dict is worse.</p>
+<p>A miniature teaching pipeline can make LangGraph state less mysterious if you have never used a graph runtime. This invented snippet is not LightDocBot. It shows why returning partial dicts works.</p>
+<pre><code class="language-python"># teaching snippet: a two-node backpack
+from typing import TypedDict
+
+
+class ToyState(TypedDict, total=False):
+    text: str
+    word_count: int
+    summary: str
+
+
+def count_words(state: ToyState) -&gt; ToyState:
+    return {&quot;word_count&quot;: len(state[&quot;text&quot;].split())}
+
+
+def fake_summarize(state: ToyState) -&gt; ToyState:
+    n = state[&quot;word_count&quot;]
+    return {&quot;summary&quot;: f&quot;{n} words received&quot;}
+</code></pre>
+<p>After <code>count_words</code>, the backpack has <code>text</code> and <code>word_count</code>. After <code>fake_summarize</code>, it also has <code>summary</code>. LightDocBot’s nodes are that pattern with richer types.</p>
+<p>What changes at each professional stage, in one sentence each:</p>
+<p>Scan turns a directory path into a list of language-tagged files, excluding noise directories listed in <code>ScanningSettings.exclude_dirs</code>.</p>
+<p>Parse turns each file’s text into <code>ApiModule</code> records, swallowing per-file failures so one broken header does not abort the tree.</p>
+<p>Merge, inside <code>ApiModelBuilder._merge_modules</code>, combines modules that share <code>(language, qualified_name)</code> so a C# namespace split across files becomes one module.</p>
+<p>Plan turns the merged model into a list of <code>PlannedPage</code> objects with stable <code>relative_path</code> values that MDWeb can treat as a site.</p>
+<p>Write always prints deterministic Markdown first via <code>IMarkdownEmitter.emit_deterministic</code>, then optionally enriches page by page.</p>
+<p>Validate reads the files back from disk. Disk is the source of truth after writing, not the in-memory string the writer last held.</p>
+<p>Render invokes MDWeb only when HTML is requested and Markdown exists.</p>
+<p>Finalize counts modules, types, and pages from the in-memory models, not by re-walking the disk, and chooses <code>SUCCEEDED</code> or <code>FAILED</code> from the combined error lists.</p>
+<p>Misconception: “The LLM output is the data flow.” The LLM output is a decoration on Markdown files that already had a plan. If you skip the model, the flow still completes. That is why <code>--skip-llm</code> is a supported product mode, not a debug hack.</p>
+<p>Misconception: “State should include the chat transcript.” A documentation job’s durable artifacts are files and an <code>ApiModel</code>. Transcripts are a writer implementation detail. Putting them on <code>PipelineState</code> couples the outer procedure to a particular agent harness.</p>
+<p>Misconception: “<code>DocJobResult</code> should contain the full <code>ApiModel</code>.” Maybe later, for an IDE integration. For CLI and HTTP operators, counts and paths are the right bandwidth. Returning the entire model in JSON can be huge and invites clients to depend on parser internals.</p>
+<p>Exercise 2.3-A. Starting from <code>samples/python_toy</code> in your head, name the <code>PipelineState</code> keys that exist after <code>plan_pages</code> and the keys that do not exist yet. Then open <code>nodes.py</code> and check.</p>
+<p>Exercise 2.3-B. Add a fictional field <code>duration_ms</code> to a sketched <code>DocJobResult</code>. List every file you would touch in LightDocBot to surface it on both CLI and HTTP.</p>
+<p>Exercise 2.3-C. Write a ten-line fake <code>finalize</code> that marks <code>FAILED</code> if <code>validation_errors</code> is non-empty even when <code>html_dir</code> is set. Compare it with the real <code>finalize</code> in <code>nodes.py</code>.</p>
+<h2 id="langgraph-pipeline-nodes-at-a-glance">2.4 LangGraph pipeline nodes at a glance</h2>
+<p>LightDocBot’s graph is intentionally close to the operator’s mental checklist. A scan node discovers files. A parse node turns files into structured modules. A plan node decides pages. A write node emits Markdown. A validate node checks site rules. A repair path may rewrite when validation fails in a recoverable way. A render node publishes HTML. A finalize node packages outcomes.</p>
+<p>The educational value of the graph is not that graphs are fashionable. The value is that each stage has a name, an input expectation, and a failure story. A linear script can do the same work, but it hides branching policy inside nested <code>if</code> statements that grow quietly until nobody wants to touch them.</p>
+<p>The construction site is <code>src/lightdocbot/application/pipeline/graph.py</code>. Rephrased for teaching, the file does four things: it creates a <code>StateGraph</code> parameterized by <code>PipelineState</code>, it registers node callables by string name, it draws ordinary edges for the linear spine, and it draws one conditional edge after validation.</p>
+<pre><code class="language-python">def build_documentation_graph(nodes: PipelineNodes) -&gt; Any:
+&quot;&quot;&quot;Create and compile the documentation StateGraph.&quot;&quot;&quot;
+graph: StateGraph = StateGraph(PipelineState)
+
+graph.add_node(&quot;scan_tree&quot;, nodes.scan_tree)
+graph.add_node(&quot;parse_symbols&quot;, nodes.parse_symbols)
+graph.add_node(&quot;build_api_model&quot;, nodes.build_api_model)
+graph.add_node(&quot;plan_pages&quot;, nodes.plan_pages)
+graph.add_node(&quot;write_markdown&quot;, nodes.write_markdown)
+graph.add_node(&quot;validate_markdown&quot;, nodes.validate_markdown)
+graph.add_node(&quot;render_html&quot;, nodes.render_html)
+graph.add_node(&quot;finalize&quot;, nodes.finalize)
+
+graph.set_entry_point(&quot;scan_tree&quot;)
+graph.add_edge(&quot;scan_tree&quot;, &quot;parse_symbols&quot;)
+graph.add_edge(&quot;parse_symbols&quot;, &quot;build_api_model&quot;)
+graph.add_edge(&quot;build_api_model&quot;, &quot;plan_pages&quot;)
+graph.add_edge(&quot;plan_pages&quot;, &quot;write_markdown&quot;)
+graph.add_edge(&quot;write_markdown&quot;, &quot;validate_markdown&quot;)
+graph.add_conditional_edges(
+    &quot;validate_markdown&quot;,
+    route_after_validate,
+    {
+        &quot;write_markdown&quot;: &quot;write_markdown&quot;,
+        &quot;render_html&quot;: &quot;render_html&quot;,
+    },
+)
+graph.add_edge(&quot;render_html&quot;, &quot;finalize&quot;)
+graph.add_edge(&quot;finalize&quot;, END)
+
+return graph.compile()
+</code></pre>
+<p>The string names are part of the product language. Logs, diagrams, and future metrics should use these names, not Python function names that might be refactored. <code>scan_tree</code> is a better operator word than <code>_walk</code>.</p>
+<p>A mermaid flowchart of the compiled graph:</p>
+<pre class="mermaid">flowchart TD
+    start([entry]) --> scan_tree
+    scan_tree --> parse_symbols
+    parse_symbols --> build_api_model
+    build_api_model --> plan_pages
+    plan_pages --> write_markdown
+    write_markdown --> validate_markdown
+    validate_markdown -->|"errors and attempts under 1"| write_markdown
+    validate_markdown -->|otherwise| render_html
+    render_html --> finalize
+    finalize --> stop([END])
+</pre>
+<p>Now walk the callables in <code>src/lightdocbot/application/pipeline/nodes.py</code>. They live on a class, <code>PipelineNodes</code>, so they can close over collaborators without stuffing those collaborators into graph state. That is an important beginner lesson. If you put the scanner object into <code>PipelineState</code>, you will be tempted to serialize it, log it, or send it across a process boundary. Collaborators belong on the node object. Facts belong in state.</p>
+<p>The constructor lists the collaborators the stages share:</p>
+<pre><code class="language-python">def __init__(
+    self,
+    *,
+    settings: AppSettings,
+    scanner: IProjectScanner,
+    api_model_builder: ApiModelBuilder,
+    page_planner: PagePlanner,
+    writer: DocumentationWriterAgent,
+    emitter: IMarkdownEmitter,
+    validator: IMarkdownValidator,
+    site_generator: ISiteGenerator,
+) -&gt; None:
+    ...
+</code></pre>
+<p>Every parameter except <code>settings</code>, <code>ApiModelBuilder</code>, <code>PagePlanner</code>, and the writer is a port or an application service. The writer is itself a facade over ports. This constructor is the inner cast list. <code>build_container</code> is the outer cast list. The orchestrator stands between them and constructs <code>PipelineNodes</code> per job so the writer can bind to this job’s LLM mode.</p>
+<p><code>scan_tree</code> reads <code>state[&quot;request&quot;]</code>, calls <code>self._scanner.scan</code>, and returns <code>{&quot;scan&quot;: scan}</code>. If the root does not exist, <code>ProjectScanner</code> raises <code>FileNotFoundError</code>. That exception bubbles to the orchestrator’s <code>try/except</code> around <code>graph.invoke</code>.</p>
+<p><code>parse_symbols</code> reads the scan and the request, then calls <code>ApiModelBuilder.build</code>. The builder resolves a parser per file through <code>IParserRegistry</code>, reads UTF-8 text, and extends a module list. Unreadable files are skipped with a warning. Unknown extensions produce no parser and are skipped. The node returns <code>{&quot;api_model&quot;: api_model}</code>. The name <code>parse_symbols</code> is slightly larger than the function body, because the real parsing loop lives in the builder. That is good. Nodes should be thin.</p>
+<p><code>build_api_model</code> returns <code>{}</code>. The comment in source says normalization already happened in <code>ApiModelBuilder</code>. Why keep the node? Graph clarity. Operators and diagrams get a named stage between parse and plan. You can later hang caching, metrics, or a snapshot-to-disk without renaming the surrounding edges. Empty nodes are not always waste. They are sometimes reservations.</p>
+<p><code>plan_pages</code> chooses a site title from <code>request.site_title</code> or <code>settings.mdweb.site_title</code>, then asks <code>PagePlanner.plan</code>. The planner is pure with respect to the filesystem: it only looks at <code>ApiModel</code>. That purity makes it easy to test with a hand-built model.</p>
+<p><code>write_markdown</code> is the first node that creates durable artifacts. It resolves <code>markdown_dir</code>, increments <code>write_attempts</code>, sets <code>use_llm = not request.skip_llm</code>, and calls <code>DocumentationWriterAgent.write_site</code>. It then clears <code>validation_errors</code> because a fresh write deserves a fresh validation. Returning <code>used_llm</code> lets later debugging see whether enrichment ran.</p>
+<p><code>validate_markdown</code> calls <code>IMarkdownValidator.validate</code>. If there are errors and <code>write_attempts</code> is still within <code>settings.agent.max_write_retries</code>, it calls <code>writer.repair_site</code> and validates again. That means some repair happens inside the node, not only via the conditional edge. Section 2.8 returns to this split-brain risk. For now, learn both mechanisms exist.</p>
+<p><code>route_after_validate</code> is the conditional router:</p>
+<pre><code class="language-python">def route_after_validate(state: PipelineState) -&gt; str:
+errors = state.get(&quot;validation_errors&quot;) or []
+attempts = int(state.get(&quot;write_attempts&quot;) or 0)
+if errors and attempts &lt; 1:
+    return &quot;write_markdown&quot;
+return &quot;render_html&quot;
+</code></pre>
+<p>After a normal first write, <code>attempts</code> is at least 1, so the edge usually continues to HTML even if errors remain. In-node repair is the primary healer. The edge is a backstop for a write that somehow never incremented attempts. Reading this function carefully is more educational than memorizing “the graph retries.” Always read the router. Graph pictures lie when counters sit in the picture’s blind spot.</p>
+<p><code>render_html</code> respects <code>request.skip_html</code>. If skipping, it stores <code>html_dir</code> as <code>None</code>. Otherwise it resolves the output path, chooses a title from the request or the plan, and calls <code>ISiteGenerator.generate</code>. Failures here, such as a missing MDWeb binary, become exceptions and then a failed job result.</p>
+<p><code>finalize</code> is the accountant. It gathers <code>errors</code> and <code>validation_errors</code>, sets <code>JobStatus.SUCCEEDED</code> only when the combined list is empty, fills counts from <code>api_model</code> and <code>page_plan</code>, and returns <code>{&quot;result&quot;: result}</code>. A job can write files and still be <code>FAILED</code>. That honesty matters. Operators should not learn that “files appeared” means “rules passed.”</p>
+<p>Why LangGraph instead of a <code>for</code> loop over steps? Three reasons that survive contact with this codebase. First, the conditional edge is a first-class object, not a comment in a script. Second, node names are data, which helps logging and teaching. Third, you can later replace <code>graph.invoke</code> with a checkpointer or a queue without rewriting the stages. You do not need those features on day one. You need the stages to be nameable on day one.</p>
+<p>Why not put the LLM tool loop in this outer graph? Because the outer graph is a business procedure with a stable checklist. The inner deep writer is an optional specialist that may not even import successfully. Nesting those concerns would force every <code>--skip-llm</code> run to know about tools. LightDocBot keeps the outer graph boring and hides DeepAgents behind <code>DocumentationWriterAgent._write_deep</code>.</p>
+<p>A teaching graph for a different agent might have fewer nodes. Do not copy eight stages because this chapter has eight stages. Copy the habit of naming.</p>
+<pre><code class="language-python"># teaching snippet: a three-node review agent
+graph = StateGraph(ReviewState)
+graph.add_node(&quot;collect_diff&quot;, nodes.collect_diff)
+graph.add_node(&quot;review&quot;, nodes.review)
+graph.add_node(&quot;finalize&quot;, nodes.finalize)
+graph.set_entry_point(&quot;collect_diff&quot;)
+graph.add_edge(&quot;collect_diff&quot;, &quot;review&quot;)
+graph.add_edge(&quot;review&quot;, &quot;finalize&quot;)
+graph.add_edge(&quot;finalize&quot;, END)
+</code></pre>
+<p>If that review step later needs a “human approve” fork, you add a conditional edge. You do not indent another pyramid of <code>if</code> in <code>main</code>.</p>
+<p>Misconception: “More nodes mean more intelligence.” Nodes are procedure. Intelligence, if any, lives in a writer behind a port. An outer graph with thirty micro-nodes is usually an under-abstracted script.</p>
+<p>Misconception: “<code>build_api_model</code> returning <code>{}</code> proves the graph is fake.” It proves the team valued a stable stage name. You may delete it in a fork. You may also put schema migrations there someday.</p>
+<p>Misconception: “Conditional edges replace try/except.” They route on state. Exceptions still exist. LightDocBot uses both: routers for expected validation failure, exceptions for unexpected infrastructure failure.</p>
+<p>Exercise 2.4-A. Without looking, list the eight node names in order. Then open <code>graph.py</code> and grade yourself. The names are the architecture vocabulary; misspelling them in docs is how teams drift.</p>
+<p>Exercise 2.4-B. Trace <code>write_attempts</code> from initial state <code>0</code> through one successful write. What does <code>route_after_validate</code> return if validation still has errors? Quote the comparison <code>attempts &lt; 1</code> in your answer.</p>
+<p>Exercise 2.4-C. Sketch a ninth node <code>emit_metrics</code> between <code>finalize</code> and <code>END</code>. Which state keys would it read? Would it belong in application or infrastructure if it posted HTTP to a metrics vendor? (The node belongs in application; the poster belongs in infrastructure behind a port.)</p>
+<h2 id="ports-and-adapters-as-the-product-catalog">2.5 Ports and adapters as the product catalog</h2>
+<p>Ports are the vocabulary of replaceable capability. If you cannot name the capability in a short verb phrase, you are not ready to write the adapter. LightDocBot’s catalog is small on purpose. Each port answers one question.</p>
+<p><code>IProjectScanner</code> answers “which files matter?” It lives in <code>src/lightdocbot/core/ports/scanner.py</code>. The adapter <code>ProjectScanner</code> lives in <code>infrastructure/scanning/project_scanner.py</code>. Settings tell it which extensions to include and which directory names to skip. The port does not mention settings. Settings are an adapter constructor concern.</p>
+<p><code>ILanguageParser</code> answers “what public API does this file declare?” It exposes <code>language</code>, <code>can_parse</code>, and <code>parse_file</code>. <code>IParserRegistry</code> answers “which parser should handle this <code>SourceFile</code>?” Those two ports live in <code>core/ports/parser.py</code>. Adapters include <code>PythonParser</code>, <code>CSharpParser</code>, <code>CppParser</code>, <code>BaseLanguageParser</code>, and <code>ParserRegistry</code>. The registry’s <code>with_defaults</code> factory is how composition avoids listing parsers in every test, while tests may still construct <code>ParserRegistry([PythonParser()])</code> for a narrower world.</p>
+<p><code>ILlmProvider</code> answers “how do I obtain a chat model handle configured for this deployment?” Methods: <code>mode</code>, <code>create_chat_model</code>, <code>describe</code>. The adapter <code>OpenAiCompatibleProvider</code> normalizes base URLs to end in <code>/v1</code>, resolves API keys from <code>api_key_env</code> first, and optionally sets <code>enable_thinking</code> to false for Qwen-style models. The factory <code>LlmProviderFactory.create</code> picks local versus cloud endpoints from <code>LlmSettings</code>.</p>
+<p><code>IMarkdownEmitter</code> answers “how do I write an MDWeb-ready folder?” It can emit a scaffold, write one page, or emit a full deterministic site from <code>ApiModel</code> plus <code>PagePlan</code>. <code>IMarkdownValidator</code> answers “does this folder look like the planned site?” Both live in <code>core/ports/markdown.py</code>. Adapters: <code>MarkdownSiteBuilder</code>, <code>MarkdownSiteValidator</code>.</p>
+<p><code>ISiteGenerator</code> answers “how do I turn Markdown into HTML?” Adapter: <code>MdWebCliAdapter</code>, which builds an argv list, applies a 120 second timeout, and raises <code>RuntimeError</code> on nonzero exit.</p>
+<p>When you create your own agent, write the port signatures before the adapters. If you cannot describe the capability without mentioning a vendor library, the port is probably too concrete. <code>create_chat_model() -&gt; Any</code> is slightly embarrassing and also honest: the application wants a LangChain-shaped object without putting LangChain in <code>core</code>. A stricter typing fan might define a tiny protocol with <code>invoke</code>. LightDocBot chose <code>Any</code> and moved on. That is an acceptable engineering compromise if the compromise stays behind the port.</p>
+<p>Interface sketches you can copy into a notebook:</p>
+<pre><code class="language-python"># catalog card: scanner
+class IProjectScanner(ABC):
+    def scan(self, root: Path) -&gt; ProjectScanResult: ...
+
+
+# catalog card: parser
+class ILanguageParser(ABC):
+    @property
+    def language(self) -&gt; Language: ...
+    def can_parse(self, path: Path) -&gt; bool: ...
+    def parse_file(self, path: Path, source: str) -&gt; list[ApiModule]: ...
+
+
+# catalog card: registry
+class IParserRegistry(ABC):
+    def register(self, parser: ILanguageParser) -&gt; None: ...
+    def resolve(self, source_file: SourceFile) -&gt; ILanguageParser | None: ...
+    def all_parsers(self) -&gt; list[ILanguageParser]: ...
+
+
+# catalog card: llm
+class ILlmProvider(ABC):
+    def mode(self) -&gt; LlmMode: ...
+    def create_chat_model(self) -&gt; Any: ...
+    def describe(self) -&gt; str: ...
+
+
+# catalog card: markdown
+class IMarkdownEmitter(ABC):
+    def emit_scaffold(self, plan: PagePlan, output_dir: Path) -&gt; list[Path]: ...
+    def write_page(self, output_dir: Path, relative_path: str, content: str) -&gt; Path: ...
+    def emit_deterministic(self, api_model: ApiModel, plan: PagePlan, output_dir: Path) -&gt; list[Path]: ...
+
+
+class IMarkdownValidator(ABC):
+    def validate(self, markdown_dir: Path, plan: PagePlan) -&gt; list[str]: ...
+
+
+# catalog card: html
+class ISiteGenerator(ABC):
+    def generate(self, source_dir: Path, output_dir: Path, *, title: str | None = None) -&gt; Path: ...
+</code></pre>
+<p>Notice what is absent. There is no <code>IPromptEngine</code>. Prompts are application strings in <code>application/agents/prompts.py</code>, not a replaceable mechanism. There is no <code>ILogger</code>. Python logging is enough. There is no <code>IConfig</code>. Settings are a Pydantic model loaded by a function. Ports are for things you swap when vendors or mechanisms change.</p>
+<p>A fake adapter is the reason ports exist in tests. Here is an invented scanner you could use in a unit test of <code>scan_tree</code> without touching disk:</p>
+<pre><code class="language-python"># teaching snippet: in-memory scanner
+class FakeScanner(IProjectScanner):
+    def __init__(self, files: list[SourceFile]) -&gt; None:
+        self._files = files
+
+    def scan(self, root: Path) -&gt; ProjectScanResult:
+        languages = sorted({f.language for f in self._files}, key=lambda l: l.value)
+        return ProjectScanResult(root=root, files=self._files, languages=languages)
+</code></pre>
+<p>A fake LLM provider is even more valuable, because it keeps tests off the network:</p>
+<pre><code class="language-python"># teaching snippet: silent LLM
+class SilentProvider(ILlmProvider):
+    def mode(self) -&gt; LlmMode:
+        return LlmMode.LOCAL
+
+    def create_chat_model(self):
+        raise RuntimeError(&quot;tests should set skip_llm or stub the writer&quot;)
+
+    def describe(self) -&gt; str:
+        return &quot;silent&quot;
+</code></pre>
+<p>In real LightDocBot tests, <code>test_orchestrator.py</code> often runs with <code>--skip-llm</code> semantics by constructing a <code>DocJobRequest(skip_llm=True)</code> so the writer never calls <code>create_chat_model</code>. That is another architectural gift of the skip flag.</p>
+<p>Adapters may be ugly. <code>MdWebCliAdapter._resolve_cli</code> tries the configured path, then <code>shutil.which</code>, then raises a long <code>FileNotFoundError</code> telling the operator to set <code>config/local.yaml</code> or <code>LIGHTDOCBOT_MDWEB_CLI</code>. That message does not belong on <code>ISiteGenerator</code>. Ports stay calm. Adapters speak to operators.</p>
+<p><code>OpenAiCompatibleProvider._resolve_api_key</code> prefers environment variables, requires a cloud key, and falls back to the placeholder <code>&quot;local-unused&quot;</code> for llama.cpp. That policy is infrastructure. <code>core</code> only knows that <code>LlmEndpointSettings</code> has <code>api_key</code> and <code>api_key_env</code> fields.</p>
+<p><code>BaseLanguageParser</code> is a Template Method adapter helper: it gates on extensions, calls <code>_parse_source</code>, and returns <code>[]</code> on failure. Subclasses in <code>python_parser.py</code>, <code>csharp_parser.py</code>, and <code>cpp_parser.py</code> implement extraction. The port does not know about the template. The template is an infrastructure convenience for a family of adapters.</p>
+<p>When should you add a new port? When a second mechanism arrives, or when tests need to freeze a mechanism. If you add RSS export and you might later add EPUB, you probably want <code>ISiteExporter</code>. If you will only ever write Markdown, a function is enough. LightDocBot’s HTML path is a port because MDWeb is an external binary that will not be the last HTML tool in the universe.</p>
+<p>Misconception: “Ports must be <code>Protocol</code> types.” Abstract base classes are fine. Protocols are fine. Function types are fine for one-method ports. Pick one style and stay readable. LightDocBot uses <code>ABC</code>.</p>
+<p>Misconception: “Every class needs an <code>I</code> prefix.” Prefixing ports is a teaching signal in this repository. Do not prefix <code>ApiModel</code> with <code>I</code>. Models are data. Ports are verbs.</p>
+<p>Misconception: “An adapter may call another adapter directly.” Sometimes, in infrastructure, a factory constructs a provider. Application code should still see ports. <code>ParserRegistry</code> constructing default parsers is acceptable because the registry is already infrastructure.</p>
+<p>Exercise 2.5-A. Write an <code>IClock</code> port and a <code>SystemClock</code> adapter that returns <code>datetime.now(timezone.utc)</code>. Then explain whether LightDocBot currently needs this port. (It does not. Do not add it. The exercise is to feel the difference between a real seam and a decorative one.)</p>
+<p>Exercise 2.5-B. Read <code>IMarkdownEmitter.emit_deterministic</code> and <code>DocumentationWriterAgent.write_site</code>. In one paragraph, explain why deterministic emission is on the emitter port rather than on the writer. Hint: the writer must still emit a baseline when the model is down, and tests may emit without constructing a writer.</p>
+<p>Exercise 2.5-C. Invent a fourth language parser port implementation named <code>JsonSchemaParser</code> that reads <code>.schema.json</code> files and returns a synthetic <code>ApiModule</code>. List the production files you would touch: parser class, registry <code>with_defaults</code>, <code>Language</code> enum, scanner extensions, tests. That list is the real cost of a new adapter.</p>
+<h2 id="composition-root-build_container-as-the-wiring-map">2.6 Composition root: <code>build_container</code> as the wiring map</h2>
+<p>Dependency injection in LightDocBot is manual and visible. A composition function constructs settings, scanners, parsers, registries, writers’ dependencies, and the orchestrator, then places them in an <code>AppContainer</code>. Tests can build a narrower container. The API can hold one container for process lifetime. The CLI can build a container per invocation.</p>
+<p>Avoid “magic” DI frameworks at the beginning of an agent project unless your team already depends on them. The wiring map is documentation. A reader who opens the composition module should understand how the system is assembled without chasing decorators across twelve files.</p>
+<p>The entire production map fits in <code>src/lightdocbot/composition/container.py</code>. That smallness is a feature.</p>
+<pre><code class="language-python">@dataclass
+class AppContainer:
+    &quot;&quot;&quot;Hold constructed application services.&quot;&quot;&quot;
+
+    settings: AppSettings
+    orchestrator: DocumentationOrchestrator
+
+
+def build_container(config_path: Path | None = None) -&gt; AppContainer:
+    settings = load_settings(config_path)
+    scanner = ProjectScanner(settings.scanning)
+    registry = ParserRegistry.with_defaults()
+    emitter = MarkdownSiteBuilder()
+    validator = MarkdownSiteValidator()
+    site_generator = MdWebCliAdapter(settings.mdweb)
+    llm_factory = LlmProviderFactory(settings.llm)
+
+    orchestrator = DocumentationOrchestrator(
+        settings=settings,
+        scanner=scanner,
+        parser_registry=registry,
+        emitter=emitter,
+        validator=validator,
+        site_generator=site_generator,
+        llm_factory=llm_factory,
+    )
+    return AppContainer(settings=settings, orchestrator=orchestrator)
+</code></pre>
+<p>Read it as a story. First, settings exist, because every adapter that needs a path or a URL should receive configuration rather than rereading YAML. Second, the scanner receives scanning settings only, not the entire world. Third, the registry comes with default language strategies. Fourth, Markdown emission and validation are stateless enough to construct with no arguments. Fifth, MDWeb receives MDWeb settings. Sixth, the LLM factory receives LLM settings but does not yet open a socket. Seventh, the orchestrator receives ports and the factory. Eighth, the container holds what delivery needs: settings for display, orchestrator for work.</p>
+<p>The CLI uses the container like a lunchbox:</p>
+<pre><code class="language-python">container = build_container(config)
+# ...
+result = container.orchestrator.run(request)
+</code></pre>
+<p>The HTTP factory can accept an injected container, which is how tests swap fakes without patching globals:</p>
+<pre><code class="language-python">def create_app(container: AppContainer | None = None) -&gt; FastAPI:
+...
+box = {&quot;container&quot;: container or build_container()}
+</code></pre>
+<p>The <code>box</code> dictionary exists because FastAPI route closures need a mutable slot. It is not a second DI framework. Do not turn it into a service locator that every module imports. Routes may look in the box. Pipeline nodes may not.</p>
+<p>A simplified teaching DI example, invented so you can see the pattern without LightDocBot’s full cast:</p>
+<pre><code class="language-python"># teaching snippet: visible wiring, no framework
+class App:
+    def __init__(self, reader: IFolderReader, summarizer: ISummarizer) -&gt; None:
+        self.reader = reader
+        self.summarizer = summarizer
+
+    def run(self, request: SummarizeRequest) -&gt; SummarizeResult:
+        texts = self.reader.list_texts(request.root)
+        if request.skip_llm:
+            return SummarizeResult(file_count=len(texts), summary=&quot;(skipped)&quot;)
+        return self.summarizer.summarize(texts)
+
+
+def build_app() -&gt; App:
+    return App(reader=DiskFolderReader(), summarizer=LlmSummarizer())
+</code></pre>
+<p>That <code>build_app</code> function is a composition root. <code>main.py</code> should call it. The summarizer should not call it. If you remember only one DI rule, remember: construction points inward to runtime, never the other way.</p>
+<p>Where should per-job objects be built? Not always in the container. LightDocBot’s writer depends on the request’s LLM mode, so <code>DocumentationOrchestrator.run</code> builds <code>DocumentationWriterAgent</code> and <code>PipelineNodes</code> after resolving mode. The container holds long-lived, process-safe objects. The orchestrator holds job-scoped objects. Mixing those lifetimes is how one HTTP request poisons the next.</p>
+<pre><code class="language-text">Process lifetime (AppContainer)
+    settings
+    scanner
+    parser registry
+    emitter
+    validator
+    site generator
+    llm factory
+    orchestrator
+
+Job lifetime (inside orchestrator.run)
+    resolved DocJobRequest (mode filled)
+    ILlmProvider for this mode
+    DocumentationWriterAgent
+    ApiModelBuilder
+    PagePlanner
+    PipelineNodes
+    compiled graph
+    PipelineState
+</code></pre>
+<p>Compiling the graph per job is simple and currently cheap. If compilation ever becomes expensive, you could compile a graph that closes over ports and pass job data only via state. Do not optimize that until you measure it. Beginners “cache the agent” too early and then cannot change mode per request.</p>
+<p>Composition is also where you resist god objects. <code>AppContainer</code> has two fields. If you dump every adapter onto the container so routes can pick them, you have created a toolbox that bypasses the facade. Routes should call <code>orchestrator.run</code>. They should not call <code>container.scanner.scan</code>.</p>
+<p>A second teaching example shows the forbidden reverse direction:</p>
+<pre><code class="language-python"># BAD: a node that constructs the world
+def scan_tree(self, state: PipelineState) -&gt; PipelineState:
+    container = build_container()  # circular life, hidden I/O, wrong settings
+    scan = container.orchestrator._scanner.scan(state[&quot;request&quot;].source_root)
+    return {&quot;scan&quot;: scan}
+</code></pre>
+<p>The GOOD node, again, already received <code>IProjectScanner</code> in <code>__init__</code>. Wiring already happened.</p>
+<p>Misconception: “I need pytest fixtures that match the production container exactly.” Integration tests may call <code>build_container()</code>. Unit tests should construct the one object they are testing. <code>PagePlanner()</code> needs no container.</p>
+<p>Misconception: “<code>dataclass</code> containers are not real DI.” They are the most readable DI. Real is not a synonym for “uses a framework.”</p>
+<p>Misconception: “The composition root may include business <code>if</code> statements.” A little policy sneaks in, such as <code>ParserRegistry.with_defaults()</code>. Heavy policy, such as “if validation fails, repair,” belongs in nodes. Keep <code>build_container</code> linear.</p>
+<p>Exercise 2.6-A. Draw the process-lifetime versus job-lifetime lists from this section from memory. Check against <code>container.py</code> and <code>documentation_orchestrator.py</code>.</p>
+<p>Exercise 2.6-B. Imagine adding a metrics adapter. Would you put it on <code>AppContainer</code>, pass it into the orchestrator, or only into <code>finalize</code>? Defend a choice in three sentences. A good answer injects a port into the orchestrator and then into nodes, and does not hang it off FastAPI state.</p>
+<p>Exercise 2.6-C. Write a <code>build_test_container</code> sketch that uses <code>FakeScanner</code> and a site generator that writes a marker file instead of calling MDWeb. You do not need to run it. Feel the value of ports.</p>
+<h2 id="configuration-layers-and-why-order-matters">2.7 Configuration layers and why order matters</h2>
+<p>Settings arrive in layers. <code>config/default.yaml</code> is portable and safe to commit. It should describe behavior without embedding one developer’s absolute paths or API keys. <code>config/local.yaml</code> is machine-local, gitignored, and merged for ordinary operator overrides. Environment variables provide the last mile for secrets and CI, especially cloud API keys. An optional <code>--config</code> path exists for experiments.</p>
+<p>Merge order is part of the architecture. If defaults overwrite local values, operators will believe their local model URL is active while the process silently talks to something else. LightDocBot’s lesson is blunt: portable defaults first, private overrides later, and never commit the private layer.</p>
+<p>The loader is <code>src/lightdocbot/infrastructure/config_loader.py</code>. The comment in <code>load_settings</code> is worth treating as specification:</p>
+<pre><code class="language-python"># Merge order (later wins): default → optional --config → local → env.
+# local.yaml stays last among files so machine secrets/paths are never
+# overwritten by a committed or shared config file.
+raw = _load_yaml(default_config_path())
+if config_path is not None:
+    raw = _deep_merge(raw, _load_yaml(Path(config_path)))
+raw = _deep_merge(raw, _load_yaml(local_config_path()))
+raw = _apply_env_overrides(raw)
+</code></pre>
+<p>Deep merge means nested dictionaries combine. If <code>default.yaml</code> sets <code>llm.local.base_url</code> and <code>max_tokens</code>, and <code>local.yaml</code> only sets <code>llm.local.model</code>, the base URL from default survives. A shallow merge would have replaced the entire <code>llm</code> object and dropped the URL. <code>_deep_merge</code> is the function that makes layered YAML livable.</p>
+<pre><code class="language-python">def _deep_merge(base: dict[str, Any], overlay: dict[str, Any]) -&gt; dict[str, Any]:
+merged: dict[str, Any] = dict(base)
+for key, value in overlay.items():
+    if (
+        key in merged
+        and isinstance(merged[key], dict)
+        and isinstance(value, dict)
+    ):
+        merged[key] = _deep_merge(merged[key], value)
+    else:
+        merged[key] = value
+return merged
+</code></pre>
+<p>Walk a concrete example. <code>config/default.yaml</code> says:</p>
+<pre><code class="language-yaml">llm:
+  mode: local
+  max_tokens: 512
+  local:
+    base_url: http://127.0.0.1:8080/v1
+    model: local-model
+    disable_thinking: false
+agent:
+  writer_mode: compact
+</code></pre>
+<p>Your gitignored <code>config/local.yaml</code>, copied from <code>config/local.yaml.example</code>, might say:</p>
+<pre><code class="language-yaml">llm:
+  local:
+    model: qwen3-0.8b
+    disable_thinking: true
+mdweb:
+  cli_path: ../MDWeb/src/MDWeb.Cli/bin/Debug/net10.0/mdweb
+  theme_path: ../MDWeb/themes/default
+</code></pre>
+<p>After merge, mode is still <code>local</code>, <code>max_tokens</code> is still 512, the model id is now your machine’s real id, thinking is disabled, and MDWeb points at a sibling checkout. Nothing in <code>default.yaml</code> needed to know where you keep MDWeb.</p>
+<p>Then environment variables may overlay a few well-known keys:</p>
+<pre><code class="language-text">LIGHTDOCBOT_LLM_BASE_URL   -&gt; llm.local.base_url
+LIGHTDOCBOT_LLM_MODEL      -&gt; llm.local.model
+LIGHTDOCBOT_MDWEB_CLI      -&gt; mdweb.cli_path
+LIGHTDOCBOT_MDWEB_THEME    -&gt; mdweb.theme_path
+</code></pre>
+<p>Cloud keys are not copied from YAML into process memory as the preferred path. <code>LlmEndpointSettings.api_key_env</code> names <code>OPENAI_API_KEY</code> or <code>LIGHTDOCBOT_LOCAL_API_KEY</code>. <code>OpenAiCompatibleProvider._resolve_api_key</code> reads <code>os.environ</code> at client construction. <code>.env</code> is loaded once in <code>load_settings</code> via <code>load_dotenv(root / &quot;.env&quot;, override=False)</code>, so a developer’s file can populate the environment without committing secrets. <code>override=False</code> means a CI-provided environment variable wins over <code>.env</code>. That is the correct default for production-like runs.</p>
+<p>Path resolution happens after Pydantic validation. Relative paths are resolved against the project root, except bare command names such as <code>mdweb</code>, which stay as PATH lookups. That special case is easy to miss and important: if the loader resolved <code>mdweb</code> to <code>&lt;repo&gt;/mdweb</code>, a binary on PATH would be ignored.</p>
+<pre><code class="language-python"># Prefer PATH-style bare command names (e.g. &quot;mdweb&quot;) without resolving.
+if path.parent == Path(&quot;.&quot;) and path.suffix == &quot;&quot; and &quot;/&quot; not in str(value):
+    return path
+</code></pre>
+<p>Settings shapes live in <code>core/models/config.py</code> even though the loader lives in infrastructure. That split lets application code depend on <code>AppSettings</code> without importing YAML. Nested models keep related knobs together: <code>LlmSettings</code>, <code>LlmEndpointSettings</code>, <code>MdWebSettings</code>, <code>ScanningSettings</code>, <code>OutputSettings</code>, <code>AgentSettings</code>. Defaults on the Pydantic models match <code>default.yaml</code> closely so an empty config still boots.</p>
+<p>Why not a single JSON file with everything? Because three audiences share configuration. The repository audience wants safe defaults. The laptop audience wants absolute paths and model ids. The CI audience wants secrets in the environment. One file cannot serve all three without leaking.</p>
+<p>Why not only environment variables? Because nested scanning extension lists are miserable as env vars, and because a YAML file is a document you can review in a pull request. LightDocBot uses env for the last mile, not for the whole furniture set.</p>
+<p>A teaching snippet of a dangerous reverse merge order:</p>
+<pre><code class="language-python"># BAD: defaults stomp the operator
+raw = _load_yaml(local_path)
+raw = _deep_merge(raw, _load_yaml(default_path))  # default wins — operator loses
+</code></pre>
+<p>The GOOD order is default first, local later, as in <code>load_settings</code>.</p>
+<p>Another BAD pattern is committing <code>local.yaml</code> “just for the team.” Model ids, sibling checkout paths, and leftover keys will fight across machines. The repository already gives you <code>local.yaml.example</code> as the documented skeleton. Copy it. Do not add the copy to git.</p>
+<p>Misconception: “Pydantic settings with <code>env_prefix</code> replace YAML.” Environment maps flatten poorly onto nested structs unless you adopt a strict naming scheme. LightDocBot’s explicit <code>_apply_env_overrides</code> is easier to teach and easier to grep.</p>
+<p>Misconception: “<code>--config</code> should replace <code>local.yaml</code>.” Experiments should not delete machine paths. The loader merges <code>--config</code> before <code>local.yaml</code> so your laptop’s MDWeb path still applies on top of a shared experiment file. Read that twice. It is a product decision.</p>
+<p>Misconception: “Putting <code>api_key</code> in YAML is fine if the file is gitignored.” It is slightly fine and still worse than <code>api_key_env</code>. Keys in files get copied into bug reports. Environment variables at least have a chance of staying in the shell.</p>
+<p>Exercise 2.7-A. Predict the merged <code>llm.local.model</code> after default <code>local-model</code>, <code>--config</code> file with <code>model: experiment</code>, <code>local.yaml</code> with <code>model: mine</code>, and env <code>LIGHTDOCBOT_LLM_MODEL=from-ci</code>. Check against the loader. The env overlay wins.</p>
+<p>Exercise 2.7-B. Open <code>config/default.yaml</code> and count how many absolute paths it contains. The educational answer is zero, aside from a localhost URL which is a network default, not a disk path.</p>
+<p>Exercise 2.7-C. Add a fictional env var <code>LIGHTDOCBOT_WRITER_MODE</code> in a sketch of <code>_apply_env_overrides</code>. Decide whether this is a good idea. A cautious answer: maybe not; writer mode is not a secret, and YAML already expresses it well.</p>
+<h2 id="failure-modes-and-graceful-fallbacks">2.8 Failure modes and graceful fallbacks</h2>
+<p>Agent architecture that only describes the happy path is fiction. LightDocBot expects several recoverable failures. The model server may be down. A deep agent may overflow a tiny context window. A single page enrichment may return empty content. MDWeb may hang if invoked under a hostile environment. Validation may find broken links after a write pass. A parser may choke on a generated file. A cloud key may be missing.</p>
+<p>The responses are deliberate. <code>--skip-llm</code> produces deterministic docs. Deep mode can fall back to compact enrichment. Compact failure can fall back to the deterministic baseline. Errors accumulate in the result instead of always crashing the process. HTML generation can be skipped. Timeouts wrap subprocesses. Per-file parse errors become empty module lists. This is not pessimism. It is how you keep a documentation agent useful on ordinary laptops.</p>
+<p>Scenario A: llama.cpp is not running. The operator forgot <code>--skip-llm</code>. <code>CompactPageWriter.enrich_site</code> calls <code>model.invoke</code> and the HTTP client raises. The writer’s <code>_write_compact</code> catches the exception, logs a warning, and returns <code>False</code>. The baseline Markdown from <code>emit_deterministic</code> remains on disk. <code>used_llm</code> becomes false. The job can still validate and render HTML. The operator gets pages that look like a compiler’s API dump rather than a magazine. That is success with less shine.</p>
+<p>The catch lives in <code>DocumentationWriterAgent._write_compact</code>:</p>
+<pre><code class="language-python">try:
+    updated = writer.enrich_site(...)
+    return updated &gt; 0
+except Exception as exc:
+    logger.warning(
+        &quot;Compact LLM writer failed (%s). Keeping deterministic Markdown baseline.&quot;,
+        exc,
+    )
+    return False
+</code></pre>
+<p>Scenario B: the operator enabled <code>writer_mode: deep</code> on a 0.8B model with a 4k context. Tool loops blow the window. <code>_write_deep</code> catches the failure and calls <code>_write_compact</code>. If compact also fails, the baseline remains. There is even a fallback when <code>deepagents</code> cannot be imported: <code>create_react_agent</code> from LangGraph. And if constructing the deep agent fails entirely, compact is used. The stack of fallbacks is the architecture.</p>
+<pre><code class="language-text">write_site
+emit_deterministic always
+if skip_llm: stop
+if writer_mode compact: _write_compact
+else _write_deep
+     try create_deep_agent
+     except: create_react_agent
+     if invoke fails: _write_compact
+     if compact fails: keep baseline
+</code></pre>
+<p>Scenario C: one page’s enrichment returns an empty string or strips YAML front matter. <code>CompactPageWriter</code> normalizes output against the draft. If the model answer is unusable, the page is skipped and the baseline copy stays. <code>skip_llm_on_empty</code> in <code>AgentSettings</code> exists so empty model output does not overwrite good deterministic text. Page-level <code>try/except</code> in the enrich loop means one bad page does not abort the site.</p>
+<p>Scenario D: validation finds a missing heading. <code>validate_markdown</code> may call <code>repair_site</code>. In compact mode, repair re-emits deterministic Markdown and re-runs compact enrichment. In deep mode, repair sends <code>build_repair_instruction(errors)</code> into the tool-using agent, and on exception re-emits deterministic Markdown. After repair, validation runs again. Remaining errors flow to <code>finalize</code>, which marks <code>FAILED</code> even if HTML was produced.</p>
+<p>Scenario E: MDWeb is missing or hung. <code>MdWebCliAdapter._resolve_cli</code> raises <code>FileNotFoundError</code> with instructions. <code>subprocess.run(..., timeout=120)</code> raises <code>TimeoutExpired</code>, wrapped as <code>RuntimeError</code>. Those exceptions escape the node, get caught in <code>DocumentationOrchestrator.run</code>, and become a <code>DocJobResult</code> with <code>status=FAILED</code> and <code>message=str(exc)</code>. The operator still has Markdown if writing finished before render. The result object may not list <code>markdown_dir</code> in the exception path unless the request already carried one; the catch block uses request fields. That is a sharpness you should notice: crash-before-finalize reporting is coarser than finalize reporting. Prefer letting nodes finish with error lists when you can.</p>
+<p>Scenario F: the source root does not exist. The CLI never starts the job, because Typer checks <code>exists=True</code>. The API returns HTTP 400 before <code>orchestrator.run</code>. Defense in depth: delivery validates cheap properties, adapters validate their own preconditions, the orchestrator still catches the rest.</p>
+<p>Scenario G: a single C++ header explodes the parser. <code>BaseLanguageParser.parse_file</code> logs and returns <code>[]</code>. <code>ApiModelBuilder</code> continues with the next file. The site is missing that header’s symbols. The job can still succeed. This is a product choice: completeness is best-effort per file, not transactional across the tree. A teaching alternative would fail the job on any parse error. LightDocBot prefers a site with a hole over no site.</p>
+<p>Scenario H: cloud mode without <code>OPENAI_API_KEY</code>. <code>_resolve_api_key</code> raises <code>RuntimeError</code> naming the missing variable. That error is louder than local mode’s placeholder key, because a missing cloud key is almost never what the operator wanted. Local llama.cpp often ignores keys entirely.</p>
+<p>The orchestrator’s outer shield:</p>
+<pre><code class="language-python">try:
+    final_state: PipelineState = graph.invoke(initial)
+except Exception as exc:
+    logger.exception(&quot;Documentation job failed&quot;)
+    return DocJobResult(
+        status=JobStatus.FAILED,
+        source_root=request.source_root,
+        markdown_dir=request.markdown_dir,
+        html_dir=request.html_dir,
+        project_name=request.project_name,
+        message=str(exc),
+        errors=[str(exc)],
+        llm_mode=mode,
+    )
+</code></pre>
+<p>And if the graph somehow ends without <code>result</code>:</p>
+<pre><code class="language-python">if result is None:
+return DocJobResult(
+    status=JobStatus.FAILED,
+    source_root=request.source_root,
+    message=&quot;Pipeline finished without a result&quot;,
+    errors=[&quot;Pipeline finished without a result&quot;],
+    llm_mode=mode,
+)
+</code></pre>
+<p>Those guards keep FastAPI from turning an internal miss into an unhandled 500 when the exception is already expressed as a domain result. The HTTP layer still can raise for bad input. It should not need to raise for a model outage if the orchestrator already translated the outage.</p>
+<p>Timeouts are part of adapter design. MDWeb gets 120 seconds. HTTP clients inherit LangChain/OpenAI defaults unless you configure more. When you build your own agent, never wrap a subprocess without a timeout. Agents that “sometimes hang” are usually missing this one line.</p>
+<p>Retry policy deserves a dedicated warning. In-node repair and graph-level loops can fight. LightDocBot’s <code>route_after_validate</code> is conservative (<code>attempts &lt; 1</code>), while <code>validate_markdown</code> already repairs when <code>attempts &lt;= max_write_retries</code>. If you copy this graph, pick one primary policy and write it in a comment. Split-brain retries are how bills appear on cloud accounts and how loops appear on laptops.</p>
+<p>A tiny invented circuit breaker for teaching, not used in production:</p>
+<pre><code class="language-python"># teaching snippet: fail a specialist, keep the baseline
+def enrich_or_keep(draft: str, call_model) -&gt; str:
+    try:
+        improved = call_model(draft)
+    except Exception:
+        return draft
+    if not improved.strip():
+        return draft
+    return improved
+</code></pre>
+<p><code>write_site</code> is that function at site scale.</p>
+<p>Misconception: “Catching <code>Exception</code> is always wrong.” In an agent writer, a broad catch around an optional enrichment is a product feature. A broad catch around <code>scan_tree</code> would be a bug, because a missing source root should not look like an empty site. Choose the blast radius.</p>
+<p>Misconception: “<code>FAILED</code> means nothing was written.” In LightDocBot, <code>FAILED</code> means errors remain. Files may exist. Read <code>errors</code> and look at disk.</p>
+<p>Misconception: “Fallbacks hide bugs.” Logs exist. <code>used_llm</code> exists. Warnings exist. A fallback that is silent is a bug. A fallback that is loud is operations.</p>
+<p>Exercise 2.8-A. Unplug the model in your imagination and run <code>generate --skip-llm</code>. Which nodes still run? All of them except the interior of the writer’s LLM branch.</p>
+<p>Exercise 2.8-B. Write a sequence of log lines you would expect if deep mode fails, compact mode fails, and baseline remains. Compare with the warning strings in <code>doc_writer.py</code>.</p>
+<p>Exercise 2.8-C. Decide a policy for “MDWeb failed but Markdown is fine.” Would you mark <code>SUCCEEDED</code> with an error note, or <code>FAILED</code> with paths filled? LightDocBot currently treats render exceptions as job failure via the orchestrator catch. You might prefer a softer status. Document it if you change it.</p>
+<h2 id="reading-the-architecture-as-a-story">2.9 Reading the architecture as a story</h2>
+<p>Picture a vertical slice. A user types a generate command. Typer builds a <code>DocJobRequest</code>. The composition root has already wired an orchestrator with ports. The scanner adapter reads the disk. Parsers fill an <code>ApiModel</code>. The planner emits a <code>PagePlan</code>. Writers produce Markdown under rules that protect signatures. Validators inspect the site. MDWeb may render HTML. The result object returns to the CLI for Rich printing, or to FastAPI for JSON.</p>
+<p>If you can redraw that story on a whiteboard without looking at the repository, you are ready to implement Chapter 3’s settings and HTTP surface, because you finally know what those surfaces must not own.</p>
+<p>Here is the whiteboard. Copy it with a marker. The boxes are packages. The arrows are the job moving through time, not a complete import graph.</p>
+<pre><code class="language-text">                    LIGHTDOCBOT WHITEBOARD
+============================================================
+
+ [ operator ]
+     |
+     |  &quot;document samples/python_toy&quot;
+     v
+ +-----------+     flags / JSON      +------------------+
+ |  Typer    | --------------------&gt; | DocJobRequest    |
+ |  FastAPI  |                       |  source_root     |
+ +-----------+                       |  skip_llm / html |
+     |                               +--------+---------+
+     |                                        |
+     |  build_container()                     |
+     v                                        v
+ +---------------------+            +--------------------+
+ | AppContainer        |            | Orchestrator.run   |
+ |  settings           |            |  resolve llm mode  |
+ |  orchestrator       |            |  build writer      |
+ +---------------------+            |  compile graph     |
+                                    +---------+----------+
+                                              |
+       +--------------------------------------+
+       |
+       v
+  scan_tree  -&gt;  parse_symbols  -&gt;  build_api_model  -&gt;  plan_pages
+       |                |                                   |
+       v                v                                   v
+  ProjectScan     ApiModel (facts)                    PagePlan (sitemap)
+  Result
+       |
+       +------------&gt; write_markdown  -&gt; validate_markdown -&gt; render_html
+                             |                  |                 |
+                             v                  v                 v
+                        Markdown files     error list          HTML files
+                        (baseline first)   maybe repair            |
+                             |                                    |
+                             +------------------+-----------------+
+                                                v
+                                          finalize
+                                                |
+                                                v
+                                          DocJobResult
+                                                |
+                         +----------------------+------------------+
+                         v                                         v
+                    Rich table                              JSON response
+
+ INNER RULE: parsers invent nothing.
+ OUTER RULE: writers may polish but must not own inventory.
+ LAST RULE:  MDWeb publishes; it does not parse Python.
+============================================================
+</code></pre>
+<p>Tell the story out loud once with Python as the sample language. The scanner finds <code>samples/python_toy/.../*.py</code> and skips <code>.venv</code> if it is there. <code>PythonParser</code> uses <code>ast</code> to discover <code>Calculator</code> and its methods. <code>ApiModelBuilder</code> merges modules. <code>PagePlanner</code> creates <code>index.md</code>, <code>python/index.md</code>, module indexes, and type pages. <code>MarkdownSiteBuilder.emit_deterministic</code> prints signatures into those paths. If the operator did not pass <code>--skip-llm</code>, <code>CompactPageWriter</code> rewrites prose page by page with a system prompt that says “Do not invent APIs.” <code>MarkdownSiteValidator</code> checks front matter and links. <code>MdWebCliAdapter</code> builds HTML under <code>docs_out/html</code> unless <code>--skip-html</code>. <code>finalize</code> reports how many types were documented.</p>
+<p>Tell it again with the model unplugged. The same story, minus enrichment. If you cannot tell it the second way, you still think the model is the engine.</p>
+<p>Tell it a third time through HTTP. <code>POST /generate</code> with <code>{&quot;source_root&quot;: &quot;...&quot;, &quot;skip_llm&quot;: true}</code> becomes the same <code>DocJobRequest</code>. No Rich table. A <code>GenerateResponse</code>. The graph does not know HTTP happened. That ignorance is the whiteboard’s punchline.</p>
+<h3 id="build-from-scratch-order">Build-from-scratch order</h3>
+<p>When you build your own agent, do not start with LangGraph, and do not start with a prompt. Start with a contract, then facts, then a boring writer, then a graph, then an optional model, then delivery.</p>
+<ol>
+<li><p>Write <code>YourJobRequest</code> and <code>YourJobResult</code> with Pydantic. Include skip flags for expensive collaborators.</p>
+</li>
+<li><p>Write one core model that is not prose. For a doc agent, that is <code>ApiModel</code>. For a review agent, that might be <code>DiffHunk</code>. For a meeting agent, that might be <code>AgendaItem</code>. If the model is a string named <code>content</code>, you have not started.</p>
+</li>
+<li><p>Write ports as empty ABCs with real return types. Scanner, parser, emitter, whatever your verbs are.</p>
+</li>
+<li><p>Write one adapter that fills the model without an LLM. A parser. A git reader. A CSV loader. Prove you can produce facts offline.</p>
+</li>
+<li><p>Write a deterministic emitter that turns facts into the output format. Markdown is a good format because humans can diff it.</p>
+</li>
+<li><p>Write an orchestrator method <code>run(request) -&gt; result</code> that calls the adapter and the emitter in order. No graph yet. A function is enough.</p>
+</li>
+<li><p>Add a CLI that only translates flags into the request. Do not parse source in <code>main</code>.</p>
+</li>
+<li><p>Introduce a graph when you have a branch, a retry, or a stage you want to name in logs. Copy LightDocBot’s <code>PipelineState</code> habit: facts in state, collaborators on a nodes class.</p>
+</li>
+<li><p>Add <code>ILlmProvider</code> and a writer that cannot run until the deterministic baseline exists. Prompt the model to respect facts. Catch failures and keep the baseline.</p>
+</li>
+<li><p>Add a second delivery door (HTTP) only after the CLI uses the orchestrator. Duplicate doors that do not share a facade will drift.</p>
+</li>
+<li><p>Add configuration layers: committed defaults, gitignored local, env for secrets. Merge with later-wins.</p>
+</li>
+<li><p>Add validation as a separate port, not as a regex inside the writer. Writers are optimistic. Validators are rude. You need both.</p>
+</li>
+<li><p>Add timeouts, skip flags, and result error lists before you add more intelligence. Intelligence without failure language is a demo.</p>
+</li>
+<li><p>Only then consider a multi-tool deep agent. Put it behind the same writer facade so the outer graph does not change.</p>
+</li>
+</ol>
+<p>If you reverse this order, you will still get a demo. You will not get a system that survives a second model host.</p>
+<h3 id="beginner-misconceptions-gathered-in-one-place">Beginner misconceptions, gathered in one place</h3>
+<p>The model is not the architecture. The job contract is.</p>
+<p>A graph is not intelligence. A graph is a named procedure.</p>
+<p>Ports are not bureaucracy. Ports are the list of things you expect to replace.</p>
+<p><code>core</code> is not “shared utilities.” Utilities that talk to disk are infrastructure. <code>core</code> is meaning.</p>
+<p>Catching LLM errors is not laziness. It is how you keep facts on disk.</p>
+<p>Two front doors are not two engines. They are two translators.</p>
+<p><code>local.yaml</code> is not documentation. <code>local.yaml.example</code> is.</p>
+<p>An empty LangGraph node can still be a valid stage name.</p>
+<p><code>FAILED</code> can still include artifacts. Read the result.</p>
+<p>If a parser needs a chat model, the parser is underpowered or the problem is mis-scoped.</p>
+<h3 id="exercises-for-the-whole-chapter">Exercises for the whole chapter</h3>
+<p>Exercise 2.9-A. Whiteboard the vertical slice for <code>samples/python_toy</code> with <code>--skip-llm --skip-html</code>. Cross out every box that must not run. The LLM provider’s <code>create_chat_model</code> should be crossed out. Scan, parse, plan, deterministic write, validate, finalize should remain. Render should skip work.</p>
+<p>Exercise 2.9-B. Implement a paper prototype of a “changelog agent” using the build-from-scratch order. Stop after step 6. If you feel the urge to pick a foundation model first, reread step 2.</p>
+<p>Exercise 2.9-C. Open <code>src/lightdocbot/application/pipeline/graph.py</code> and <code>nodes.py</code> side by side. For each <code>add_node</code> name, write the state keys the callable reads and the keys it returns. That table is the real data-flow spec. If a key is read before it is written on the happy path, you found a bug.</p>
+<p>Exercise 2.9-D. Find the forbidden import you are personally most tempted to make. For many beginners it is <code>ChatOpenAI</code> inside a prompt function. Write the GOOD version that takes <code>ILlmProvider</code> instead.</p>
+<p>Exercise 2.9-E. Explain to an imaginary teammate why <code>ApiModel</code> must not import <code>MarkdownSiteBuilder</code>. Use the kitchen analogy or the library analogy. If the explanation takes more than a minute, the analogy is doing the work; keep it.</p>
+<h3 id="what-you-should-be-able-to-do-now">What you should be able to do now</h3>
+<p>You should be able to point at <code>src/lightdocbot/core/</code> and say “meaning lives here.” You should be able to point at <code>infrastructure/</code> and say “mechanisms live here.” You should be able to narrate <code>DocJobRequest</code> into <code>DocJobResult</code> including the <code>PipelineState</code> backpack. You should be able to walk <code>graph.py</code> by name. You should be able to list the ports. You should be able to read <code>build_container</code> as a cast list. You should be able to explain why <code>default.yaml</code> is committed and <code>local.yaml</code> is not. You should be able to describe at least three fallbacks. You should be able to redraw the whiteboard.</p>
+<p>Chapter 3 will put FastAPI and Pydantic under a microscope. Those tools are delivery and validation of shapes. They are not a license to move <code>ApiModel</code> into a route file. If this chapter worked, that sentence already feels obvious.</p>
+<p>When you close the book tonight, leave one file open: <code>src/lightdocbot/composition/container.py</code>. It is short. It is the map. Tomorrow, when a framework tutorial tells you to construct a chat client next to a prompt, look at the map and put the client behind a port instead. That single act is the beginning of an agent you can still change after the demo.
+)</p>
+</div>
+          <footer class="doc-footer">
+            <p>Generated by MDWeb for LightDocBot ebook</p>
+          </footer>
+        </article>
+
+        
+                <aside class="toc" aria-label="On this page">
+                  <p class="toc-title">On this page</p>
+                  <ul>
+                    
+                        <li class="toc-h1">
+                          <a href="#chapter-2-high-level-architecture">Chapter 2 — High-Level Architecture</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#21-the-clean-architecture-dependency-rule">2.1 The clean-architecture dependency rule</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#22-package-responsibilities-and-the-imports-you-should-forbid">2.2 Package responsibilities and the imports you should forbid</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#23-end-to-end-data-flow-from-source-root-to">2.3 End-to-end data flow from source root to </a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#24-langgraph-pipeline-nodes-at-a-glance">2.4 LangGraph pipeline nodes at a glance</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#25-ports-and-adapters-as-the-product-catalog">2.5 Ports and adapters as the product catalog</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#26-composition-root-as-the-wiring-map">2.6 Composition root:  as the wiring map</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#27-configuration-layers-and-why-order-matters">2.7 Configuration layers and why order matters</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#28-failure-modes-and-graceful-fallbacks">2.8 Failure modes and graceful fallbacks</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#29-reading-the-architecture-as-a-story">2.9 Reading the architecture as a story</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#build-from-scratch-order">Build-from-scratch order</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#beginner-misconceptions-gathered-in-one-place">Beginner misconceptions, gathered in one place</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#exercises-for-the-whole-chapter">Exercises for the whole chapter</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#what-you-should-be-able-to-do-now">What you should be able to do now</a>
+                        </li>
+                        
+                  </ul>
+                </aside>
+                
+      </main>
+    </div>
+  </div>
+  <script src="assets/vendor/mermaid.min.js"></script>
+  <script src="assets/vendor/highlight.min.js"></script>
+  <script src="assets/js/site.js"></script>
+</body>
+</html>

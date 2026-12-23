@@ -1,0 +1,1243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How API Documentation Is Generated · LightDocBot Design Ebook</title>
+  <meta name="description" content="Generated documentation site">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/vendor/atom-one-dark.min.css">
+</head>
+<body>
+  <div class="site">
+    <header class="topbar">
+      <button class="sidebar-toggle" id="sidebar-toggle" aria-label="Toggle navigation">☰</button>
+      <a href="index.html" class="brand">LightDocBot Design Ebook</a>
+      <div class="search-wrap">
+        <input type="search" id="search" placeholder="Search docs…" autocomplete="off">
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="sidebar" id="sidebar">
+        <nav class="nav" aria-label="Documentation">
+          <ul class="nav-list">
+            
+                        <li class="nav-item depth-0">
+                          
+                            <a href="index.html" class="nav-link">LightDocBot Design Ebook</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="00-front-matter.html" class="nav-link">Front Matter</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="01-overview.html" class="nav-link">Overview of LightDocBot</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="02-architecture.html" class="nav-link">High-Level Architecture</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="03-fastapi-pydantic.html" class="nav-link">FastAPI and Pydantic Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="04-langchain-langgraph.html" class="nav-link">LangChain and LangGraph Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="05-deepagents.html" class="nav-link">DeepAgents Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="06-typer-cli.html" class="nav-link">Typer CLI as an Agent Entry Point</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="07-llamacpp-llm.html" class="nav-link">llama.cpp and OpenAI-Compatible LLM Adapters</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="08-mdweb-config.html" class="nav-link">MDWeb, Markdown Sites, and Safe Configuration</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="09-patterns-orchestration.html" class="nav-link">Architecture Patterns and Agent Orchestration</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="10-language-parsers.html" class="nav-link">Language Parser Mechanisms</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0 is-active">
+                          
+                            <a href="11-doc-generation.html" class="nav-link">How API Documentation Is Generated</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="99-back-matter.html" class="nav-link">Back Matter</a>
+                            
+                        </li>
+                        
+          </ul>
+        </nav>
+      </aside>
+
+      <main class="content">
+        <article class="doc">
+          <header class="doc-header">
+            <h1>How API Documentation Is Generated</h1>
+          </header>
+          <div class="doc-body"><h1 id="chapter-8-how-api-documentation-is-generated">Chapter 8 — How API Documentation Is Generated</h1>
+<p>This chapter is the vertical slice that proves the rest of the book was not a
+pile of disconnected tutorials. You already know the ports, the graph, the
+writers, and the parsers. Here you watch them collaborate on one job. Keep
+<code>samples/python_toy</code> open. Run the commands as you read if you can. The goal
+is to internalize a construction order you can repeat on a greenfield agent:
+structure first, prose second, site last.</p>
+<p>The walkthrough is long on purpose. Each step names a file, an object, and a
+check you can perform. If you skip to “just run generate,” you will not know
+which layer broke when <code>index.md</code> looks empty. If you walk the steps once,
+you will debug later jobs in minutes.</p>
+<h2 id="the-generation-contract-in-one-paragraph">8.1 The generation contract in one paragraph</h2>
+<p>A documentation job is a <code>DocJobRequest</code> that names a source root and
+optional output paths, titles, LLM mode, and skip flags. The orchestrator
+turns that request into a <code>DocJobResult</code> that names status, artifact
+directories, counts, and errors. Between those two objects the system
+scans, parses, merges an <code>ApiModel</code>, plans a <code>PagePlan</code>, emits
+deterministic Markdown, optionally enriches with a compact or deep writer,
+validates, optionally renders HTML with MDWeb, and finalizes. Nothing in
+that sentence is optional conceptually. Flags only skip enrichment or HTML.
+They do not skip structure.</p>
+<h2 id="from-apimodel-to-pageplan">8.2 From <code>ApiModel</code> to <code>PagePlan</code></h2>
+<p><code>PagePlanner.plan</code> accepts an <code>ApiModel</code> and returns a <code>PagePlan</code> without
+touching disk. It creates a root index, a language index for each language
+present, a module page for each module, and a type page for each type.
+Paths look like <code>index.md</code>, <code>python/index.md</code>,
+<code>python/python_toy.calculator.ops/index.md</code>, and
+<code>python/python_toy.calculator.ops/types/Calculator.md</code>, with slugs
+produced by the same safety rules <code>MarkdownSiteBuilder</code> uses.</p>
+<p>Open <code>application/services/page_planner.py</code>. The planner is a Builder in
+the sense of Chapter 6: it accumulates <code>PlannedPage</code> objects, increments
+<code>order</code>, and returns a <code>PagePlan</code>.</p>
+<pre><code class="language-python">def plan(self, api_model: ApiModel, site_title: str | None = None) -&gt; PagePlan:
+title = site_title or f&quot;{api_model.project_name} API Reference&quot;
+pages: list[PlannedPage] = []
+order = 0
+
+pages.append(
+    PlannedPage(
+        page_id=&quot;index&quot;,
+        kind=PageKind.INDEX,
+        title=title,
+        relative_path=&quot;index.md&quot;,
+        order=order,
+        outline=[&quot;Overview&quot;, &quot;Languages&quot;, &quot;Modules&quot;],
+    )
+)
+order += 1
+# ... language, module, type pages ...
+return PagePlan(pages=pages, site_title=title)
+</code></pre>
+<p>That slug sharing is not cosmetic. If the planner encodes a path the
+emitter does not use, validators report missing files and repair becomes a
+mess. Planning is deterministic because the sitemap is not a creative act.
+Letting a model invent pages would make links drift every run.</p>
+<p>Outlines on planned pages describe the intended headings. The root outline
+is <code>[&quot;Overview&quot;, &quot;Languages&quot;, &quot;Modules&quot;]</code>. Module outlines are
+<code>[&quot;Types&quot;, &quot;Functions&quot;]</code>. Type outlines are
+<code>[&quot;Summary&quot;, &quot;Properties&quot;, &quot;Members&quot;]</code>. Compact and deep writers may
+enrich wording inside that shape; they should not freelance a second
+information architecture.</p>
+<p><code>page_id</code> values are stable keys: <code>&quot;index&quot;</code>, <code>f&quot;lang:{language.value}&quot;</code>,
+<code>f&quot;module:{module.qualified_name}&quot;</code>, <code>f&quot;type:{api_type.qualified_name}&quot;</code>.
+<code>PagePlan.by_id</code> looks them up. Tools do not currently use <code>by_id</code>; they
+list pages as JSON. The ids exist so a future repair tool can name a page
+without a path.</p>
+<p>Language pages use <code>relative_path=f&quot;{language.value}/index.md&quot;</code>. Module
+pages nest under the language and a slug of the qualified name. Type
+pages nest under <code>types/{api_type.name}.md</code>. Using <code>api_type.name</code> rather
+than the full qualified name keeps filenames short. Two types with the
+same short name in one module would collide. Python rarely has that. If
+you document inner classes later, change this encoding on planner <em>and</em>
+emitter together.</p>
+<p><code>_safe_slug</code> replaces <code>::</code>, <code>/</code>, <code>\</code>, and spaces:</p>
+<pre><code class="language-python">def _safe_slug(value: str) -&gt; str:
+return (
+    value.replace(&quot;::&quot;, &quot;.&quot;)
+    .replace(&quot;/&quot;, &quot;.&quot;)
+    .replace(&quot;\\&quot;, &quot;.&quot;)
+    .replace(&quot; &quot;, &quot;_&quot;)
+)
+</code></pre>
+<p>C++ <code>lightdocbot::samples</code> becomes <code>lightdocbot.samples</code>. Python names
+already use dots. The helper is duplicated on <code>MarkdownSiteBuilder</code>.
+Treat the duplication as a pairing invariant, not as DRY homework.</p>
+<p>Site title comes from the argument, which the pipeline fills with
+<code>request.site_title or self._settings.mdweb.site_title</code>. If both are
+unset, settings default to <code>&quot;API Reference&quot;</code>. The planner’s own fallback
+<code>f&quot;{api_model.project_name} API Reference&quot;</code> applies when callers pass
+<code>None</code> and do not go through that node logic — tests often pass an
+explicit title such as <code>&quot;Python Toy API&quot;</code>.</p>
+<p><code>api_model.languages</code> drives language page creation, not
+<code>{m.language for m in modules}</code>. Languages that scanned but failed to
+parse can still get an empty language index. Modules are filtered with
+<code>m.language is language</code>. Empty language pages still validate if they
+have front matter and a heading, which the emitter will provide.</p>
+<h2 id="planned-page-fields-you-should-not-ignore">8.3 Planned page fields you should not ignore</h2>
+<p><code>PlannedPage</code> in <code>core/models/pages.py</code> is the sitemap row:</p>
+<pre><code class="language-python">class PlannedPage(BaseModel):
+page_id: str
+kind: PageKind
+title: str
+relative_path: str
+order: int = 0
+language: Language | None = None
+module_qualified_name: str | None = None
+type_qualified_name: str | None = None
+outline: list[str] = Field(default_factory=list)
+symbol_refs: list[str] = Field(default_factory=list)
+</code></pre>
+<p><code>order</code> becomes YAML <code>order:</code> for MDWeb. Root is 0. Everything else
+increments. Do not sort pages by title later or MDWeb navigation will
+reshuffle.</p>
+<p><code>module_qualified_name</code> and <code>type_qualified_name</code> are how the emitter
+and compact writer look up symbols. If those strings do not match
+<code>ApiModule.qualified_name</code> / <code>ApiType.qualified_name</code> exactly, the
+emitter writes <code>_Module not found._</code> or <code>_Type not found._</code> and the
+compact writer sends <code>(none)</code> as symbol facts. Hyphen versus underscore
+in a name is enough to miss. Never “pretty” a qualified name in the
+planner.</p>
+<p><code>symbol_refs</code> currently lists the module or type qualified name. Deep
+tools do not read this field; they have <code>get_symbol</code>. The field is a
+hook for a future “which symbols belong on this page” tool. Leave it
+filled.</p>
+<h2 id="deterministic-markdown-baseline">8.4 Deterministic Markdown baseline</h2>
+<p><code>MarkdownSiteBuilder.emit_deterministic</code> writes every planned page.
+Front matter includes <code>title</code> and <code>order</code>. Body content includes
+headings, signatures, parameter tables, return notes when available, and
+docstrings harvested by parsers. Relative <code>.md</code> links connect indexes to
+modules and types.</p>
+<p>This baseline is the documentation product under <code>--skip-llm</code>. It is also
+the substrate under compact and deep enrichment.
+<code>DocumentationWriterAgent.write_site</code> always emits it first. If you
+implement only one writing feature in your own agent, implement this
+one. Offline usefulness is the difference between a documentation system
+and a demo that dies when the VPN drops.</p>
+<p>The port names the three emission verbs:</p>
+<pre><code class="language-python">class IMarkdownEmitter(ABC):
+def emit_scaffold(self, plan: PagePlan, output_dir: Path) -&gt; list[Path]: ...
+def write_page(self, output_dir: Path, relative_path: str, content: str) -&gt; Path: ...
+def emit_deterministic(self, api_model: ApiModel, plan: PagePlan, output_dir: Path) -&gt; list[Path]: ...
+</code></pre>
+<p><code>write_page</code> is the atomic primitive. It creates parent directories and
+writes UTF-8 text. Compact writer, deep <code>write_page</code> tool, scaffold, and
+deterministic emit all go through it. That is how you keep one encoding
+and one path policy.</p>
+<p><code>emit_scaffold</code> writes placeholders: front matter, a title heading, and
+<code>_This page will be filled by LightDocBot._</code> plus an outline list. The
+production path does not use scaffold. Deterministic emit fills real
+content. Scaffold exists for experiments and for a future “plan first,
+fill later” mode. Do not confuse the two when reading tests:
+<code>test_deterministic_markdown_validates</code> calls <code>emit_deterministic</code>.</p>
+<p>Front matter helper:</p>
+<pre><code class="language-python">def _front_matter(title: str, order: int) -&gt; str:
+return f&quot;---\ntitle: {title}\norder: {order}\n---\n\n&quot;
+</code></pre>
+<p>There is no YAML library here. Titles that contain colons could confuse
+strict YAML parsers. Toy titles do not. If you document a type named
+<code>Foo: Bar</code>, you will want quoting. Today’s builder does not quote.</p>
+<h3 id="index-rendering">8.4.1 Index rendering</h3>
+<p>For <code>PageKind.INDEX</code> the emitter writes a heading, a one-line project
+sentence, a Languages list linking to <code>./{language.value}/index.md</code>, and
+a Modules list linking to
+<code>./{language}/{slug}/index.md</code>.</p>
+<p>On <code>python_toy</code> with <code>project_name=&quot;python_toy&quot;</code> you should see a link
+to <code>./python/index.md</code> and a module link whose slug is the qualified
+name of <code>ops.py</code>’s module after the samples heuristic.</p>
+<h3 id="language-index-rendering">8.4.2 Language index rendering</h3>
+<p>For <code>PageKind.LANGUAGE</code> the emitter writes <code># Python API</code> (title-cased
+enum value) and a bullet per module of that language, linking
+<code>./{slug}/index.md</code> — relative to the language directory, not the site
+root. That relative discipline is why validators can resolve links
+without a special case for language pages.</p>
+<h3 id="module-rendering">8.4.3 Module rendering</h3>
+<p><code>_format_module</code> writes the module name heading, language, qualified
+name, docstring, a Types list linking to <code>./types/{name}.md</code>, and a
+Functions section that inlines <code>_format_function</code> for each free
+function. On <code>ops.py</code> you get <code>add</code> and <code>divide</code> here, not on the
+<code>Calculator</code> page.</p>
+<h3 id="type-rendering">8.4.4 Type rendering</h3>
+<p><code>_format_type</code> writes kind, qualified name, docstring, bases, a
+Properties list, and a Members section of formatted methods. Properties
+are bullets: name, optional type, optional doc. Methods get the full
+function treatment including parameter tables.</p>
+<h3 id="function-rendering">8.4.5 Function rendering</h3>
+<pre><code class="language-python">def _format_function(func: ApiFunction) -&gt; str:
+parts = [f&quot;### `{func.name}`&quot;, &quot;&quot;]
+if func.signature:
+    parts.extend([f&quot;```text\n{func.signature}\n```&quot;, &quot;&quot;])
+if func.doc:
+    parts.extend([func.doc.strip(), &quot;&quot;])
+parts.extend([&quot;**Parameters**&quot;, &quot;&quot;, _format_params(func), &quot;&quot;])
+if func.return_type:
+    parts.extend([f&quot;**Returns:** `{func.return_type}`&quot;, &quot;&quot;])
+return &quot;\n&quot;.join(parts)
+</code></pre>
+<p>Parameter tables always appear, even when <code>_None_</code>. That consistency is
+easier to validate by eye than optional sections that disappear.</p>
+<p>Signatures sit in <code>```text</code> fences, not <code>python</code> fences, because C# and
+C++ signatures are not Python. The compact writer is told to keep
+signatures accurate. A model that rewrites the fence as <code>python</code> is
+usually still valid Markdown; a model that rewrites the signature is
+not.</p>
+<p>Missing symbols render as <code>_Module not found._</code> or <code>_Type not found._</code>.
+If you see those on a skip-llm run, the planner and model have drifted.
+Do not ask the LLM to invent the missing type.</p>
+<h2 id="compact-enrichment-loop">8.5 Compact enrichment loop</h2>
+<p>Compact mode, implemented in <code>CompactPageWriter</code>, walks planned pages one
+by one. For each page it loads the baseline draft, builds a JSON fact
+block for the relevant symbols, truncates according to
+<code>max_context_chars</code>, and invokes the chat model with a short system
+message plus a human message that demands a full Markdown page.
+Normalization strips code fences, restores front matter if the model
+dropped it, requires a <code>#</code> heading, and writes through the emitter only
+when content changed.</p>
+<p>Failures are local. One bad page logs a warning and leaves the baseline
+in place. The site continues. That is how small local models remain
+viable: bounded context, no tool schemas, no multi-turn history tax, and
+a deterministic floor under every call.</p>
+<p>Context selection is kind-aware:</p>
+<ul>
+<li>Type pages dump that type’s JSON.</li>
+<li>Module pages dump a slimmed module JSON (methods and properties cut to
+eight each per nested type) to save tokens.</li>
+<li>Language pages dump qualified names, one per line.</li>
+<li>Index pages dump <code>- {language}: {qualified_name}</code> lines.</li>
+<li>Anything else dumps an empty string.</li>
+</ul>
+<p>Truncation appends <code>\n...[truncated]...</code> after <code>limit - 20</code> characters.
+Default <code>max_context_chars</code> is 3500 in <code>AgentSettings</code>. The draft is
+also capped by the same limit in <code>_build_prompt</code>. A large baseline page
+plus a large JSON block can still overflow a 4096-token model once the
+chat template and completion budget (<code>max_tokens: 512</code>) sit in the same
+window. If overflows continue, lower <code>max_context_chars</code> before you
+raise ambition.</p>
+<p>The human prompt shape is fixed:</p>
+<pre><code class="language-text">Improve this API reference page ({kind}: {title}).
+Add a short summary where helpful. Keep links and front matter.
+
+## Symbol facts
+{context}
+
+## Current Markdown
+{draft}
+</code></pre>
+<p><code>_normalize_output</code> is the quality gate the model does not get to skip.
+Empty content becomes <code>None</code> (no write). Leading <code>```markdown</code> fences
+are stripped. Missing front matter is copied from the draft or
+synthesized from <code>page.title</code> and <code>page.order</code>. Missing <code># </code> heading
+rejects the whole page. A trailing newline is ensured.</p>
+<p><code>_message_text</code> reads <code>response.content</code> as a string or as a list of
+text parts. If that is empty, it looks in <code>additional_kwargs</code> for
+<code>reasoning_content</code> or <code>reasoning</code>. That fallback exists because some
+local thinking models put prose in the reasoning channel. The better
+fix is <code>disable_thinking: true</code> so completions land in <code>content</code>. The
+fallback is a last resort, not a product strategy.</p>
+<p><code>tests/test_compact_writer.py</code> uses a <code>_FakeProvider</code> whose chat model
+returns a tiny improved page. It asserts <code>updated &gt; 0</code> and that
+<code>index.md</code> contains <code>Improved summary</code>. That test never starts llama.cpp.
+When you change normalization, this is the test that should fail.</p>
+<h2 id="deep-write-and-repair-as-an-optional-path">8.6 Deep write and repair as an optional path</h2>
+<p>Deep mode builds a <code>DocumentationToolset</code>, creates a deep or react agent
+with <code>DOC_WRITER_SYSTEM_PROMPT</code>, and invokes a write instruction that
+tells the agent to work through planned pages using tools. On create or
+invoke failure, the write path falls back to compact. Repair mode feeds
+validator error strings into a repair instruction. Deep repair failures
+re-emit deterministic pages; compact repair re-emits and re-enriches.</p>
+<p>Use deep mode when the host context is large enough to hold tools and
+history. Keep compact as the default for local-first deployments. Never
+make deep mode the only path that can produce docs.</p>
+<p>The write instruction from <code>prompts.py</code>:</p>
+<pre><code class="language-python">f&quot;Write API reference Markdown for project '{project_name}'.\n&quot;
+f&quot;There are {page_count} planned pages under {markdown_dir}.\n&quot;
+&quot;Use list_planned_pages, then for each page call get_symbol / list_modules &quot;
+&quot;as needed and write_page with complete Markdown including front matter.\n&quot;
+&quot;Start with index.md, then language indexes, modules, and types.&quot;
+</code></pre>
+<p>The system prompt forbids invented APIs, demands YAML front matter,
+relative links, and accurate signatures. Rule 6 says that when asked to
+repair, fix only what is broken.</p>
+<p>Tools, again, because generation depends on them:</p>
+<ul>
+<li><code>list_modules</code> — compact JSON inventory</li>
+<li><code>get_symbol</code> — module or type JSON, or <code>{&quot;error&quot;: ...}</code></li>
+<li><code>list_planned_pages</code> — sitemap rows</li>
+<li><code>read_page</code> — raw Markdown or JSON error</li>
+<li><code>write_page</code> — emitter write, JSON <code>{&quot;ok&quot;: true, &quot;path&quot;: ...}</code></li>
+</ul>
+<p>The agent cannot dump the whole repository. It cannot run shell
+commands. Observation outnumbers mutation four to one.</p>
+<p><code>read_page</code> returning raw Markdown on success and JSON on error is an
+awkward edge. A future cleanup could unify those shapes. For now, the
+unevenness reminds you that tool ergonomics are part of agent quality.</p>
+<p>Deep mode still emits deterministic Markdown first. The agent is
+improving pages, not creating a sitemap. If it writes a path that is not
+planned, the validator will not require that file, but it also will not
+delete it. Keep the agent on planned paths. The instruction says to use
+<code>list_planned_pages</code>.</p>
+<h2 id="validation-rules-and-repair-triggers">8.7 Validation rules and repair triggers</h2>
+<p><code>MarkdownSiteValidator</code> checks that each planned relative path exists
+under the Markdown directory, that files are non-empty, that YAML front
+matter contains a title, that a Markdown heading exists, and that
+relative <code>.md</code> links resolve without escaping the site root. HTTP and
+mailto links are ignored. Hash-only links are ignored. Non-<code>.md</code> links
+are ignored.</p>
+<p>When errors exist and write attempts remain within <code>max_write_retries</code>,
+<code>validate_markdown</code> asks the writer to repair and validates again inside
+the same node. Leftover errors enter finalize and can mark the job
+<code>FAILED</code> even if HTML generation still ran. Strict status reporting
+keeps quality visible in CLI exit codes and API JSON alike.</p>
+<p>Write validator messages as if a repair agent will read them. Specific
+paths and missing headings are actionable. Vague disappointment is not.
+The current messages already follow that rule:</p>
+<ul>
+<li><code>Markdown directory does not exist: {path}</code></li>
+<li><code>Missing planned page: {relative_path}</code></li>
+<li><code>Empty page: {relative_path}</code></li>
+<li><code>Missing YAML front matter: {relative_path}</code></li>
+<li><code>Missing heading: {relative_path}</code></li>
+<li><code>Link escapes site root in {relative_path}: {target}</code></li>
+<li><code>Broken link in {relative_path}: {target}</code></li>
+</ul>
+<p>Front matter detection uses a regex that requires a <code>title:</code> line inside
+a <code>---</code> pair. A page with <code>---</code> fences but no title still errors.
+Heading detection is the substring <code>&quot;# &quot;</code>. An ATX heading without a
+space, or a Setext heading of <code>===</code>, will not count. The deterministic
+emitter always writes <code># {title}</code> or <code># {name}</code>, so skip-llm sites pass.
+A model that writes <code>## Overview</code> only, without an H1, fails this check.
+Normalization in compact mode rejects pages without <code>&quot;# &quot;</code> before they
+hit disk; deep mode can still write a page that fails and then repair.</p>
+<p>Link resolution: <code>(path.parent / clean).resolve()</code> then
+<code>relative_to(markdown_dir.resolve())</code>. <code>../</code> that stays inside the site
+is allowed. <code>../</code> that leaves the site is an error even if the file
+exists. That is how you stop a model from linking to <code>/etc/passwd.md</code>
+as a joke that becomes a validator skip.</p>
+<p><code>tests/test_markdown.py</code> is the golden path: scan python_toy, build,
+plan with title <code>&quot;Python Toy API&quot;</code>, emit deterministic, validate,
+assert <code>errors == []</code>, assert <code>index.md</code> starts with <code>---</code> and contains
+<code>title:</code>.</p>
+<h2 id="mdweb-html-and-artifact-layout">8.8 MDWeb HTML and artifact layout</h2>
+<p>Unless <code>skip_html</code> is set, <code>render_html</code> calls <code>MdWebCliAdapter.generate</code>
+with the Markdown directory, HTML output directory, and site title.
+Optional theme and footer settings append when files exist. The
+adapter’s timeout (120 seconds) and error surfacing matter in CI, where
+hung generators look like frozen pipelines.</p>
+<p>Treat Markdown as the auditable artifact and HTML as a projection.
+Operators should be able to review <code>index.md</code> and understand the site
+before opening a browser. If root links are wrong, HTML navigation will
+usually be wrong too.</p>
+<p>The adapter resolves the CLI from a configured path or <code>PATH</code>:</p>
+<pre><code class="language-python">def _resolve_cli(self) -&gt; Path:
+configured = Path(self._settings.cli_path)
+if configured.exists():
+    return configured
+which = shutil.which(str(configured))
+if which:
+    return Path(which)
+raise FileNotFoundError(...)
+</code></pre>
+<p>Default <code>cli_path</code> is the bare command <code>mdweb</code>. Local machines often set
+a repo-relative path in <code>config/local.yaml</code> such as
+<code>../MDWeb/src/MDWeb.Cli/bin/Debug/net10.0/mdweb</code>. The error message
+tells operators about <code>local.yaml.example</code> and
+<code>LIGHTDOCBOT_MDWEB_CLI</code>. That is adapter-layer UX, as Chapter 6
+promised.</p>
+<p>The command vector is:</p>
+<pre><code class="language-text">mdweb --source &lt;markdown_dir&gt; --output &lt;html_dir&gt; --title &lt;title&gt;
+[--theme &lt;theme_path&gt;] [--footer &lt;html&gt;]
+</code></pre>
+<p>Theme is appended only if the path exists. A stale theme path is skipped
+rather than failing the job. Footer is appended if the settings string
+is truthy. Default footer is <code>&lt;p&gt;Generated by LightDocBot&lt;/p&gt;</code>.</p>
+<p>Non-zero exit becomes <code>RuntimeError</code> with stderr or stdout. Timeout
+becomes <code>RuntimeError</code> naming 120s and the command. Those exceptions
+can escape the render node and become the orchestrator’s failed
+<code>DocJobResult</code>. Markdown remains on disk. Re-run with <code>--skip-html</code> to
+separate MDWeb failure from documentation failure.</p>
+<p><code>render_html</code> respects <code>request.skip_html</code> by returning
+<code>{&quot;html_dir&quot;: None}</code> without calling the adapter. Finalize then stores
+<code>html_dir=None</code> on the result.</p>
+<h2 id="default-directories-and-who-wins">8.9 Default directories and who wins</h2>
+<p><code>OutputSettings</code> defaults <code>markdown_dir</code> to <code>docs_out/markdown</code> and
+<code>html_dir</code> to <code>docs_out/html</code>. The write node resolves
+<code>request.markdown_dir or self._settings.output.markdown_dir</code>. The render
+node does the same for HTML. CLI flags <code>--markdown-dir</code> / <code>--html-dir</code>
+populate the request. If you omit them, artifacts land under
+<code>docs_out/</code> relative to the process working directory, not necessarily
+relative to the source root.</p>
+<p>For the python_toy walkthrough below, always pass explicit output
+directories so you do not pollute the repo. Tests use <code>tmp_path</code>. You
+should too, or use a disposable folder you are willing to delete.</p>
+<h2 id="end-to-end-walkthrough-on-samplespython_toy">8.10 End-to-end walkthrough on <code>samples/python_toy</code></h2>
+<p>The rest of this chapter is a laboratory. Work in order. If a step
+fails, stop and fix that layer before continuing. The point is to
+separate parser bugs, planner bugs, emitter bugs, validator bugs, MDWeb
+bugs, and model bugs.</p>
+<p>Assume the repository root is your current working directory. The toy
+lives at <code>samples/python_toy</code>.</p>
+<h3 id="step-1-read-the-source-you-are-about-to-document">Step 1 — Read the source you are about to document</h3>
+<p>Open <code>samples/python_toy/calculator/ops.py</code> and
+<code>samples/python_toy/calculator/__init__.py</code>. You should be able to list
+from memory: module docstring on <code>ops.py</code>, functions <code>add</code> and
+<code>divide</code>, class <code>Calculator</code> with <code>__init__</code>, property <code>value</code>, methods
+<code>add</code> and <code>reset</code>. <code>__init__.py</code> re-exports those names.</p>
+<p>If you cannot list those symbols, the rest of the walkthrough will feel
+like magic. Write them on paper.</p>
+<h3 id="step-2-confirm-fixtures-match-the-tree">Step 2 — Confirm fixtures match the tree</h3>
+<p>Open <code>tests/conftest.py</code>. <code>python_toy</code> is <code>SAMPLES / &quot;python_toy&quot;</code>.
+<code>SAMPLES</code> is <code>repo_root / &quot;samples&quot;</code>. There is no extra nesting. If your
+checkout moved samples, tests and this walkthrough both break.</p>
+<h3 id="step-3-scan-the-tree-without-the-graph">Step 3 — Scan the tree without the graph</h3>
+<p>Construct a <code>ProjectScanner()</code> (default settings) and call
+<code>scan(python_toy_path)</code>. You should get <code>file_count &gt;= 2</code>,
+<code>Language.PYTHON</code> in <code>languages</code>, and at least one relative path ending
+in <code>ops.py</code>. <code>__init__.py</code> should also appear because <code>.py</code> is included.</p>
+<p>Confirm excluded directories did not swallow the package. There is no
+<code>.venv</code> inside the toy. <code>skipped_dirs</code> should be empty or unrelated.</p>
+<p>If <code>ops.py</code> is missing, you are scanning the wrong path.</p>
+<h3 id="step-4-parse-ops.py-in-isolation">Step 4 — Parse <code>ops.py</code> in isolation</h3>
+<p>Run the same assertions as <code>test_python_parser_extracts_calculator</code>:
+one module, functions <code>add</code> and <code>divide</code>, type <code>Calculator</code>, methods
+<code>add</code> and <code>__init__</code>, property <code>value</code>. Print <code>module.qualified_name</code>.
+Because of the <code>samples</code> heuristic, expect a name that starts after
+<code>samples/</code>, typically <code>python_toy.calculator.ops</code>.</p>
+<p>Print <code>Calculator.qualified_name</code>. Expect
+<code>python_toy.calculator.ops.Calculator</code>.</p>
+<p>Print <code>add.signature</code>. Expect a <code>def add(...)</code> string with floats.</p>
+<p>If <code>value</code> is missing, you broke property detection. If <code>add</code> appears
+twice as a function and a method, that is correct: two different
+symbols.</p>
+<h3 id="step-5-parse_init_.py-in-isolation">Step 5 — Parse <code>__init__.py</code> in isolation</h3>
+<p>You should get a module with a docstring and no (or few) functions.
+<code>__all__</code> might appear as a field. Note it. This file will become a
+second module in the merged model, with a different qualified name
+(<code>python_toy.calculator</code>). The site will have more than one module page.
+That surprises people who thought “the toy is one module.”</p>
+<h3 id="step-6-build-the-apimodel">Step 6 — Build the <code>ApiModel</code></h3>
+<p><code>ApiModelBuilder(ParserRegistry.with_defaults()).build(scan, &quot;python_toy&quot;)</code>. Print <code>project_name</code> (should be <code>python_toy</code>),
+<code>languages</code> (python), <code>len(modules)</code> (at least two if both py files
+parsed), <code>len(list(api_model.iter_types()))</code> (at least one,
+<code>Calculator</code>).</p>
+<p>Call <code>api_model.find_type</code> with the qualified name from Step 4. If you
+pass <code>&quot;Calculator&quot;</code> only, you get <code>None</code>. Qualified names are not short
+names. Compact writer and emitter use qualified names from the plan.</p>
+<h3 id="step-7-plan-pages-and-list-every-relative_path">Step 7 — Plan pages and list every <code>relative_path</code></h3>
+<p><code>PagePlanner().plan(api_model, site_title=&quot;Python Toy API&quot;)</code>. Print
+every <code>page.relative_path</code>, <code>page.kind</code>, <code>page.order</code>, and
+<code>page.page_id</code>.</p>
+<p>You should see:</p>
+<ul>
+<li><code>index.md</code> — INDEX — order 0</li>
+<li><code>python/index.md</code> — LANGUAGE</li>
+<li>one MODULE page per module, under <code>python/{slug}/index.md</code></li>
+<li>one TYPE page <code>python/{slug}/types/Calculator.md</code> for the ops module</li>
+</ul>
+<p>Count <code>len(plan.pages)</code>. The orchestrator test only asserts
+<code>page_count &gt; 0</code>. You should know the exact number for your tree. If
+<code>__init__.py</code> produced a module, it has a page even if it has no types.</p>
+<p>Confirm module <code>relative_path</code> uses <code>_safe_slug(qualified_name)</code>. If you
+hand-compute a different slug, stop and fix your understanding before
+emitting.</p>
+<h3 id="step-8-emit-deterministic-markdown-into-a-temporary-directory">Step 8 — Emit deterministic Markdown into a temporary directory</h3>
+<p><code>MarkdownSiteBuilder().emit_deterministic(api_model, plan, tmp / &quot;md&quot;)</code>.
+List files recursively. Every planned relative path should exist.</p>
+<p>Open <code>index.md</code> first. It should start with:</p>
+<pre><code class="language-yaml">---
+title: Python Toy API
+order: 0
+---
+</code></pre>
+<p>Then an H1, a sentence containing <code>python_toy</code>, a Languages list, and a
+Modules list.</p>
+<p>Open <code>python/index.md</code>. You should see module links.</p>
+<p>Open the <code>Calculator</code> type page. You should see <strong>Kind:</strong> <code>class</code>, a
+qualified name, the class docstring “Stateful calculator that tracks the
+last result.”, a Properties bullet for <code>value</code>, and Members for
+<code>__init__</code>, <code>add</code>, and <code>reset</code> with parameter tables.</p>
+<p>Open the <code>ops</code> module page. You should see <code>add</code> and <code>divide</code> with their
+docstrings, including <code>divide</code>’s Raises section because that text is
+part of the function docstring harvested by <code>ast.get_docstring</code>.</p>
+<p>If signatures are missing, the parser did not fill <code>signature</code>. If
+parameter tables say <code>_None_</code> for <code>add</code>, the parser dropped parameters.</p>
+<h3 id="step-9-validate-the-temporary-site">Step 9 — Validate the temporary site</h3>
+<p><code>MarkdownSiteValidator().validate(tmp / &quot;md&quot;, plan)</code> must return <code>[]</code>.
+If it does not, read each error. Missing page means emit skipped a plan
+row. Broken link means slug mismatch between planner and emitter.
+Missing heading means a render branch returned something without <code># </code>.</p>
+<p>This step is <code>test_deterministic_markdown_validates</code>. If that test
+passes in pytest and your manual run fails, your paths differ.</p>
+<h3 id="step-10-run-the-real-cli-with-skip-flags">Step 10 — Run the real CLI with skip flags</h3>
+<p>From the repo root, invoke the Typer app the way operators do. The
+package entry is <code>lightdocbot</code> if installed, or <code>python -m lightdocbot</code>
+depending on your environment. Pass:</p>
+<ul>
+<li>source: <code>samples/python_toy</code></li>
+<li><code>--markdown-dir</code> to a disposable folder</li>
+<li><code>--name python_toy</code></li>
+<li><code>--title &quot;Python Toy API&quot;</code></li>
+<li><code>--skip-llm</code></li>
+<li><code>--skip-html</code></li>
+</ul>
+<p>The CLI builds <code>DocJobRequest</code> and calls <code>orchestrator.run</code>. Rich
+prints a table with job_id, status, project, languages, modules, types,
+pages, markdown path, html path, message.</p>
+<p>Expect <code>status</code> succeeded, <code>languages</code> containing <code>python</code>,
+<code>modules</code> &gt; 0, <code>types</code> &gt; 0, <code>pages</code> matching Step 7, html cell empty,
+errors absent. If status is failed, print the errors list. Do not enable
+the model yet.</p>
+<p>Compare <code>page_count</code> in the table to <code>len(plan.pages)</code> from Step 7. They
+should match. If the table’s module_count is less than the number of
+module pages, you are counting types versus modules; the table has both
+rows.</p>
+<h3 id="step-11-diff-cli-output-against-the-laboratory-folder">Step 11 — Diff CLI output against the laboratory folder</h3>
+<p>The CLI’s markdown dir should contain the same relative paths as Step 8.
+<code>index.md</code> titles might differ if you omitted <code>--title</code> and settings
+supplied <code>API Reference</code>. That is a useful experiment: run once without
+<code>--title</code> and see <code>mdweb.site_title</code> win inside <code>plan_pages</code>.</p>
+<h3 id="step-12-exercise-the-http-surface-on-the-same-toy">Step 12 — Exercise the HTTP surface on the same toy</h3>
+<p><code>tests/test_api.py</code> already does this. Mentally replay it: <code>create_app</code>
+with a container, <code>GET /health</code> returns <code>ok</code>, <code>GET /config</code> returns
+<code>llm_mode</code> local, <code>POST /generate</code> with JSON
+<code>source_root</code>, <code>markdown_dir</code>, <code>skip_html</code>, <code>skip_llm</code>,
+<code>project_name: python_toy</code> returns <code>status: succeeded</code> and
+<code>page_count &gt; 0</code>.</p>
+<p>Notice the HTTP schema uses strings for paths. The route resolves them
+and checks <code>source.is_dir()</code>. A typo in <code>source_root</code> is HTTP 400, not
+a failed job.</p>
+<p>CLI and HTTP must not diverge on skip-llm success. If they do, the
+facade is no longer the single verb.</p>
+<h3 id="step-13-mixed-language-reminder-optional-but-clarifying">Step 13 — Mixed-language reminder (optional but clarifying)</h3>
+<p><code>test_orchestrator_multi_language_tree</code> copies <code>ops.py</code> and
+<code>Calculator.cs</code> into one temp root and generates skip-llm docs. Languages
+should include <code>python</code> and <code>csharp</code>. Index.md should link to both
+<code>./python/index.md</code> and <code>./csharp/index.md</code>. You do not need this to
+finish python_toy, but it proves the planner loops languages from the
+scan, not from a hardcoded Python assumption.</p>
+<h3 id="step-14-add-html-when-mdweb-is-installed">Step 14 — Add HTML when MDWeb is installed</h3>
+<p>Remove <code>--skip-html</code>. Set <code>mdweb.cli_path</code> in <code>config/local.yaml</code> if
+<code>mdweb</code> is not on <code>PATH</code>. Pass <code>--html-dir</code> to a disposable folder.</p>
+<p>On success the Rich table’s html cell is a path. Open the generated
+<code>index.html</code> (or whatever MDWeb emits as the home page) in a browser.
+Confirm navigation reaches the Calculator page. Confirm the footer
+contains <code>Generated by LightDocBot</code> if you left the default footer.</p>
+<p>If MDWeb is missing, the job fails at render with a <code>FileNotFoundError</code>
+message about <code>local.yaml</code>. Markdown from the write node should still
+exist. That is the “HTML is a projection” lesson in operational form.</p>
+<p>If MDWeb hangs, wait for the 120s timeout. Then fix the CLI, do not
+raise the timeout in a hurry. Hung generators in CI are worse than hard
+failures.</p>
+<h3 id="step-15-only-then-enable-llm-enrichment">Step 15 — Only then enable LLM enrichment</h3>
+<p>Start your local OpenAI-compatible server. <code>curl</code> <code>GET /v1/models</code> and
+copy the real model id into <code>config/local.yaml</code> under <code>llm.local.model</code>.
+Keep <code>base_url</code> at <code>http://127.0.0.1:8080/v1</code> or your actual root
+ending in <code>/v1</code>. Set <code>disable_thinking: true</code> if you are serving a
+Qwen-style thinking GGUF. Keep <code>writer_mode: compact</code>. Keep
+<code>max_tokens: 512</code> until you have evidence you need more.</p>
+<p>Run generate on python_toy without <code>--skip-llm</code>, still with explicit
+markdown and html dirs (html still skippable). Watch logs for
+<code>Compact writer updated {relative_path}</code> versus
+<code>Compact writer skipped {relative_path}</code>.</p>
+<p>Open <code>index.md</code> after the run. You should still have front matter and
+an H1. You may have an extra summary sentence. Links to language and
+module pages must still resolve. If the model dropped links, validation
+may fail and repair may re-emit baseline plus compact again.</p>
+<p>Compare a type page’s signature fence to the skip-llm version. They
+must match except for surrounding prose. If <code>def add</code> became
+<code>def subtract</code>, you have a prompt or model failure. Re-run skip-llm to
+prove the parser still knows <code>add</code>.</p>
+<h3 id="step-16-force-a-compact-skip-and-confirm-the-floor">Step 16 — Force a compact skip and confirm the floor</h3>
+<p>Point <code>base_url</code> at a closed port, or set an absurd <code>model</code> id. Run
+without skip-llm. Compact calls should warn and skip pages. The site
+should still validate from the baseline. <code>used_llm</code> may be false.
+Status may still succeed. That is the product working.</p>
+<p>Do not confuse this with MDWeb missing: that fails the job at render
+unless you skipped HTML.</p>
+<h3 id="step-17-read-write_attempts-mentally-during-a-failed-validation">Step 17 — Read <code>write_attempts</code> mentally during a failed validation</h3>
+<p>You cannot see <code>write_attempts</code> in the Rich table. You infer it. First
+write sets attempts to 1. Validate may repair because <code>1 &lt;= max_write_retries</code>
+(default 2). After repair, validate again. <code>route_after_validate</code> will
+not loop because attempts is not <code>&lt; 1</code>. Finalize collects leftover
+errors.</p>
+<p>If you need to see it, add a log line in <code>validate_markdown</code> temporarily,
+then remove it. Do not add it as a feature without putting it on
+<code>DocJobResult</code>.</p>
+<h3 id="step-18-stop-and-name-the-bug-class">Step 18 — Stop and name the bug class</h3>
+<p>When something is wrong, name one of:</p>
+<ul>
+<li>scan miss (file not in <code>ProjectScanResult</code>)</li>
+<li>parse miss (symbol absent from <code>ApiModel</code>)</li>
+<li>merge duplicate (symbol listed twice)</li>
+<li>plan miss (no <code>PlannedPage</code> for a type you parsed)</li>
+<li>emit miss (file missing or <code>_Type not found._</code>)</li>
+<li>validate fail (message list)</li>
+<li>compact skip (log warning, baseline remains)</li>
+<li>compact lie (signature changed)</li>
+<li>deep overflow (context errors, fallback to compact)</li>
+<li>MDWeb fail (render exception)</li>
+<li>config miss (wrong model id, thinking channel empty)</li>
+</ul>
+<p>This walkthrough is the rehearsal you want every teammate to perform
+before changing prompts. Prompts are Step 15, not Step 1.</p>
+<h2 id="what-python_toy-pages-should-teach-you">8.11 What python_toy pages should teach you</h2>
+<p>The index page teaches that project_name flows from the request into
+<code>ApiModel.project_name</code> into a sentence in Markdown.</p>
+<p>The language page teaches that <code>Language.PYTHON</code> becomes the directory
+<code>python</code> and the heading <code>Python API</code>.</p>
+<p>The ops module page teaches that free functions live with the module,
+and that <code>divide</code>’s multi-line docstring including <code>Raises:</code> is
+structure harvested from source, not prose invented by a model.</p>
+<p>The Calculator page teaches that <code>__init__</code> is a constructor kind in the
+model but still formatted like a function; that <code>value</code> is a property
+bullet, not a member with a parameter table; that <code>reset</code> has
+<code>**Returns:** </code>None`` if the annotation was parsed.</p>
+<p>The <code>__init__.py</code> module page, if present, teaches that re-export
+modules are still modules. You might choose to exclude <code>__init__.py</code>
+from scanning later. Today you document them.</p>
+<h2 id="operator-guide-tuning-local-llms-for-doc-quality">8.12 Operator guide: tuning local LLMs for doc quality</h2>
+<p>Put a real model id in <code>local.yaml</code>. Keep <code>base_url</code> at the
+OpenAI-compatible root ending in <code>/v1</code>. Prefer <code>writer_mode: compact</code>
+on small contexts. If overflows continue, lower <code>max_context_chars</code>
+before raising ambition. Set <code>disable_thinking</code> for Qwen-style thinking
+templates. Watch logs for pages skipped during enrichment; zero updates
+with a smiling HTTP 200 usually means empty <code>content</code>. Use modest
+<code>max_tokens</code> so completions fit beside prompts in tiny windows. When
+behavior is confusing, regenerate with <code>--skip-llm</code> to freeze the
+non-model half of the system.</p>
+<p>The rest of this section unpacks that paragraph.</p>
+<h3 id="model-id">8.12.1 Model id</h3>
+<p><code>config/default.yaml</code> uses <code>model: local-model</code> as a placeholder.
+llama.cpp’s <code>/v1/models</code> returns the GGUF’s actual id. If they disagree,
+you may get HTTP errors or a silent dummy. Copy the id into
+<code>config/local.yaml</code>, which merges last. Do not commit that file.</p>
+<h3 id="base-url-shape">8.12.2 Base URL shape</h3>
+<p><code>normalize_openai_compatible_base_url</code> appends <code>/v1</code> if missing. Still
+write <code>/v1</code> yourself so logs match what you curl. A URL that includes
+<code>/chat/completions</code> is wrong; the client adds that path.</p>
+<h3 id="temperature-and-max_tokens">8.12.3 Temperature and max_tokens</h3>
+<p>Defaults are <code>temperature: 0.2</code> and <code>max_tokens: 512</code>. Documentation
+prose should be dry. Raising temperature makes signatures drift. Raising
+<code>max_tokens</code> without lowering <code>max_context_chars</code> overflows small
+windows. If compact output is cut in the middle of a parameter table,
+then raise <code>max_tokens</code> a little, or accept the baseline table (the
+normalizer may reject a truncated page if the heading check still
+passes — a truncated page with an H1 can still write; validation then
+checks links). Prefer complete baseline tables over truncated “improved”
+tables.</p>
+<h3 id="disable_thinking">8.12.4 disable_thinking</h3>
+<p><code>OpenAiCompatibleProvider.create_chat_model</code> sets
+<code>extra_body.chat_template_kwargs.enable_thinking = False</code> when
+<code>disable_thinking</code> is true. Qwen3-style templates otherwise spend the
+completion budget on chain-of-thought and leave <code>content</code> empty.
+Compact’s <code>_message_text</code> may salvage <code>reasoning_content</code>; do not rely
+on that. Set the flag.</p>
+<p><code>config/local.yaml.example</code> already sets <code>disable_thinking: true</code> with a
+comment naming Qwen3/Qwen3.5 thinking GGUFs.</p>
+<h3 id="writer_mode">8.12.5 writer_mode</h3>
+<p><code>compact</code> is the default in <code>default.yaml</code> and the example local file.
+<code>deep</code> needs a larger context (the example says 16k+). On a 4k 0.8B
+model, deep mode will fail to create or invoke, then fall back to
+compact, then perhaps skip pages. You will think deep ran. Logs say
+otherwise. Read the warnings.</p>
+<h3 id="max_context_chars">8.12.6 max_context_chars</h3>
+<p>This cap applies to symbol JSON and to the draft slice in the compact
+prompt. 3500 characters is conservative for 4k models after templates.
+If type JSON is truncated, the model might omit later methods. The
+baseline still has them until the model overwrites the page. If you see
+methods disappear after enrichment, lower this value so the model
+refuses to rewrite what it cannot see — or skip LLM for type pages by
+skipping LLM entirely until you have a bigger window. There is no
+per-kind skip flag today.</p>
+<h3 id="extra_body">8.12.7 extra_body</h3>
+<p><code>LlmEndpointSettings.extra_body</code> is an optional dict for vendor-specific
+chat options. Use it sparingly. Prefer first-class flags like
+<code>disable_thinking</code> for behaviors this project already knows.</p>
+<h3 id="cloud-mode">8.12.8 Cloud mode</h3>
+<p><code>llm.mode: cloud</code> plus <code>OPENAI_API_KEY</code> uses
+<code>https://api.openai.com/v1</code> and <code>gpt-4.1-mini</code> by default. The CLI
+<code>--llm-mode cloud</code> overrides per job. Deep mode is more plausible in
+cloud than on a tiny local GGUF, but compact still writes fine docs and
+keeps costs and failure domains smaller. Do not switch to cloud to
+avoid fixing <code>disable_thinking</code>.</p>
+<h3 id="logging">8.12.9 Logging</h3>
+<p><code>--verbose</code> sets DEBUG. Compact updates log at INFO:
+<code>Compact writer updated %s</code>. Skips log at WARNING. Deep create failures
+log WARNING and fall back. Orchestrator exceptions log <code>exception</code>.
+Scan logs file counts. MDWeb logs the command at INFO.</p>
+<p>If compact updates are zero and there are no warnings, the model
+returned content identical to the draft after strip, or returned
+something normalize rejected without throwing. Rejection without throw
+happens when <code>_normalize_output</code> returns <code>None</code> (no heading). That path
+does not increment <code>updated</code> and does not warn. If you need that
+warning, it is a small patch in <code>enrich_site</code>. Until then, compare file
+mtimes and contents to the skip-llm baseline.</p>
+<h2 id="repair-in-practice-on-python_toy">8.13 Repair in practice on python_toy</h2>
+<p>You should not need repair on skip-llm python_toy. To see repair, you
+would have to break a page after emit and before validate — the
+pipeline does not give you a hook for that. You can still understand
+the path:</p>
+<ol>
+<li><code>write_markdown</code> emits baseline (and maybe enriches).</li>
+<li><code>validate_markdown</code> finds errors.</li>
+<li>If <code>write_attempts &lt;= max_write_retries</code>, <code>repair_site</code> runs.</li>
+<li>Compact repair re-emits baseline and enriches again.</li>
+<li>Validate again.</li>
+<li>Remaining errors go to finalize.</li>
+</ol>
+<p>A model that strips front matter from every page will fail validate
+(<code>Missing YAML front matter</code>). Compact repair re-emits baseline
+(front matter restored) and asks the model again. If the model strips
+again, errors remain, job fails, baseline from the repair’s first
+statement may have been overwritten by the second enrichment. If the
+second enrichment fails per page, those pages stay as the re-emitted
+baseline. That is why local failures are per-page in compact: they
+protect the floor even during repair.</p>
+<p>Deep repair is different: it asks the agent to fix listed issues. If
+the agent throws, the facade emits deterministic and stops. That
+restores the floor in one shot.</p>
+<h2 id="graph-timing-versus-operator-time">8.14 Graph timing versus operator time</h2>
+<p>The graph is not parallel. python_toy is small: two Python files, a
+handful of pages, milliseconds for parse/plan/emit. Compact enrichment
+is the slow part: one HTTP round trip per page. Four to six pages times
+a local model at a second or two each is the wait you feel. Deep mode
+can be slower because of tool calls.</p>
+<p><code>--skip-llm</code> should feel instant. If skip-llm is slow, you are scanning
+too much (wrong root) or MDWeb is on and slow. Skip HTML to isolate.</p>
+<h2 id="mapping-pipeline-nodes-to-python_toy-artifacts">8.15 Mapping pipeline nodes to python_toy artifacts</h2>
+<ul>
+<li><code>scan_tree</code> → <code>ProjectScanResult</code> with <code>ops.py</code>, <code>__init__.py</code></li>
+<li><code>parse_symbols</code> → <code>ApiModel</code> named <code>python_toy</code></li>
+<li><code>build_api_model</code> → no new artifact</li>
+<li><code>plan_pages</code> → <code>PagePlan</code> in memory</li>
+<li><code>write_markdown</code> → files under markdown_dir</li>
+<li><code>validate_markdown</code> → <code>validation_errors</code> list</li>
+<li><code>render_html</code> → files under html_dir or None</li>
+<li><code>finalize</code> → <code>DocJobResult</code></li>
+</ul>
+<p>Disk only changes at write (and repair write) and render. You can
+delete html_dir and keep Markdown. You cannot delete Markdown and keep
+honest HTML without regenerating.</p>
+<h2 id="beginner-checklist-before-changing-a-prompt">8.16 Beginner checklist before changing a prompt</h2>
+<ol>
+<li>pytest <code>tests/test_parsers.py tests/test_markdown.py tests/test_orchestrator.py tests/test_compact_writer.py</code></li>
+<li>skip-llm generate on python_toy</li>
+<li>open Calculator.md and confirm <code>value</code> and <code>reset</code></li>
+<li>only then edit <code>_COMPACT_SYSTEM</code> or <code>DOC_WRITER_SYSTEM_PROMPT</code></li>
+<li>re-run compact with a fake provider test</li>
+<li>re-run a real local model on python_toy</li>
+<li>diff against the skip-llm tree</li>
+</ol>
+<p>If you edit prompts first, you will not know whether a missing method
+was yours.</p>
+<h2 id="extending-generation-without-breaking-python_toy">8.17 Extending generation without breaking python_toy</h2>
+<p>New heading in type pages: change <code>_format_type</code>, re-run
+<code>test_deterministic_markdown_validates</code>. If you add a required heading
+string, update the compact system prompt so models keep it.</p>
+<p>New page kind: add <code>PageKind</code>, teach the planner to emit it, teach
+<code>_render_page</code> to render it, teach compact <code>_page_context</code> to supply
+facts, teach the validator (probably no change if it already checks
+every planned path). Re-run python_toy; old kinds must remain.</p>
+<p>New MDWeb flag: add it to <code>MdWebSettings</code> and the adapter command list.
+python_toy skip-html tests must stay green.</p>
+<h2 id="common-generation-failures-on-this-sample">8.18 Common generation failures on this sample</h2>
+<p>Failure: <code>source_root not found</code>. You passed a file path, or a relative
+path from the wrong cwd. HTTP 400 versus CLI Typer exists check.</p>
+<p>Failure: <code>page_count == 1</code> only index. Scan found no <code>.py</code> files.
+Wrong root (the repo root instead of <code>samples/python_toy</code> still finds
+many <code>.py</code> files — too many). If you pointed at <code>samples/python_toy/calculator</code>
+you still find files. Pointing at <code>samples/csharp_toy</code> yields C# only.
+Pointing at an empty temp dir yields an index and maybe no languages.</p>
+<p>Failure: Calculator page missing. Parser missed the class, or planner
+skipped types, or slug path was wrong so you looked in the wrong
+folder. List <code>**/types/*.md</code>.</p>
+<p>Failure: validation broken link to <code>./types/Calculator.md</code> from a
+module page. Emitter uses <code>api_type.name</code> for the filename. If you
+changed the planner to use qualified names in the path and forgot the
+emitter, this is the symptom.</p>
+<p>Failure: job failed but Markdown looks fine. Read <code>errors</code>. A leftover
+validation warning you do not see in the browser (MDWeb might still
+render) still fails <code>JobStatus</code>. CLI exit code 1.</p>
+<p>Failure: empty HTML dir. skip_html, or render never ran because the
+graph threw earlier, or MDWeb wrote somewhere else. Trust <code>result.html_dir</code>.</p>
+<h2 id="expected-markdown-tree-after-skip-llm-on-python_toy">8.19 Expected Markdown tree after skip-llm on python_toy</h2>
+<p>After a successful skip-llm generate, a disposable markdown directory
+should look conceptually like this. Exact module folder names follow
+<code>_safe_slug</code> of each qualified name, so the <code>ops</code> folder is the slug of
+<code>python_toy.calculator.ops</code> rather than the short word <code>ops</code>.</p>
+<pre><code class="language-text">&lt;markdown_dir&gt;/
+index.md
+python/
+  index.md
+  &lt;slug-of-python_toy.calculator&gt;/
+    index.md
+  &lt;slug-of-python_toy.calculator.ops&gt;/
+    index.md
+    types/
+      Calculator.md
+</code></pre>
+<p>If <code>__init__.py</code> did not produce a module page in your run, you will
+have one fewer directory. If you pointed the job at
+<code>samples/python_toy/calculator</code> instead of <code>samples/python_toy</code>, the
+<code>samples</code> heuristic in <code>PythonParser._module_name</code> still trims at
+<code>samples</code>, but the scan root name used as a fallback project title
+changes. Always pass <code>--name python_toy</code> during this laboratory so the
+index sentence stays comparable to this chapter.</p>
+<p>Open <code>python/index.md</code> and count bullets. That count is
+<code>len([m for m in api_model.modules if m.language is Language.PYTHON])</code>.
+If the language index has two bullets and you only opened <code>ops.py</code> in
+your editor, the second bullet is the package <code>__init__.py</code>. That is
+not a planner bug.</p>
+<h2 id="a-worked-compact-prompt-for-the-calculator-page">8.20 A worked compact prompt for the Calculator page</h2>
+<p>It helps to see the compact writer the way the model sees it. After
+deterministic emit, <code>Calculator.md</code> is the draft. <code>_page_context</code> for
+a <code>PageKind.TYPE</code> page dumps <code>Calculator</code>’s JSON, truncated to
+<code>max_context_chars</code>. The human message then looks like:</p>
+<pre><code class="language-text">Improve this API reference page (type: Calculator).
+Add a short summary where helpful. Keep links and front matter.
+
+## Symbol facts
+{ ... ApiType JSON for python_toy.calculator.ops.Calculator ... }
+
+## Current Markdown
+---
+title: Calculator
+order: &lt;n&gt;
+---
+
+# Calculator
+...
+</code></pre>
+<p>The system message still says: keep YAML front matter, do not invent
+APIs, keep signatures accurate, reply with the full Markdown page
+only. A good completion adds a short paragraph under the H1 and
+leaves the parameter tables and <code>def</code> fences intact. A bad completion
+renames <code>add</code> to <code>plus</code>, drops <code>reset</code>, or wraps the page in
+<code>```markdown</code> fences. Normalization strips fences and rejects pages
+with no <code># </code> heading. It cannot restore a deleted method. That is why
+the baseline must already contain <code>reset</code> before enrichment.</p>
+<p>When you tune locally, keep this page as your canary. If Calculator
+survives enrichment with <code>value</code>, <code>__init__</code>, <code>add</code>, and <code>reset</code>
+still present, compact mode is behaving. If any of those disappear,
+re-run skip-llm and treat the model as untrustworthy until you lower
+<code>max_context_chars</code> or enable <code>disable_thinking</code>.</p>
+<h2 id="operator-decision-tree-after-a-failed-job">8.21 Operator decision tree after a failed job</h2>
+<p>Read <code>errors</code> first, then logs, then files.</p>
+<p>If errors mention <code>Missing planned page</code>, the emitter did not write a
+path the planner promised. Compare <code>PagePlan</code> relative paths to the
+directory tree. Do not restart llama.cpp.</p>
+<p>If errors mention <code>Broken link</code>, a Markdown file exists but points at
+a missing <code>.md</code>. Check slug pairing. Do not raise <code>max_tokens</code>.</p>
+<p>If errors mention <code>Missing YAML front matter</code> or <code>Missing heading</code>,
+enrichment overwrote a good baseline with a bad page. Re-run skip-llm
+to restore your understanding of the floor, then inspect compact
+normalization. For deep mode, consider that repair may already have
+tried.</p>
+<p>If errors are empty but CLI exit code is 1, you are looking at an old
+table. Re-run.</p>
+<p>If the table says succeeded and the browser looks empty, you opened
+HTML from a previous <code>--html-dir</code> or MDWeb’s index is not <code>index.html</code>
+at the folder root. Follow <code>result.html_dir</code>.</p>
+<p>If compact logs no updates and no skips, compare file contents to a
+fresh skip-llm tree. Identical files mean the model echoed the draft
+or normalize rejected silently. Closed-port runs should skip with
+warnings instead.</p>
+<p>If MDWeb raises <code>FileNotFoundError</code>, Markdown is still the product.
+Set <code>cli_path</code> or <code>--skip-html</code>. Do not mark parsers as broken.</p>
+<p>This tree is the operational form of Chapter 8’s layering. Every
+arrow points at a file you have now read.</p>
+<h2 id="chapter-close">8.22 Chapter close</h2>
+<p>You now have the full construction story: <code>ApiModel</code> to <code>PagePlan</code>,
+deterministic Markdown, compact and deep enrichment, validation and
+repair, MDWeb HTML, and a many-step python_toy laboratory that separates
+failure classes. You also have operator knobs for local models that
+match <code>config/default.yaml</code> and <code>config/local.yaml.example</code>.</p>
+<p>The back matter collects a glossary, a file index into chapters, and
+practice projects so the book remains a workshop you can return to
+while building your own agent. If you can complete the python_toy
+walkthrough without looking at this chapter’s step list, you are ready
+to add a language or a graph node without turning LightDocBot into a
+prompt pile.
+)</p>
+</div>
+          <footer class="doc-footer">
+            <p>Generated by MDWeb for LightDocBot ebook</p>
+          </footer>
+        </article>
+
+        
+                <aside class="toc" aria-label="On this page">
+                  <p class="toc-title">On this page</p>
+                  <ul>
+                    
+                        <li class="toc-h1">
+                          <a href="#chapter-8-how-api-documentation-is-generated">Chapter 8 — How API Documentation Is Generated</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#81-the-generation-contract-in-one-paragraph">8.1 The generation contract in one paragraph</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#82-from-to">8.2 From  to </a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#83-planned-page-fields-you-should-not-ignore">8.3 Planned page fields you should not ignore</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#84-deterministic-markdown-baseline">8.4 Deterministic Markdown baseline</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#841-index-rendering">8.4.1 Index rendering</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#842-language-index-rendering">8.4.2 Language index rendering</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#843-module-rendering">8.4.3 Module rendering</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#844-type-rendering">8.4.4 Type rendering</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#845-function-rendering">8.4.5 Function rendering</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#85-compact-enrichment-loop">8.5 Compact enrichment loop</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#86-deep-write-and-repair-as-an-optional-path">8.6 Deep write and repair as an optional path</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#87-validation-rules-and-repair-triggers">8.7 Validation rules and repair triggers</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#88-mdweb-html-and-artifact-layout">8.8 MDWeb HTML and artifact layout</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#89-default-directories-and-who-wins">8.9 Default directories and who wins</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#810-end-to-end-walkthrough-on">8.10 End-to-end walkthrough on </a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#step-1-read-the-source-you-are-about-to-document">Step 1 — Read the source you are about to document</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#step-2-confirm-fixtures-match-the-tree">Step 2 — Confirm fixtures match the tree</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#step-3-scan-the-tree-without-the-graph">Step 3 — Scan the tree without the graph</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#step-4-parse-in-isolation">Step 4 — Parse  in isolation</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#step-5-parse-in-isolation">Step 5 — Parse  in isolation</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#step-6-build-the">Step 6 — Build the </a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#step-7-plan-pages-and-list-every">Step 7 — Plan pages and list every </a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#step-8-emit-deterministic-markdown-into-a-temporary-directory">Step 8 — Emit deterministic Markdown into a temporary directory</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#step-9-validate-the-temporary-site">Step 9 — Validate the temporary site</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#step-10-run-the-real-cli-with-skip-flags">Step 10 — Run the real CLI with skip flags</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#step-11-diff-cli-output-against-the-laboratory-folder">Step 11 — Diff CLI output against the laboratory folder</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#step-12-exercise-the-http-surface-on-the-same-toy">Step 12 — Exercise the HTTP surface on the same toy</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#step-13-mixed-language-reminder-optional-but-clarifying">Step 13 — Mixed-language reminder (optional but clarifying)</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#step-14-add-html-when-mdweb-is-installed">Step 14 — Add HTML when MDWeb is installed</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#step-15-only-then-enable-llm-enrichment">Step 15 — Only then enable LLM enrichment</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#step-16-force-a-compact-skip-and-confirm-the-floor">Step 16 — Force a compact skip and confirm the floor</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#step-17-read-mentally-during-a-failed-validation">Step 17 — Read  mentally during a failed validation</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#step-18-stop-and-name-the-bug-class">Step 18 — Stop and name the bug class</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#811-what-pythontoy-pages-should-teach-you">8.11 What python_toy pages should teach you</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#812-operator-guide-tuning-local-llms-for-doc-quality">8.12 Operator guide: tuning local LLMs for doc quality</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#8121-model-id">8.12.1 Model id</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#8122-base-url-shape">8.12.2 Base URL shape</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#8123-temperature-and-maxtokens">8.12.3 Temperature and max_tokens</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#8124-disablethinking">8.12.4 disable_thinking</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#8125-writermode">8.12.5 writer_mode</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#8126-maxcontextchars">8.12.6 max_context_chars</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#8127-extrabody">8.12.7 extra_body</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#8128-cloud-mode">8.12.8 Cloud mode</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#8129-logging">8.12.9 Logging</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#813-repair-in-practice-on-pythontoy">8.13 Repair in practice on python_toy</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#814-graph-timing-versus-operator-time">8.14 Graph timing versus operator time</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#815-mapping-pipeline-nodes-to-pythontoy-artifacts">8.15 Mapping pipeline nodes to python_toy artifacts</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#816-beginner-checklist-before-changing-a-prompt">8.16 Beginner checklist before changing a prompt</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#817-extending-generation-without-breaking-pythontoy">8.17 Extending generation without breaking python_toy</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#818-common-generation-failures-on-this-sample">8.18 Common generation failures on this sample</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#819-expected-markdown-tree-after-skip-llm-on-pythontoy">8.19 Expected Markdown tree after skip-llm on python_toy</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#820-a-worked-compact-prompt-for-the-calculator-page">8.20 A worked compact prompt for the Calculator page</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#821-operator-decision-tree-after-a-failed-job">8.21 Operator decision tree after a failed job</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#822-chapter-close">8.22 Chapter close</a>
+                        </li>
+                        
+                  </ul>
+                </aside>
+                
+      </main>
+    </div>
+  </div>
+  <script src="assets/vendor/mermaid.min.js"></script>
+  <script src="assets/vendor/highlight.min.js"></script>
+  <script src="assets/js/site.js"></script>
+</body>
+</html>

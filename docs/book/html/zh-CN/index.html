@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LightDocBot 设计电子书 · LightDocBot 设计电子书</title>
+  <meta name="description" content="Generated documentation site">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/vendor/atom-one-dark.min.css">
+</head>
+<body>
+  <div class="site">
+    <header class="topbar">
+      <button class="sidebar-toggle" id="sidebar-toggle" aria-label="Toggle navigation">☰</button>
+      <a href="index.html" class="brand">LightDocBot 设计电子书</a>
+      <div class="search-wrap">
+        <input type="search" id="search" placeholder="Search docs…" autocomplete="off">
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="sidebar" id="sidebar">
+        <nav class="nav" aria-label="Documentation">
+          <ul class="nav-list">
+            
+                        <li class="nav-item depth-0 is-active">
+                          
+                            <a href="index.html" class="nav-link">LightDocBot 设计电子书</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="00-front-matter.html" class="nav-link">前置内容</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="01-overview.html" class="nav-link">LightDocBot 概览</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="02-architecture.html" class="nav-link">高层架构</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="03-fastapi-pydantic.html" class="nav-link">FastAPI 与 Pydantic 教程</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="04-langchain-langgraph.html" class="nav-link">LangChain 与 LangGraph 教程</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="05-deepagents.html" class="nav-link">DeepAgents 教程</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="06-typer-cli.html" class="nav-link">Typer CLI 作为智能体入口</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="07-llamacpp-llm.html" class="nav-link">llama.cpp 与 OpenAI 兼容适配</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="08-mdweb-config.html" class="nav-link">MDWeb、Markdown 站点与安全配置</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="09-patterns-orchestration.html" class="nav-link">架构模式与组件编排</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="10-language-parsers.html" class="nav-link">语言解析器机制</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="11-doc-generation.html" class="nav-link">API 文档如何生成</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="99-back-matter.html" class="nav-link">附录</a>
+                            
+                        </li>
+                        
+          </ul>
+        </nav>
+      </aside>
+
+      <main class="content">
+        <article class="doc">
+          <header class="doc-header">
+            <h1>LightDocBot 设计电子书</h1>
+          </header>
+          <div class="doc-body"><h1 id="lightdocbot">LightDocBot 设计电子书（简体中文）</h1>
+<p>本站点是 LightDocBot 设计电子书的 HTML 版。若你是 AI 智能体开发初学者，请按顺序阅读。把仓库开在书旁，并先用 <code>--skip-llm</code> 跑通 <code>samples/python_toy</code>，再接入模型服务。</p>
+<h2 id="section">目录</h2>
+<ol>
+<li><a href="00-front-matter.html">前置内容</a> — 阅读方法、智能体入门、约定</li>
+<li><a href="01-overview.html">LightDocBot 概览</a> — 问题、目标、技术栈、仓库地图</li>
+<li><a href="02-architecture.html">高层架构</a> — 整洁架构、端口、流水线、配置</li>
+<li><a href="03-fastapi-pydantic.html">FastAPI 与 Pydantic</a> — 类型边界与 HTTP 表面</li>
+<li><a href="04-langchain-langgraph.html">LangChain 与 LangGraph</a> — 聊天模型与工作流图</li>
+<li><a href="05-deepagents.html">DeepAgents</a> — 可选工具型写作者与降级</li>
+<li><a href="06-typer-cli.html">Typer CLI</a> — 编排器上的薄 CLI 适配器</li>
+<li><a href="07-llamacpp-llm.html">llama.cpp 与 OpenAI 兼容 LLM</a> — 本地优先模型宿主</li>
+<li><a href="08-mdweb-config.html">MDWeb 与安全配置</a> — Markdown 站点、隐私、合并顺序</li>
+<li><a href="09-patterns-orchestration.html">架构模式与编排</a> — 模式到真实模块的映射</li>
+<li><a href="10-language-parsers.html">语言解析器</a> — Python / C# / C++ 抽取</li>
+<li><a href="11-doc-generation.html">API 文档如何生成</a> — <code>python_toy</code> 端到端走读</li>
+<li><a href="99-back-matter.html">附录</a> — 术语表、文件索引、练习项目</li>
+</ol>
+<p>英文版位于 <code>docs/book/en/</code>（构建后的 HTML 在兄弟目录 <code>../en/</code>）。</p>
+</div>
+          <footer class="doc-footer">
+            <p>Generated by MDWeb for LightDocBot ebook</p>
+          </footer>
+        </article>
+
+        
+                <aside class="toc" aria-label="On this page">
+                  <p class="toc-title">On this page</p>
+                  <ul>
+                    
+                        <li class="toc-h1">
+                          <a href="#lightdocbot">LightDocBot 设计电子书（简体中文）</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#">目录</a>
+                        </li>
+                        
+                  </ul>
+                </aside>
+                
+      </main>
+    </div>
+  </div>
+  <script src="assets/vendor/mermaid.min.js"></script>
+  <script src="assets/vendor/highlight.min.js"></script>
+  <script src="assets/js/site.js"></script>
+</body>
+</html>

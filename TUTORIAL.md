@@ -50,18 +50,18 @@ flowchart LR
 
 ### Hybrid extraction (why not LLM-only?)
 
-Large repositories confuse pure “read every file with an LLM” agents. LightDocBot separates **truth** from **prose**:
+Feeding an entire tree into a chat window and hoping for accurate docs fails on large repos. LightDocBot keeps **facts** and **wording** on separate tracks:
 
-- Parsers extract modules, types, methods, parameters, and existing doc comments.
-- The LLM improves explanations and page structure using those facts as tools.
+- Parsers own modules, types, methods, parameters, and existing doc comments.
+- The LLM revises explanations and page layout while treating those facts as tools.
 
-Offline mode (`--skip-llm`) still produces useful signature-accurate docs.
+With `--skip-llm`, you still get signature-accurate pages from the deterministic track alone.
 
 ---
 
 ## 2. Architecture Design
 
-We follow **Clean Architecture** with clear dependency direction:
+Packages depend **inward**. Domain meaning stays in `core`; I/O and frameworks stay outside:
 
 ```
 ┌─────────────────────────────────────────────────────────┐

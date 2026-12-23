@@ -1,0 +1,1420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Language Parser Mechanisms · LightDocBot Design Ebook</title>
+  <meta name="description" content="Generated documentation site">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/vendor/atom-one-dark.min.css">
+</head>
+<body>
+  <div class="site">
+    <header class="topbar">
+      <button class="sidebar-toggle" id="sidebar-toggle" aria-label="Toggle navigation">☰</button>
+      <a href="index.html" class="brand">LightDocBot Design Ebook</a>
+      <div class="search-wrap">
+        <input type="search" id="search" placeholder="Search docs…" autocomplete="off">
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="sidebar" id="sidebar">
+        <nav class="nav" aria-label="Documentation">
+          <ul class="nav-list">
+            
+                        <li class="nav-item depth-0">
+                          
+                            <a href="index.html" class="nav-link">LightDocBot Design Ebook</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="00-front-matter.html" class="nav-link">Front Matter</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="01-overview.html" class="nav-link">Overview of LightDocBot</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="02-architecture.html" class="nav-link">High-Level Architecture</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="03-fastapi-pydantic.html" class="nav-link">FastAPI and Pydantic Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="04-langchain-langgraph.html" class="nav-link">LangChain and LangGraph Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="05-deepagents.html" class="nav-link">DeepAgents Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="06-typer-cli.html" class="nav-link">Typer CLI as an Agent Entry Point</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="07-llamacpp-llm.html" class="nav-link">llama.cpp and OpenAI-Compatible LLM Adapters</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="08-mdweb-config.html" class="nav-link">MDWeb, Markdown Sites, and Safe Configuration</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="09-patterns-orchestration.html" class="nav-link">Architecture Patterns and Agent Orchestration</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0 is-active">
+                          
+                            <a href="10-language-parsers.html" class="nav-link">Language Parser Mechanisms</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="11-doc-generation.html" class="nav-link">How API Documentation Is Generated</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="99-back-matter.html" class="nav-link">Back Matter</a>
+                            
+                        </li>
+                        
+          </ul>
+        </nav>
+      </aside>
+
+      <main class="content">
+        <article class="doc">
+          <header class="doc-header">
+            <h1>Language Parser Mechanisms</h1>
+          </header>
+          <div class="doc-body"><h1 id="chapter-7-language-parser-mechanisms-python-c-c">Chapter 7 — Language Parser Mechanisms (Python, C#, C++)</h1>
+<p>Parsers are where LightDocBot earns the right to call itself hybrid. Graphs,
+writers, and HTML themes can impress a demo audience, but if the symbol
+inventory is wrong, every fluent paragraph becomes a liability. This chapter
+walks the shared contract and the three language strategies in enough depth
+that you could implement a fourth language without guessing at hidden
+assumptions.</p>
+<p>Keep the following files open as you read. They are the classroom, not
+illustrations of a classroom somewhere else:</p>
+<ul>
+<li><code>src/lightdocbot/core/ports/parser.py</code></li>
+<li><code>src/lightdocbot/core/models/api.py</code></li>
+<li><code>src/lightdocbot/infrastructure/parsing/base.py</code></li>
+<li><code>src/lightdocbot/infrastructure/parsing/parser_registry.py</code></li>
+<li><code>src/lightdocbot/infrastructure/parsing/python_parser.py</code></li>
+<li><code>src/lightdocbot/infrastructure/parsing/csharp_parser.py</code></li>
+<li><code>src/lightdocbot/infrastructure/parsing/cpp_parser.py</code></li>
+<li><code>src/lightdocbot/application/services/api_model_builder.py</code></li>
+<li><code>samples/python_toy/calculator/ops.py</code></li>
+<li><code>samples/python_toy/calculator/__init__.py</code></li>
+<li><code>samples/csharp_toy/Calculator.cs</code></li>
+<li><code>samples/cpp_toy/include/calculator.hpp</code></li>
+<li><code>samples/cpp_toy/src/calculator.cpp</code></li>
+<li><code>tests/test_parsers.py</code></li>
+</ul>
+<p>If a sentence in this chapter disagrees with one of those files, believe the
+file. Parsers change. The book should be re-checked against them.</p>
+<h2 id="why-hybrid-extraction-exists">7.1 Why hybrid extraction exists</h2>
+<p>A language model asked to “document this repository” will invent methods
+that feel plausible. On <code>samples/python_toy</code> it might add a <code>subtract</code>
+function because calculators usually subtract. LightDocBot’s parsers exist
+so that <code>subtract</code> never appears unless it appears in source.</p>
+<p>Hybrid means: parsers own facts; the model owns prose that must respect
+those facts. Facts are names, signatures, parameters, return types,
+docstrings already present in source, visibility heuristics, and source
+locations. Prose is the short summary a compact writer might add above a
+parameter table. If the model is down, facts still become Markdown through
+<code>MarkdownSiteBuilder.emit_deterministic</code>. If the model is up, it is not
+asked to invent the inventory.</p>
+<p>That split only works if parsers are boringly faithful. Faithful does not
+mean complete. The C# and C++ scanners in this repository are
+tutorial-friendly. They miss exotic syntax on purpose. Completeness is a
+later adapter. Faithfulness means: what they emit is actually in the file,
+and what they skip is skipped silently rather than guessed.</p>
+<p>Beginners sometimes want the parser to “just use the LLM.” That collapses
+the hybrid. Once the inventory is generated, you can no longer tell a
+documentation error from a source error. LightDocBot refuses that
+collapse. Chapter 6 already told you Strategy plus Template Method live
+here. This chapter shows the mechanisms those patterns are protecting.</p>
+<h2 id="the-structured-api-model-is-the-target-language">7.2 The structured API model is the target language</h2>
+<p>Every parser’s output is not a string. It is <code>ApiModule</code> values that later
+merge into <code>ApiModel</code>. Open <code>core/models/api.py</code> and treat it as the
+schema of honesty.</p>
+<p><code>ApiParameter</code> holds <code>name</code>, optional <code>type_name</code>, optional
+<code>default_value</code>, <code>is_optional</code>, and optional <code>doc</code>. Python fills type and
+default from <code>ast</code>. C# and C++ fill them from a split of the parameter
+list. None of the parsers currently fill parameter <code>doc</code> from source in a
+rich way; the field exists so later adapters can.</p>
+<p><code>ApiProperty</code> holds <code>name</code>, optional <code>type_name</code>, a <code>SymbolKind</code> that is
+usually <code>PROPERTY</code> or <code>FIELD</code>, optional <code>doc</code>, <code>is_static</code>, <code>is_readonly</code>,
+<code>visibility</code>, and <code>line_number</code>. Python <code>@property</code> methods become
+properties with <code>is_readonly=True</code>. C# <code>{ get; }</code> style bodies without
+<code>set</code> become readonly. C++ fields become <code>FIELD</code>.</p>
+<p><code>ApiFunction</code> holds <code>name</code>, <code>kind</code> (function, method, or constructor),
+<code>parameters</code>, <code>return_type</code>, <code>doc</code>, <code>is_static</code>, <code>is_async</code>, <code>visibility</code>,
+<code>signature</code>, <code>line_number</code>, and <code>source_path</code>. The <code>signature</code> string is
+what Markdown will show in a fenced block. It is reconstructed by each
+parser, not copied blindly from a compiler.</p>
+<p><code>ApiType</code> holds <code>name</code>, <code>kind</code> (class, interface, struct, enum),
+<code>qualified_name</code>, <code>doc</code>, <code>bases</code>, <code>methods</code>, <code>properties</code>, <code>visibility</code>,
+<code>source_path</code>, and <code>line_number</code>. Qualified names differ by language:
+Python uses dots (<code>calculator.ops.Calculator</code>), C# uses dots after
+namespace (<code>LightDocBot.Samples.CSharp.Calculator</code>), C++ uses <code>::</code>
+(<code>lightdocbot::samples::Calculator</code>).</p>
+<p><code>ApiModule</code> holds <code>name</code>, <code>language</code>, <code>qualified_name</code>, optional <code>doc</code>,
+<code>source_path</code>, <code>types</code>, and <code>functions</code>. Python modules and C++/C#
+namespaces all become modules. That aliasing is deliberate. The planner
+does not have a separate namespace page kind. One page kind, <code>MODULE</code>,
+covers all three.</p>
+<p><code>ApiModel</code> holds <code>project_name</code>, <code>root</code>, <code>modules</code>, and <code>languages</code>. It
+offers <code>find_module</code>, <code>find_type</code>, and <code>iter_types</code>. Deep writer tools
+call those finders. Parsers never need them. Keep query helpers on the
+model, not on the parser.</p>
+<p>If you add a fourth language, your success criterion is: can you fill
+these models without inventing new fields? If you need a new field, add
+it to <code>core/models/api.py</code> first, then teach every parser what to do when
+the field does not apply (usually <code>None</code> or a default). Do not special-case
+the planner for one language until the model can hold the fact.</p>
+<h2 id="shared-contract-and-template-method">7.3 Shared contract and template method</h2>
+<p><code>ILanguageParser</code> in <code>core/ports/parser.py</code> asks two questions: can this
+parser handle a given path, and which modules does that file declare?
+Implementations live in infrastructure. Application services such as
+<code>ApiModelBuilder</code> depend only on the port and the registry port.</p>
+<p><code>BaseLanguageParser.parse_file</code> is a template method. It checks whether
+the file extension is supported via <code>can_parse</code> (callers typically check
+that first through the registry), reads nothing itself — the builder
+reads the text — then calls <code>_parse_source</code>, and catches exceptions so
+one broken file returns an empty list instead of aborting the job.</p>
+<pre><code class="language-python">def parse_file(self, path: Path, source: str) -&gt; list[ApiModule]:
+try:
+    return self._parse_source(path, source)
+except Exception:
+    logger.exception(&quot;Failed to parse %s with %s&quot;, path, type(self).__name__)
+    return []
+</code></pre>
+<p>Logging happens once, in the base class, with a consistent message shape
+that includes the path and the parser class name. Subclasses therefore
+spend their complexity budget on language reality rather than on I/O
+ceremony.</p>
+<p>The constructor stores a lowercased extension set:</p>
+<pre><code class="language-python">def __init__(self, extensions: set[str]) -&gt; None:
+    self._extensions = {ext.lower() for ext in extensions}
+
+def can_parse(self, path: Path) -&gt; bool:
+    return path.suffix.lower() in self._extensions
+</code></pre>
+<p>Python passes <code>{&quot;.py&quot;}</code>. C# passes <code>{&quot;.cs&quot;}</code>. C++ passes
+<code>{&quot;.h&quot;, &quot;.hpp&quot;, &quot;.hh&quot;, &quot;.cpp&quot;, &quot;.cc&quot;, &quot;.cxx&quot;}</code>. Matching is suffix-only.
+A file named <code>ops.py.bak</code> is not Python to this parser. A file named
+<code>Calculator.CS</code> is C# because <code>suffix.lower()</code> is <code>.cs</code>.</p>
+<p>Copy this shape when you build from scratch. Teams that let every parser
+invent its own try/except end up with three different definitions of
+“soft failure.” Soft failure here is: log, return <code>[]</code>, let the job
+continue.</p>
+<p>One subtlety: <code>parse_file</code> does not call <code>can_parse</code>. The registry does.
+If you call <code>PythonParser().parse_file</code> on a <code>.cs</code> file in a test, the
+parser will still try <code>ast.parse</code> and, if that throws, return <code>[]</code>. The
+template does not second-guess the caller. That is acceptable because
+production callers always go through <code>resolve</code>.</p>
+<h2 id="registry-resolution-by-extension">7.4 Registry resolution by extension</h2>
+<p><code>ParserRegistry</code> keeps an ordered list of parsers. <code>with_defaults</code>
+registers Python, C#, and C++ in that order:</p>
+<pre><code class="language-python">@classmethod
+def with_defaults(cls) -&gt; ParserRegistry:
+    return cls([PythonParser(), CSharpParser(), CppParser()])
+</code></pre>
+<p><code>resolve</code> returns the first parser whose <code>can_parse</code> accepts the path:</p>
+<pre><code class="language-python">def resolve(self, source_file: SourceFile) -&gt; ILanguageParser | None:
+for parser in self._parsers:
+    if parser.can_parse(source_file.path):
+        return parser
+return None
+</code></pre>
+<p>Order is policy. If two parsers ever claimed the same extension, the
+earlier one would win, so registration order must be deliberate. Today
+the extensions are disjoint, which makes order a readability choice:
+Python first because it is the teaching default, then C#, then C++.</p>
+<p>Files with no parser are skipped at debug log level inside
+<code>ApiModelBuilder.build</code>:</p>
+<pre><code class="language-python">parser = self._registry.resolve(source_file)
+if parser is None:
+    logger.debug(&quot;No parser for %s&quot;, source_file.relative_path)
+    continue
+</code></pre>
+<p>The documentation job continues. That choice matches the product goal:
+document what you can explain, rather than refuse to document anything
+because a README or lockfile sat in the tree. The scanner’s exclude
+directories already remove many noisy folders; the registry is the
+second filter. The scanner itself also filters by
+<code>include_extensions</code>, so a <code>.md</code> file never reaches the registry in a
+default scan. The debug skip is still the right posture for a future
+scan that is more permissive.</p>
+<p><code>register</code> appends. Tests can construct <code>ParserRegistry([PythonParser()])</code>
+without C# or C++. <code>all_parsers</code> returns a copy of the list so callers
+cannot mutate the registry by accident through the returned value.</p>
+<p>Avoid plugin magic on day one. An explicit list is auditable. Entry-point
+discovery can wait until you trust your supply chain story for a tool
+that reads private source.</p>
+<h2 id="how-the-scanner-and-parser-meet">7.5 How the scanner and parser meet</h2>
+<p>Parsers never walk the tree. <code>ProjectScanner</code> does. That split is easy to
+forget because both live under <code>infrastructure</code>. Remember it: scanning
+answers “which files matter?”; parsing answers “what does this file
+declare?”</p>
+<p>The scanner maps extensions to <code>Language</code> before any parser runs:</p>
+<pre><code class="language-python">_EXTENSION_LANGUAGE: dict[str, Language] = {
+    &quot;.py&quot;: Language.PYTHON,
+    &quot;.cs&quot;: Language.CSHARP,
+    &quot;.h&quot;: Language.CPP,
+    &quot;.hpp&quot;: Language.CPP,
+    &quot;.hh&quot;: Language.CPP,
+    &quot;.cpp&quot;: Language.CPP,
+    &quot;.cc&quot;: Language.CPP,
+    &quot;.cxx&quot;: Language.CPP,
+}
+</code></pre>
+<p>A <code>SourceFile</code> therefore already carries a language guess. The registry
+does not have to use <code>source_file.language</code>; it uses <code>can_parse</code> on the
+path. The two should agree. If they ever disagree, you have a settings
+bug: <code>ScanningSettings.include_extensions</code> listed a suffix no parser
+claims, or a parser claims a suffix the scanner does not include.</p>
+<p>Default include extensions in <code>AppSettings</code> are
+<code>.py</code>, <code>.cs</code>, <code>.h</code>, <code>.hpp</code>, <code>.cpp</code>, <code>.cc</code>, <code>.cxx</code>. <code>.hh</code> is on the C++
+parser but not on the default include list. That is a real seam. If you
+need <code>.hh</code> in a job, add it to scanning settings rather than assuming
+the parser’s constructor is enough. The parser cannot parse a file the
+scanner never collected.</p>
+<p>Exclude directories default to <code>.git</code>, <code>node_modules</code>, <code>bin</code>, <code>obj</code>,
+<code>__pycache__</code>, <code>.venv</code>, <code>venv</code>, <code>dist</code>, <code>build</code>, <code>.idea</code>, <code>.vs</code>. Tests in
+<code>tests/test_scanner.py</code> prove that <code>keep.py</code> is kept and
+<code>.venv/lib/ignored.py</code> is not. Parsers should never see venv files in a
+default run. If they do, you are debugging the scanner, not the parser.</p>
+<h2 id="python-parser-ast-as-backbone">7.6 Python parser: <code>ast</code> as backbone</h2>
+<p><code>python_parser.py</code> calls <code>ast.parse</code> and walks the tree. It harvests
+module docstrings, functions, async functions, classes, methods, and
+properties. Assignments that look like fields can appear as properties
+when appropriate. Signatures are reconstructed with <code>ast.unparse</code> when
+possible, which preserves annotations better than hand-rolled string
+slicing.</p>
+<p>Python is the easiest target because the standard library gives you a
+real syntax tree. Use it. Regex parsers for Python are a self-inflicted
+wound once your users write decorators, nested classes, or type aliases.</p>
+<h3 id="entry-parse-the-file-into-one-module">7.6.1 Entry: parse the file into one module</h3>
+<pre><code class="language-python">def _parse_source(self, path: Path, source: str) -&gt; list[ApiModule]:
+tree = ast.parse(source, filename=str(path))
+module_name = self._module_name(path)
+source_path = str(path)
+
+types: list[ApiType] = []
+functions: list[ApiFunction] = []
+
+for node in tree.body:
+    if isinstance(node, ast.ClassDef):
+        types.append(_parse_class(node, module_name, source_path))
+    elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        functions.append(
+            _parse_function(node, kind=SymbolKind.FUNCTION, source_path=source_path)
+        )
+
+return [
+    ApiModule(
+        name=module_name.split(&quot;.&quot;)[-1] if module_name else path.stem,
+        language=Language.PYTHON,
+        qualified_name=module_name or path.stem,
+        doc=_docstring(tree),
+        source_path=source_path,
+        types=types,
+        functions=functions,
+    )
+]
+</code></pre>
+<p>Several design choices hide in this loop.</p>
+<p>It walks <code>tree.body</code>, not <code>ast.walk</code>. Nested classes inside functions
+are ignored. Nested classes inside classes are also ignored because
+<code>_parse_class</code> does not recurse into inner <code>ClassDef</code> nodes. The toy
+sample has no inner classes, so tests stay green. A real package with
+a nested <code>class Meta</code> will not document <code>Meta</code> until you extend
+<code>_parse_class</code>. That is a documented limit, not an accident you should
+pretend not to see.</p>
+<p>Only top-level functions become <code>ApiFunction</code> with <code>SymbolKind.FUNCTION</code>.
+Methods are collected inside <code>_parse_class</code>. A module-level <code>add</code> in
+<code>ops.py</code> is a function. <code>Calculator.add</code> is a method. The Markdown
+emitter will put functions on the module page and methods on the type
+page. Mixing those kinds would scramble the site.</p>
+<p><code>ast.parse</code> raises <code>SyntaxError</code> on broken source. The template method
+catches that, logs, and returns <code>[]</code>. A file with a syntax error
+contributes no module, which means it also contributes no docstring.
+Operators see a log line, not a crash.</p>
+<p>The method always returns a list of one module. Python files are one
+module each. C# files can still be one namespace module containing many
+types. The list return type is for languages that might emit more than
+one module per file later. Do not change it to a single <code>ApiModule</code>
+without changing the port.</p>
+<h3 id="qualified-module-names-from-path-parts">7.6.2 Qualified module names from path parts</h3>
+<pre><code class="language-python">@staticmethod
+def _module_name(path: Path) -&gt; str:
+    parts = list(path.with_suffix(&quot;&quot;).parts)
+    # Drop leading absolute roots; keep package-ish tail.
+    if parts and parts[0] == &quot;/&quot;:
+        parts = parts[1:]
+    # Prefer leaf package segments after a common samples root if present.
+    if &quot;samples&quot; in parts:
+        idx = parts.index(&quot;samples&quot;)
+        parts = parts[idx + 1 :]
+    if parts and parts[-1] == &quot;__init__&quot;:
+        parts = parts[:-1]
+    return &quot;.&quot;.join(parts) if parts else path.stem
+</code></pre>
+<p>This is a heuristic, and the comments admit it. Absolute Unix paths
+start with <code>/</code> as a part on some <code>Path</code> implementations; that part is
+dropped. If the path contains a <code>samples</code> segment, everything before
+that segment is dropped so
+<code>.../LightDocBot/samples/python_toy/calculator/ops.py</code> becomes
+<code>python_toy.calculator.ops</code> rather than a long machine-specific prefix.</p>
+<p><code>__init__.py</code> loses its last segment, so
+<code>samples/python_toy/calculator/__init__.py</code> becomes
+<code>python_toy.calculator</code>. That matches how Python packages are named.</p>
+<p>Those heuristics exist because the toy samples and tests need stable
+names. If you scan arbitrary trees outside <code>samples/</code>, inspect the
+resulting qualified names before you trust links. A project that happens
+to contain a directory named <code>samples</code> in the middle of its package
+path will be truncated. That is a real edge. A future improvement might
+take the scan root and compute names relative to it. Today’s parser
+does not receive the scan root; it only receives the file path. That is
+why the heuristic looks at the path itself.</p>
+<h3 id="annotations-docstrings-and-visibility">7.6.3 Annotations, docstrings, and visibility</h3>
+<pre><code class="language-python">def _annotation_to_str(node: ast.AST | None) -&gt; str | None:
+    if node is None:
+        return None
+    try:
+        return ast.unparse(node)
+    except Exception:
+        return None
+
+
+def _docstring(node: ast.AST) -&gt; str | None:
+    return ast.get_docstring(node)
+
+
+def _visibility(name: str) -&gt; str:
+    if name.startswith(&quot;__&quot;) and not name.endswith(&quot;__&quot;):
+        return &quot;private&quot;
+    if name.startswith(&quot;_&quot;):
+        return &quot;protected&quot;
+    return &quot;public&quot;
+</code></pre>
+<p><code>ast.unparse</code> is the right default on modern Python. It turns annotation
+nodes back into source-like strings: <code>float</code>, <code>list[str]</code>,
+<code>dict[str, int]</code>. If unparse fails, the parser stores <code>None</code> rather than
+a guessed type. Missing types are honest. Wrong types are not.</p>
+<p><code>ast.get_docstring</code> reads the first string literal in a function, class,
+or module body. That is how <code>ops.py</code>’s <code>&quot;Return the sum of two numbers.&quot;</code>
+becomes <code>ApiFunction.doc</code> for <code>add</code>. It is also how the module docstring
+<code>&quot;Arithmetic helpers for the Python toy sample.&quot;</code> becomes
+<code>ApiModule.doc</code>.</p>
+<p>Visibility is a name heuristic, not a security mechanism. <code>_value</code> on
+<code>Calculator</code> is a field with visibility <code>protected</code> because it starts
+with one underscore. <code>__init__</code> starts with <code>__</code> and ends with <code>__</code>, so
+it is not treated as private by the first branch; it falls through to
+<code>public</code> because it does not match the single-underscore rule either.
+Dunder methods are therefore public in the inventory, which is what you
+want for constructors. A true private name like <code>__secret</code> would be
+<code>private</code>. This matches common Python intent without claiming to enforce
+access control. Python does not have access control in the C++ sense.</p>
+<h3 id="parameters-from-ast.arguments">7.6.4 Parameters from <code>ast.arguments</code></h3>
+<p><code>_params_from_args</code> is the most careful helper in the Python parser. It
+has to understand positional-only args, ordinary args, defaults,
+<code>*vararg</code>, keyword-only args, and <code>**kwarg</code>, while skipping <code>self</code> and
+<code>cls</code>.</p>
+<pre><code class="language-python">def _params_from_args(args: ast.arguments) -&gt; list[ApiParameter]:
+parameters: list[ApiParameter] = []
+positional = list(args.posonlyargs) + list(args.args)
+defaults = list(args.defaults)
+default_offset = len(positional) - len(defaults)
+
+for index, arg in enumerate(positional):
+    if arg.arg in {&quot;self&quot;, &quot;cls&quot;}:
+        continue
+    default_value = None
+    is_optional = False
+    if index &gt;= default_offset:
+        default_node = defaults[index - default_offset]
+        try:
+            default_value = ast.unparse(default_node)
+        except Exception:
+            default_value = &quot;...&quot;
+        is_optional = True
+    parameters.append(
+        ApiParameter(
+            name=arg.arg,
+            type_name=_annotation_to_str(arg.annotation),
+            default_value=default_value,
+            is_optional=is_optional,
+        )
+    )
+# ... vararg, kwonly, kwarg ...
+</code></pre>
+<p>Defaults in Python align to the right. If a function has three
+positional parameters and one default, that default belongs to the third
+parameter. <code>default_offset</code> encodes that. <code>Calculator.__init__(self, initial: float = 0.0)</code> skips <code>self</code>, then records <code>initial</code> with type
+<code>float</code>, default <code>&quot;0.0&quot;</code>, and <code>is_optional=True</code>.</p>
+<p><code>*args</code> becomes a parameter named <code>*args</code> with <code>is_optional=True</code>.
+<code>**kwargs</code> becomes <code>**kwargs</code>. Keyword-only parameters use
+<code>args.kw_defaults</code>, which may contain <code>None</code> when a keyword-only
+argument has no default (the <code>*</code> separator case). <code>is_optional</code> is then
+<code>default is not None</code>.</p>
+<p>Skipping <code>self</code> and <code>cls</code> is documentation taste. The Markdown parameter
+table would look noisy if every method listed <code>self</code>. The signature
+reconstructor also uses <code>_params_from_args</code>, so <code>self</code> is omitted from
+the displayed signature as well. That is slightly un-Python (real
+signatures include <code>self</code>) and slightly more readable in API reference
+pages. Know the tradeoff when you document a toy like <code>Calculator.add</code>.</p>
+<h3 id="function-signatures-as-display-strings">7.6.5 Function signatures as display strings</h3>
+<pre><code class="language-python">def _function_signature(name: str, node: ast.AsyncFunctionDef | ast.FunctionDef) -&gt; str:
+params = &quot;, &quot;.join(
+    p.name
+    + (f&quot;: {p.type_name}&quot; if p.type_name else &quot;&quot;)
+    + (f&quot; = {p.default_value}&quot; if p.default_value is not None else &quot;&quot;)
+    for p in _params_from_args(node.args)
+)
+ret = _annotation_to_str(node.returns)
+prefix = &quot;async def&quot; if isinstance(node, ast.AsyncFunctionDef) else &quot;def&quot;
+suffix = f&quot; -&gt; {ret}&quot; if ret else &quot;&quot;
+return f&quot;{prefix} {name}({params}){suffix}&quot;
+</code></pre>
+<p>For <code>add</code> in <code>ops.py</code> this produces something like
+<code>def add(left: float, right: float) -&gt; float</code>. For <code>divide</code> it includes
+the same shape. For <code>Calculator.reset</code> it produces <code>def reset()</code> with no
+return annotation because the source says <code>-&gt; None</code> actually — wait:
+<code>reset</code> is annotated <code>-&gt; None</code>. <code>ast.unparse</code> of <code>None</code> as a return
+annotation is <code>&quot;None&quot;</code>, so the signature should be <code>def reset() -&gt; None</code>.
+The emitter will show that in a <code>text</code> fence.</p>
+<p><code>_parse_function</code> packages kind, parameters, return type, docstring,
+static flag, async flag, visibility, signature, line number, and source
+path. Line numbers come from <code>node.lineno</code>. They are useful in future
+“view source” links even though the current Markdown emitter does not
+print them.</p>
+<h3 id="classes-methods-properties-and-fields">7.6.6 Classes, methods, properties, and fields</h3>
+<p><code>_parse_class</code> walks <code>node.body</code> and branches.</p>
+<p>Functions and async functions may be static, properties, constructors, or
+ordinary methods:</p>
+<pre><code class="language-python">is_static = any(
+    isinstance(dec, ast.Name) and dec.id == &quot;staticmethod&quot;
+    for dec in item.decorator_list
+)
+is_property = any(
+    (isinstance(dec, ast.Name) and dec.id == &quot;property&quot;)
+    or (isinstance(dec, ast.Attribute) and dec.attr == &quot;getter&quot;)
+    for dec in item.decorator_list
+)
+</code></pre>
+<p>A <code>@property</code> (or <code>.getter</code>) becomes an <code>ApiProperty</code> with
+<code>kind=SymbolKind.PROPERTY</code>, <code>is_readonly=True</code>, and the return annotation
+as <code>type_name</code>. <code>Calculator.value</code> in the toy is this case. The method is
+not also listed under methods. That avoids documenting the same member
+twice.</p>
+<p><code>__init__</code> becomes <code>SymbolKind.CONSTRUCTOR</code>. Other functions become
+<code>SymbolKind.METHOD</code>. <code>@staticmethod</code> sets <code>is_static=True</code>. The parser
+does not currently special-case <code>@classmethod</code> beyond skipping <code>cls</code> in
+parameters. A classmethod will look like a method named normally, which
+is usually enough for reference pages.</p>
+<p>Annotated assignments become fields:</p>
+<pre><code class="language-python">elif isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name):
+properties.append(
+    ApiProperty(
+        name=item.target.id,
+        type_name=_annotation_to_str(item.annotation),
+        kind=SymbolKind.FIELD,
+        visibility=_visibility(item.target.id),
+        line_number=getattr(item, &quot;lineno&quot;, None),
+    )
+)
+</code></pre>
+<p>Ordinary assignments to names also become fields, without types.
+<code>Calculator.__init__</code> assigns <code>self._value</code>, but that assignment is
+inside a function, not in <code>ClassDef.body</code>, so it is <em>not</em> harvested as a
+class field by this loop. The toy’s <code>_value</code> therefore does not appear
+as a documented field unless you add an annotated class-level
+<code>_value: float</code>. Tests currently assert the <code>value</code> property, not
+<code>_value</code>. That is consistent with documenting the public surface.</p>
+<p>Bases are unparsed:</p>
+<pre><code class="language-python">bases = []
+for base in node.bases:
+    try:
+        bases.append(ast.unparse(base))
+    except Exception:
+        continue
+</code></pre>
+<p><code>Calculator</code> in the toy has no bases, so the list is empty. A class that
+inherits <code>list</code> would show <code>list</code>. Generic bases like <code>list[int]</code> survive
+<code>unparse</code> when the source used that spelling.</p>
+<p>Qualified type names are <code>f&quot;{module_name}.{node.name}&quot;</code>. For
+<code>ops.py</code>’s <code>Calculator</code> that is <code>python_toy.calculator.ops.Calculator</code>
+when the samples heuristic applied. Tests look up types by short name
+<code>Calculator</code>, not by qualified name, so they remain stable even if the
+prefix changes.</p>
+<h3 id="walking-the-python-toy-as-a-specification">7.6.7 Walking the Python toy as a specification</h3>
+<p>Here is <code>samples/python_toy/calculator/ops.py</code> in full, because this
+chapter refuses generic examples:</p>
+<pre><code class="language-python">&quot;&quot;&quot;Arithmetic helpers for the Python toy sample.&quot;&quot;&quot;
+
+from __future__ import annotations
+
+
+def add(left: float, right: float) -&gt; float:
+    &quot;&quot;&quot;Return the sum of two numbers.&quot;&quot;&quot;
+    return left + right
+
+
+def divide(numerator: float, denominator: float) -&gt; float:
+    &quot;&quot;&quot;Divide *numerator* by *denominator*.
+
+    Raises:
+        ZeroDivisionError: If *denominator* is zero.
+    &quot;&quot;&quot;
+    if denominator == 0:
+        raise ZeroDivisionError(&quot;denominator must not be zero&quot;)
+    return numerator / denominator
+
+
+class Calculator:
+    &quot;&quot;&quot;Stateful calculator that tracks the last result.&quot;&quot;&quot;
+
+    def __init__(self, initial: float = 0.0) -&gt; None:
+        self._value = initial
+
+    @property
+    def value(self) -&gt; float:
+        &quot;&quot;&quot;Current accumulator value.&quot;&quot;&quot;
+        return self._value
+
+    def add(self, amount: float) -&gt; float:
+        &quot;&quot;&quot;Add *amount* to the accumulator and return the new value.&quot;&quot;&quot;
+        self._value = add(self._value, amount)
+        return self._value
+
+    def reset(self) -&gt; None:
+        &quot;&quot;&quot;Reset the accumulator to zero.&quot;&quot;&quot;
+        self._value = 0.0
+</code></pre>
+<p><code>test_python_parser_extracts_calculator</code> asserts the following, which you
+should be able to predict from the mechanisms above:</p>
+<ul>
+<li>one module</li>
+<li>language is Python</li>
+<li>functions named <code>add</code> and <code>divide</code> exist</li>
+<li>a type named <code>Calculator</code> exists</li>
+<li>methods named <code>add</code> and <code>__init__</code> exist on that type</li>
+<li>a property named <code>value</code> exists</li>
+</ul>
+<p>The test does not currently assert <code>reset</code>, the module docstring, or
+parameter names. That does not mean those facts are absent. It means the
+fixture is a smoke test. When you change the parser, add assertions
+before you add cleverness.</p>
+<p><code>calculator/__init__.py</code> re-exports:</p>
+<pre><code class="language-python">&quot;&quot;&quot;Tiny calculator package used as a LightDocBot sample.&quot;&quot;&quot;
+
+from calculator.ops import Calculator, add, divide
+
+__all__ = [&quot;Calculator&quot;, &quot;add&quot;, &quot;divide&quot;]
+</code></pre>
+<p>The Python parser will see a module docstring and no classes or
+functions of its own (imports are not functions). <code>__all__</code> is an
+assignment; depending on whether it is treated as a field, you might see
+a property named <code>__all__</code> with visibility public. That is a quirk of
+the assignment-harvesting branch. It is a good reminder that “document
+everything at class body and module body” is not the same as “document
+the public API a human meant.” A future Python parser might skip dunder
+assignments at module level. Today’s tests do not fail either way
+because they parse <code>ops.py</code> directly, not <code>__init__.py</code>.</p>
+<h2 id="c-parser-structural-scan-and-xml-docs">7.7 C# parser: structural scan and XML docs</h2>
+<p><code>csharp_parser.py</code> does not host Roslyn. It performs a structural scan:
+namespaces, types, constructors, methods, properties, brace matching,
+and <code>///</code> XML documentation comments. Ordinary comments are stripped in
+a way that tries to keep doc lines associated with the right
+declarations.</p>
+<p>This will miss exotic syntax, source generators, and clever partial-class
+layouts. It will succeed on the straightforward public API shapes that
+dominate many internal libraries and teaching samples. The design bet is
+explicit: ship a useful scanner behind <code>ILanguageParser</code>, tell the truth
+about limits, and leave room for a Roslyn-backed adapter later without
+changing <code>ApiModel</code> or the planners.</p>
+<p>When you write your own C# strategy, invest first in declaration
+recognition and doc comment association. Fancy type system fidelity can
+wait until operators complain about a concrete miss.</p>
+<h3 id="regular-expressions-as-a-grammar-of-convenience">7.7.1 Regular expressions as a grammar of convenience</h3>
+<p>The file starts with patterns that are easier to quote than to
+romanticize:</p>
+<pre><code class="language-python">_NAMESPACE_RE = re.compile(r&quot;\bnamespace\s+([\w.]+)&quot;)
+_TYPE_RE = re.compile(
+    r&quot;(?P&lt;vis&gt;public|internal|protected|private)?\s*&quot;
+    r&quot;(?P&lt;mods&gt;(?:static|abstract|sealed|partial|readonly|\s)*)&quot;
+    r&quot;(?P&lt;kind&gt;class|interface|struct|enum)\s+(?P&lt;name&gt;\w+)&quot;
+    r&quot;(?:\s*:\s*(?P&lt;bases&gt;[^{]+))?&quot;
+)
+_METHOD_RE = re.compile(
+    r&quot;(?P&lt;vis&gt;public|internal|protected|private)?\s*&quot;
+    r&quot;(?P&lt;mods&gt;(?:static|virtual|override|async|abstract|sealed|new|\s)*)&quot;
+    r&quot;(?P&lt;ret&gt;[\w.&lt;&gt;,\[\]\?]+)\s+(?P&lt;name&gt;\w+)\s*&quot;
+    r&quot;\((?P&lt;params&gt;[^)]*)\)\s*(?:\{|;|=&gt;)&quot;
+)
+_CTOR_RE = re.compile(
+    r&quot;(?P&lt;vis&gt;public|internal|protected|private)?\s*&quot;
+    r&quot;(?P&lt;name&gt;\w+)\s*\((?P&lt;params&gt;[^)]*)\)\s*(?::\s*[^{]+)?\s*\{&quot;
+)
+_PROP_RE = re.compile(
+    r&quot;(?P&lt;vis&gt;public|internal|protected|private)?\s*&quot;
+    r&quot;(?P&lt;mods&gt;(?:static|virtual|override|abstract|new|required|\s)*)&quot;
+    r&quot;(?P&lt;type&gt;[\w.&lt;&gt;,\[\]\?]+)\s+(?P&lt;name&gt;\w+)\s*&quot;
+    r&quot;\{\s*(?P&lt;accessors&gt;[^}]*)\}&quot;
+)
+_XML_DOC_RE = re.compile(r&quot;///\s*(?:&lt;summary&gt;)?(?P&lt;body&gt;.*?)(?:&lt;/summary&gt;)?\s*$&quot;)
+</code></pre>
+<p>These patterns assume a style close to the toy: types with braces,
+methods with parentheses, properties with <code>{ get; }</code> or
+<code>=&gt;</code> expression bodies for <code>Value</code>. They will stumble on attributes that
+span lines in odd ways, on file-scoped namespaces with different
+shapes, and on records. File-scoped <code>namespace Foo;</code> may still match
+<code>_NAMESPACE_RE</code> because it only looks for <code>namespace Name</code>. The toy uses
+a block namespace.</p>
+<p><code>_METHOD_RE</code> requires the parameter list to contain no nested <code>)</code>.
+Delegates in parameter types can break that. The toy’s <code>Add(int left, int right)</code> is fine.</p>
+<h3 id="comment-stripping-that-keeps-xml-docs">7.7.2 Comment stripping that keeps XML docs</h3>
+<p><code>_strip_comments_keep_docs</code> is the C# parser’s most important helper. If
+docs attach to the wrong line, every summary in Markdown is a lie even
+when names are right.</p>
+<p>The function walks lines, removes <code>/* */</code> blocks (including spanning
+lines), collects <code>///</code> bodies into a pending list, and when a non-empty
+non-doc line arrives, stores <code>&quot; &quot;.join(pending)</code> in a dict keyed by that
+line’s number. It also strips <code>//</code> comments that are not <code>///</code>, with a
+small state machine that tries not to cut strings.</p>
+<pre><code class="language-python">if stripped.startswith(&quot;///&quot;):
+    match = _XML_DOC_RE.search(stripped)
+    body = (match.group(&quot;body&quot;) if match else stripped[3:]).strip()
+    if body and body not in {&quot;&lt;summary&gt;&quot;, &quot;&lt;/summary&gt;&quot;}:
+        pending.append(body)
+    cleaned.append(&quot;&quot;)
+    continue
+
+if pending and stripped:
+    docs[index] = &quot; &quot;.join(pending)
+    pending = []
+</code></pre>
+<p>Doc lines are replaced with empty strings in the cleaned source so they
+do not confuse type and method regexes. Line numbers stay aligned
+because empty strings still occupy their rows. That alignment is why
+<code>docs.get(line_number)</code> later can find the summary for <code>MathOps.Add</code>.</p>
+<p>The XML regex allows <code>/// &lt;summary&gt;Adds two integers.&lt;/summary&gt;</code> on one
+line, or <code>/// Adds two integers.</code> without tags, or a split where
+<code>&lt;summary&gt;</code> and <code>&lt;/summary&gt;</code> sit on their own <code>///</code> lines and get
+dropped as empty markers while the inner text is kept. The toy uses the
+split form:</p>
+<pre><code class="language-csharp">/// &lt;summary&gt;
+/// Adds two integers.
+/// &lt;/summary&gt;
+public static int Add(int left, int right)
+</code></pre>
+<p>Pending becomes <code>[&quot;Adds two integers.&quot;]</code>. The next non-empty line is the
+method declaration, and <code>docs[line_of_method]</code> gets that sentence.</p>
+<p>Block comments inside methods become blank. That is enough for API
+extraction because bodies are not semantically interpreted beyond brace
+matching at type level.</p>
+<h3 id="brace-matching-for-type-bodies">7.7.3 Brace matching for type bodies</h3>
+<pre><code class="language-python">def _find_matching_brace(text: str, open_index: int) -&gt; int:
+depth = 0
+i = open_index
+in_string = False
+in_char = False
+while i &lt; len(text):
+    ch = text[i]
+    if ch == '&quot;' and not in_char:
+        in_string = not in_string
+    elif ch == &quot;'&quot; and not in_string:
+        in_char = not in_char
+    elif not in_string and not in_char:
+        if ch == &quot;{&quot;:
+            depth += 1
+        elif ch == &quot;}&quot;:
+            depth -= 1
+            if depth == 0:
+                return i
+    i += 1
+return len(text) - 1
+</code></pre>
+<p>This is not a C# parser. It is a brace counter that ignores braces
+inside strings and character literals. Raw string literals, interpolated
+strings with nested quotes, and <code>#if</code> regions can fool it. The toy
+cannot.</p>
+<p>Once a type match is found, the parser finds the next <code>{</code>, takes the
+matching close, and parses the body for members and properties.
+Line numbers for the type are computed by counting newlines before the
+match start. Member line numbers add the type line to newlines inside
+the body before the member match.</p>
+<h3 id="namespaces-types-members">7.7.4 Namespaces, types, members</h3>
+<pre><code class="language-python">def _parse_source(self, path: Path, source: str) -&gt; list[ApiModule]:
+cleaned, docs = _strip_comments_keep_docs(source)
+namespace_match = _NAMESPACE_RE.search(cleaned)
+namespace = namespace_match.group(1) if namespace_match else path.stem
+# ... find types, parse members ...
+return [
+    ApiModule(
+        name=namespace.split(&quot;.&quot;)[-1],
+        language=Language.CSHARP,
+        qualified_name=namespace,
+        source_path=str(path),
+        types=types,
+        functions=[],
+    )
+]
+</code></pre>
+<p>C# free functions are not a thing in ordinary C#; top-level statements
+exist, but this parser puts <code>functions=[]</code> on the module and only
+collects types. The toy’s <code>MathOps</code> is a static class, not a free
+function. <code>Add</code> is a method on <code>MathOps</code>.</p>
+<p>Type kinds map <code>class</code>, <code>interface</code>, <code>struct</code>, <code>enum</code> onto <code>SymbolKind</code>.
+Bases split on commas. Visibility defaults to <code>&quot;public&quot;</code> when the regex
+group is missing, which is optimistic for C# (class default is
+<code>internal</code>). The toy specifies <code>public</code> explicitly, so tests do not
+catch that default.</p>
+<p>Constructors use <code>_CTOR_RE</code> and require the name to equal the type name.
+Methods use <code>_METHOD_RE</code> and skip names equal to the type name so
+constructors are not double-counted. Return tokens in
+<code>{&quot;if&quot;, &quot;for&quot;, &quot;while&quot;, &quot;switch&quot;, &quot;using&quot;, &quot;catch&quot;}</code> are skipped so
+control-flow lines that happen to look like methods are ignored.</p>
+<p>Properties capture accessor text and set <code>is_readonly=&quot;set&quot; not in accessors</code>. The toy’s <code>public double Value =&gt; _value;</code> may or may not
+match <code>_PROP_RE</code>, which expects <code>{ accessors }</code>. An expression-bodied
+property uses <code>=&gt;</code>, not braces. That is a real limit: <code>Value</code> might be
+missing from <code>ApiProperty</code> lists depending on whether another regex
+path catches it. The C# tests currently assert type names <code>Calculator</code>
+and <code>MathOps</code>, and methods <code>Add</code> and <code>Divide</code> on <code>MathOps</code>. They do not
+assert <code>Value</code>. If you add a test for <code>Value</code> and it fails, you have
+found a parser gap worth fixing — or worth documenting as this chapter
+does.</p>
+<p>Parameters split on commas, strip <code>this</code>, <code>ref</code>, and <code>out</code>, take the
+last token as the name and the rest as the type, and treat <code>=</code> as a
+default. <code>Calculator(double initial = 0.0)</code> should yield a parameter
+<code>initial</code> of type <code>double</code> with default <code>0.0</code>.</p>
+<h3 id="walking-the-c-toy-as-a-specification">7.7.5 Walking the C# toy as a specification</h3>
+<p><code>samples/csharp_toy/Calculator.cs</code> declares namespace
+<code>LightDocBot.Samples.CSharp</code>, a static class <code>MathOps</code> with <code>Add</code> and
+<code>Divide</code>, and a class <code>Calculator</code> with a constructor, <code>Value</code>, <code>Add</code>,
+and <code>Reset</code>. XML summaries sit above each public member.</p>
+<p><code>test_csharp_parser_extracts_types</code> reads that file, asserts the module
+language is C#, asserts type names include <code>Calculator</code> and <code>MathOps</code>,
+asserts <code>MathOps.kind</code> is <code>CLASS</code>, and asserts methods <code>Add</code> and
+<code>Divide</code>.</p>
+<p>When you extend the C# parser, add assertions on <code>Divide</code>’s exception
+doc only if you start parsing <code>&lt;exception&gt;</code> tags. Today <code>_XML_DOC_RE</code>
+is summary-oriented. The extra <code>/// &lt;exception ...&gt;</code> line in the toy
+becomes pending text that may concatenate onto the summary for <code>Divide</code>.
+That concatenation is a quirk: you might see the exception sentence
+glued to “Divides two doubles.” It is still better than dropping the
+summary.</p>
+<p>A Roslyn-backed adapter would replace this file, not <code>ApiModel</code>. Keep
+the port stable and you can swap mechanisms.</p>
+<h2 id="c-parser-headers-as-the-published-surface">7.8 C++ parser: headers as the published surface</h2>
+<p><code>cpp_parser.py</code> concentrates on headers — <code>.h</code>, <code>.hpp</code>, and similar —
+because C++ libraries usually publish their API through headers. It also
+accepts <code>.cpp</code>, <code>.cc</code>, and <code>.cxx</code> because the scanner includes them.
+Implementation files may still be scanned depending on configuration,
+but overlapping declarations can confuse merge if you are careless.
+Prefer documenting the header surface first.</p>
+<p>Macros, difficult templates, and overload resolution are outside the
+scanner’s ambition. A future clang-based adapter can replace this file
+while the rest of the system keeps consuming structured modules. That
+replaceability is the reason the parser is an adapter rather than a set
+of helpers imported by writers.</p>
+<h3 id="patterns-and-documentation-comments">7.8.1 Patterns and documentation comments</h3>
+<pre><code class="language-python">_NAMESPACE_RE = re.compile(r&quot;namespace\s+([\w:]+)\s*\{&quot;)
+_CLASS_RE = re.compile(
+    r&quot;(?:template\s*&lt;[^&gt;]+&gt;\s*)?&quot;
+    r&quot;(?P&lt;kind&gt;class|struct)\s+(?P&lt;name&gt;\w+)&quot;
+    r&quot;(?:\s*:\s*(?P&lt;bases&gt;[^{]+))?\s*\{&quot;
+)
+_FUNC_RE = re.compile(
+    r&quot;(?P&lt;ret&gt;[\w:&lt;&gt;,\s\*&amp;]+?)\s+(?P&lt;name&gt;~?\w+)\s*&quot;
+    r&quot;\((?P&lt;params&gt;[^)]*)\)\s*(?P&lt;qualifiers&gt;(?:const|noexcept|override|final|\s)*)&quot;
+    r&quot;(?:=\s*default)?\s*(?:;|\{)&quot;
+)
+_DOC_LINE_RE = re.compile(r&quot;^\s*(?:///?|/\*+|\*+)\s?(?P&lt;body&gt;.*?)\s*(?:\*/)?$&quot;)
+</code></pre>
+<p>Namespaces may nest. <code>_detect_namespace</code> joins all matches with <code>::</code>:</p>
+<pre><code class="language-python">def _detect_namespace(source: str, path: Path) -&gt; str:
+matches = _NAMESPACE_RE.findall(source)
+if matches:
+    return &quot;::&quot;.join(matches)
+return path.stem
+</code></pre>
+<p>The toy header uses <code>namespace lightdocbot::samples</code>, which is a single
+match containing a colon pair. <code>findall</code> returns
+<code>[&quot;lightdocbot::samples&quot;]</code>, and join of one element is that string.
+Nested <code>namespace lightdocbot { namespace samples {</code> would become
+<code>lightdocbot::samples</code>. Good.</p>
+<p><code>_collect_docs</code> recognizes <code>///</code>, <code>//!</code>, and <code>*</code> continuation lines. It
+skips <code>/**</code> and <code>/*!</code> openers as lines, which means block comments of
+that form are only partially harvested unless inner <code>*</code> lines match.
+The toy uses <code>///</code> on free functions and a <code>/** ... */</code> block on
+<code>class Calculator</code>. The class block may therefore attach less
+documentation than the free functions. Tests assert type name
+<code>Calculator</code> and methods, not the class docstring. Honesty again.</p>
+<p><code>_strip_block_comments</code> removes <code>/* */</code> and <code>//</code> while preserving
+newlines in block comments so line numbers stay aligned. Docs are
+collected from the original source <em>before</em> stripping, then lookups use
+line numbers computed on the cleaned text. Alignment is the whole game.</p>
+<h3 id="classes-first-free-functions-second">7.8.2 Classes first, free functions second</h3>
+<p><code>_parse_source</code> records class body ranges, then skips function matches
+that fall inside those ranges so class methods are not also listed as
+free functions.</p>
+<pre><code class="language-python">for match in _FUNC_RE.finditer(cleaned):
+start = match.start()
+if any(lo &lt;= start &lt;= hi for lo, hi in class_ranges):
+    continue
+</code></pre>
+<p>False positives on control-flow are filtered:</p>
+<pre><code class="language-python">if ret.endswith(&quot;class&quot;) or ret.endswith(&quot;struct&quot;) or name in {&quot;if&quot;, &quot;for&quot;, &quot;while&quot;}:
+    continue
+if ret in {&quot;return&quot;, &quot;else&quot;}:
+    continue
+</code></pre>
+<p><code>_FUNC_RE</code> is greedy in the way regexes are. A line like
+<code>if (denominator == 0.0)</code> in a <code>.cpp</code> file might look like a function
+named something unfortunate. The filters exist because the parser is
+also run on <code>.cpp</code> files. The header toy is mostly declarations ending
+in <code>;</code>, which the regex accepts.</p>
+<h3 id="access-labels-inside-class-bodies">7.8.3 Access labels inside class bodies</h3>
+<p>C++ default visibility is <code>private</code> for <code>class</code> and <code>public</code> for
+<code>struct</code>. This parser starts at <code>private</code> for every class body it walks,
+including structs — another approximation. It then rewrites each line
+with a visibility prefix:</p>
+<pre><code class="language-python">current_visibility = &quot;private&quot;
+# ...
+if stripped.startswith(&quot;public:&quot;):
+    current_visibility = &quot;public&quot;
+    rebuilt.append(&quot;&quot;)
+    continue
+# protected / private similarly
+rebuilt.append(f&quot;{current_visibility}||{line}&quot;)
+</code></pre>
+<p>Access labels become empty lines. Member lines become
+<code>public||    double add(double amount);</code>. Function matching then reads
+the prefix back off. Fields use a dedicated regex:</p>
+<pre><code class="language-python">field_re = re.compile(
+    r&quot;(?P&lt;vis&gt;public|protected|private)\|\|&quot;
+    r&quot;\s*(?P&lt;type&gt;[\w:&lt;&gt;,\s\*&amp;]+?)\s+(?P&lt;name&gt;\w+)\s*;&quot;
+)
+</code></pre>
+<p><code>double value_;</code> under <code>private:</code> becomes a field named <code>value_</code> with
+visibility private. The toy documents the public methods, not the
+private field; the field still enters <code>ApiProperty</code> with
+<code>kind=FIELD</code>. The emitter will list it under Properties if it lists all
+properties. That may be more private surface than a human writer would
+show. Hybrid extraction currently prefers extra structure over guessed
+omission. You can later filter on <code>visibility == &quot;public&quot;</code> in the
+emitter without changing the parser.</p>
+<p>Constructors are names equal to the type name. Destructors
+<code>~Calculator</code> are <code>SymbolKind.METHOD</code> in this code, not a dedicated
+destructor kind. <code>SymbolKind</code> has no <code>DESTRUCTOR</code> value. That is a model
+limit, not a regex limit.</p>
+<p>Parameters split on commas, treat <code>void</code> as empty, split <code>*</code>, <code>&amp;</code>, and
+<code>&amp;&amp;</code> with spaces to isolate the name, then rejoin type tokens. It is
+rough and good enough for <code>double add(double left, double right)</code>.</p>
+<h3 id="walking-the-c-toy-as-a-specification-1">7.8.4 Walking the C++ toy as a specification</h3>
+<p>Header <code>samples/cpp_toy/include/calculator.hpp</code>:</p>
+<pre><code class="language-cpp">#pragma once
+
+namespace lightdocbot::samples {
+
+/// Adds two floating point numbers.
+double add(double left, double right);
+
+/// Divides numerator by denominator.
+/// @throws std::invalid_argument when denominator is zero.
+double divide(double numerator, double denominator);
+
+/**
+ * Stateful calculator that tracks an accumulator.
+ */
+class Calculator {
+public:
+    /// Construct with an optional starting value.
+    explicit Calculator(double initial = 0.0);
+
+    /// Current accumulator value.
+    double value() const;
+
+    /// Add amount to the accumulator and return the new value.
+    double add(double amount);
+
+    /// Reset the accumulator to zero.
+    void reset();
+
+private:
+    double value_;
+};
+
+}  // namespace lightdocbot::samples
+</code></pre>
+<p><code>test_cpp_parser_extracts_header</code> parses this header, asserts language
+CPP, free functions <code>add</code> and <code>divide</code>, type <code>Calculator</code>, methods
+<code>add</code> and <code>reset</code>.</p>
+<p>The <code>.cpp</code> file repeats definitions. If you scan the whole <code>cpp_toy</code>
+tree, <code>ApiModelBuilder</code> will merge by language plus qualified name
+<code>lightdocbot::samples</code> and <em>extend</em> type and function lists. You can
+get <code>add</code> twice: once from the header, once from the source. The
+builder’s conservatism is discussed next. For clean C++ docs, scan
+headers only, or add dedupe later. The default include list does include
+<code>.cpp</code>, so the full toy tree can duplicate. Tests parse the header path
+directly and avoid that merge.</p>
+<h2 id="apimodelbuilder-merge-rules-across-files">7.9 <code>ApiModelBuilder</code> merge rules across files</h2>
+<p><code>ApiModelBuilder</code> walks the <code>ProjectScanResult</code>, asks the registry for a
+parser, collects modules, and merges into one <code>ApiModel</code>. The merge key
+is language plus qualified name.</p>
+<pre><code class="language-python">def build(self, scan: ProjectScanResult, project_name: str | None = None) -&gt; ApiModel:
+modules: list[ApiModule] = []
+for source_file in scan.files:
+    parser = self._registry.resolve(source_file)
+    if parser is None:
+        logger.debug(&quot;No parser for %s&quot;, source_file.relative_path)
+        continue
+    try:
+        text = Path(source_file.path).read_text(encoding=&quot;utf-8&quot;)
+    except OSError as exc:
+        logger.warning(&quot;Could not read %s: %s&quot;, source_file.path, exc)
+        continue
+    parsed = parser.parse_file(source_file.path, text)
+    modules.extend(parsed)
+
+merged = self._merge_modules(modules)
+name = project_name or scan.root.name
+return ApiModel(
+    project_name=name,
+    root=str(scan.root),
+    modules=merged,
+    languages=list(scan.languages),
+)
+</code></pre>
+<p>Read failures are warnings, not crashes. Parse exceptions are already
+soft-failed inside the template method. The builder’s extra <code>try</code> is
+for I/O.</p>
+<p><code>languages=list(scan.languages)</code> uses the scanner’s language set, not
+the set of languages that successfully parsed. A scan that found C#
+files which all failed to parse still reports <code>csharp</code> on the model.
+The planner will emit a language index that might list no modules. That
+is slightly hollow but consistent with “languages present in the tree.”</p>
+<p>Merge:</p>
+<pre><code class="language-python">def _merge_modules(self, modules: list[ApiModule]) -&gt; list[ApiModule]:
+by_key: dict[tuple[str, str], ApiModule] = {}
+for module in modules:
+    key = (module.language.value, module.qualified_name)
+    existing = by_key.get(key)
+    if existing is None:
+        by_key[key] = module.model_copy(deep=True)
+        continue
+    existing.types.extend(module.types)
+    existing.functions.extend(module.functions)
+    if not existing.doc and module.doc:
+        existing.doc = module.doc
+return sorted(by_key.values(), key=lambda m: (m.language.value, m.qualified_name))
+</code></pre>
+<p>The first non-empty module docstring wins. Type and function lists
+append. The builder does not aggressively deduplicate identical
+symbols. Two contributions for the same module append. That conservatism
+avoids silent deletion, but it means overlapping header and source
+parses can double-list a free function.</p>
+<p>Modules are sorted by language value then qualified name so output stays
+stable across runs. Page order in the planner follows
+<code>api_model.languages</code> then modules in that model order. Stable sort here
+is how <code>--skip-llm</code> sites stop reshuffling between CI runs.</p>
+<p>Project naming flows from the job request into the builder so the root
+model knows what human title it represents. Empty scans produce empty
+models; planners then produce minimal sites (an index, maybe no
+language pages) rather than crashing.</p>
+<p><code>parse_symbols</code> in the pipeline calls this builder and stores the
+result. <code>build_api_model</code> is a no-op node for graph clarity. Do not
+look for a second merge there.</p>
+<h2 id="accuracy-limits-said-out-loud">7.10 Accuracy limits said out loud</h2>
+<p>These parsers inventory structure. They do not prove that two signatures
+are semantically equivalent. They do not expand macros. They do not
+resolve overloads the way a compiler does. They do not track
+runtime-registered plugins. They do not replace mypy, Roslyn analyzers,
+or clang-tidy.</p>
+<p>Python-specific limits:</p>
+<ul>
+<li>Only top-level classes and functions.</li>
+<li>No inner classes.</li>
+<li>No <code>typing.overload</code>.</li>
+<li>Decorators other than <code>staticmethod</code>, <code>property</code>, and <code>.getter</code> are
+ignored as classification signals.</li>
+<li>Module-level assignments can become fake fields (<code>__all__</code>).</li>
+<li>Qualified names depend on path heuristics, including a <code>samples</code>
+segment trim.</li>
+<li>Type aliases (<code>NewType</code>, <code>TypeAlias</code>) are not types in <code>ApiType</code>.</li>
+</ul>
+<p>C#-specific limits:</p>
+<ul>
+<li>Not Roslyn. Regex plus braces.</li>
+<li>File-scoped namespaces, records, source generators, partial classes
+across files (merge will list the type twice), expression-bodied
+properties, attributes, generics with nested <code>&gt;</code> noise, and
+<code>#region</code> tricks can fail.</li>
+<li>Default visibility assumed <code>public</code> when omitted.</li>
+<li><code>&lt;exception&gt;</code> and <code>&lt;param&gt;</code> tags are not structured fields.</li>
+</ul>
+<p>C++-specific limits:</p>
+<ul>
+<li>Not clang. Regex plus braces.</li>
+<li>Templates are only optionally consumed as a prefix on classes, not
+understood.</li>
+<li>Macros can hide declarations or invent false ones.</li>
+<li>Struct default visibility is treated like class (<code>private</code> start).</li>
+<li>Destructors are methods.</li>
+<li>Header plus translation unit scans duplicate symbols.</li>
+<li>Overload sets become multiple <code>ApiFunction</code> rows with the same name,
+which is actually closer to truth than collapsing them.</li>
+</ul>
+<p>They exist so that language models are not asked to invent method lists
+from vibes. Baseline Markdown can therefore remain useful when the model
+server is down. Say these limits in operator docs. Users forgive
+practical parsers. They do not forgive confident fiction dressed as
+reference material.</p>
+<h2 id="toy-samples-as-living-specifications">7.11 Toy samples as living specifications</h2>
+<p><code>samples/python_toy</code>, <code>samples/csharp_toy</code>, and <code>samples/cpp_toy</code> are
+tiny on purpose. They implement the same idea in three languages: free
+operations <code>add</code> and <code>divide</code>, a stateful <code>Calculator</code> with an
+accumulator, a way to read the value, and <code>reset</code>.</p>
+<p>That parallel is a curriculum device. When you compare parser outputs,
+you are comparing mechanisms, not three unrelated domains. Python uses
+<code>@property value</code>. C# uses <code>Value</code>. C++ uses <code>value() const</code>. The
+documentation site will have three different member names because the
+sources do. A model that “normalized” them to one name would be lying.</p>
+<p>Fixtures in <code>tests/conftest.py</code> expose the sample paths:</p>
+<pre><code class="language-python">REPO_ROOT = Path(__file__).resolve().parents[1]
+SAMPLES = REPO_ROOT / &quot;samples&quot;
+
+@pytest.fixture
+def python_toy() -&gt; Path:
+    return SAMPLES / &quot;python_toy&quot;
+
+@pytest.fixture
+def csharp_toy() -&gt; Path:
+    return SAMPLES / &quot;csharp_toy&quot;
+
+@pytest.fixture
+def cpp_toy() -&gt; Path:
+    return SAMPLES / &quot;cpp_toy&quot;
+</code></pre>
+<p>When you add a language, add a toy sample the same day and a fixture the
+same day. A parser without a fixture becomes folklore that only works on
+the author’s laptop. A toy sample also becomes the first demo you show
+when teaching the agent, which forces the parser to stay understandable.</p>
+<p><code>tests/test_orchestrator.py</code> has a mixed-tree test that copies
+<code>ops.py</code> and <code>Calculator.cs</code> into one temporary root and runs skip-llm
+generate. It asserts both <code>python</code> and <code>csharp</code> appear in
+<code>result.languages</code>. That test is your proof that Strategy plus merge
+works across languages in one job. C++ is not in that mixed test. You
+could add it the same way.</p>
+<h2 id="how-a-fourth-language-should-look">7.12 How a fourth language should look</h2>
+<p>Suppose you wanted Go. The work is mechanical if you respect the seams.</p>
+<ol>
+<li>Add <code>Language.GO = &quot;go&quot;</code> to <code>core/enums.py</code>.</li>
+<li>Add <code>.go</code> to <code>ProjectScanner</code>’s <code>_EXTENSION_LANGUAGE</code> and to default
+<code>include_extensions</code>.</li>
+<li>Create <code>infrastructure/parsing/go_parser.py</code> subclassing
+<code>BaseLanguageParser</code> with <code>{&quot;.go&quot;}</code>.</li>
+<li>Implement <code>_parse_source</code> that returns <code>ApiModule</code> lists. Start with
+package name, exported funcs (<code>Add</code> with capital letter), and types.
+Use Go’s own <code>go/parser</code> via a subprocess if you must, or a limited
+regex scan like C#. Do not call an LLM.</li>
+<li>Register <code>GoParser()</code> in <code>ParserRegistry.with_defaults</code>.</li>
+<li>Add <code>samples/go_toy</code> with <code>add</code>, <code>divide</code>, and <code>Calculator</code>.</li>
+<li>Add <code>test_go_parser_extracts_calculator</code>.</li>
+<li>Run generate <code>--skip-llm --skip-html</code> on that toy.</li>
+<li>Confirm planner paths like <code>go/index.md</code> appear without planner
+edits.</li>
+</ol>
+<p>If you skip step 2, the scanner never hands files to the registry. If
+you skip step 5, <code>resolve</code> returns <code>None</code> and the builder logs a debug
+skip. If you skip step 7, the parser will rot.</p>
+<p>Do not add <code>GoModule</code> as a new Pydantic type. <code>ApiModule</code> is enough.
+Do not add a <code>go</code> page kind. <code>PageKind.LANGUAGE</code> plus <code>Language.GO</code> is
+enough.</p>
+<h2 id="beginner-laboratory-parse-without-the-graph">7.13 Beginner laboratory: parse without the graph</h2>
+<p>You do not need the orchestrator to learn parsers. A mental (or actual)
+REPL session looks like this.</p>
+<p>Load <code>ops.py</code> as text. Call <code>PythonParser().parse_file(path, text)</code>.
+Print <code>module.qualified_name</code>, <code>[t.name for t in module.types]</code>,
+<code>[f.name for f in module.functions]</code>. Find <code>Calculator</code> and print
+method names and the <code>value</code> property.</p>
+<p>Repeat with <code>Calculator.cs</code> and <code>CSharpParser</code>. Repeat with
+<code>calculator.hpp</code> and <code>CppParser</code>.</p>
+<p>Then construct <code>ParserRegistry.with_defaults()</code>, wrap a <code>SourceFile</code>,
+and call <code>resolve</code>. Confirm the class name you get.</p>
+<p>Then scan <code>python_toy</code> with <code>ProjectScanner()</code>, build with
+<code>ApiModelBuilder(registry).build(scan, &quot;python_toy&quot;)</code>, and print
+<code>len(api_model.modules)</code> and <code>api_model.iter_types()</code>.</p>
+<p>That laboratory is exactly what <code>tests/test_parsers.py</code> plus
+<code>tests/test_markdown.py</code> already automate. Reading those tests after
+this chapter should feel like reading a summary of what you just did.</p>
+<h2 id="what-the-parsers-must-never-do">7.14 What the parsers must never do</h2>
+<p>They must not import FastAPI, Typer, or LangGraph.</p>
+<p>They must not construct an <code>ILlmProvider</code> to “ask what this function
+means.”</p>
+<p>They must not write Markdown.</p>
+<p>They must not plan pages.</p>
+<p>They must not catch exceptions in three different ways after the base
+class already catches them — extra catches inside <code>_parse_source</code> are
+for local recoveries like a failed <code>unparse</code>, not for replacing the
+template.</p>
+<p>They must not mutate global registries on import.</p>
+<p>They must not read files themselves in <code>_parse_source</code>; they receive
+<code>source: str</code>. The builder reads. If a parser starts opening paths, you
+will double-read and you will skip the builder’s encoding policy
+(<code>utf-8</code>).</p>
+<p>These negatives keep Strategy honest. A parser that writes Markdown is
+no longer a parser.</p>
+<h2 id="package-exports-and-import-paths">7.15 Package exports and import paths</h2>
+<p><code>infrastructure/parsing/__init__.py</code> re-exports
+<code>CppParser</code>, <code>CSharpParser</code>, <code>ParserRegistry</code>, and <code>PythonParser</code>.
+Tests often import parsers from their modules directly. Application
+code should prefer ports: <code>ApiModelBuilder</code> takes <code>IParserRegistry</code>.
+Composition imports <code>ParserRegistry</code> from
+<code>infrastructure.parsing.parser_registry</code>.</p>
+<p>Beginners sometimes import <code>PythonParser</code> into a pipeline node “just
+this once.” That would freeze the node to one language and skip the
+registry. Do not.</p>
+<h2 id="encoding-line-numbers-and-windows-paths">7.16 Encoding, line numbers, and Windows paths</h2>
+<p>The builder reads with <code>encoding=&quot;utf-8&quot;</code>. Samples in this repo are
+ASCII-safe. If you parse a C# file saved as UTF-16, the read may throw,
+the builder logs a warning, and that file contributes nothing. That is
+better than decoding garbage into regexes.</p>
+<p>Line numbers are 1-based, from <code>lineno</code> on AST nodes or from newline
+counts. They are stored on symbols and currently unused by the emitter.
+Keep filling them. A future “edit this page” link needs them.</p>
+<p>The scanner normalizes <code>relative_path</code> with forward slashes. Parsers
+receive <code>path: Path</code> for the real filesystem path. Qualified names
+should not include backslashes; the Python <code>_module_name</code> joins with
+dots, C# uses namespace dots, C++ uses <code>::</code>. Windows developers should
+still get the same qualified names as Unix developers for the same
+relative tree. The <code>samples</code> trim helps the toys; relative-to-root
+naming would help everything else.</p>
+<h2 id="reading-order-inside-the-parsing-package">7.17 Reading order inside the parsing package</h2>
+<p>If you are implementing a fourth language, read in this order:</p>
+<ol>
+<li><code>core/models/api.py</code> — what you must fill.</li>
+<li><code>core/ports/parser.py</code> — the methods you must implement.</li>
+<li><code>base.py</code> — the template you must not bypass.</li>
+<li><code>python_parser.py</code> — the gold standard of using a real tree.</li>
+<li><code>csharp_parser.py</code> — how far a structural scan can go.</li>
+<li><code>cpp_parser.py</code> — headers, access labels, free functions.</li>
+<li><code>parser_registry.py</code> — how to register.</li>
+<li><code>api_model_builder.py</code> — how merge will treat your modules.</li>
+<li><code>samples/*_toy</code> — the size your first fixture should be.</li>
+<li><code>tests/test_parsers.py</code> — the assertions that define “done.”</li>
+</ol>
+<p>Skip compact writer prompts until those ten stops are done. Prompts
+cannot fix a missing method.</p>
+<h2 id="chapter-close">7.18 Chapter close</h2>
+<p>You now have the shared contract, the template method, the registry,
+the Python <code>ast</code> walk including parameters and properties, the C#
+structural scan including XML doc attachment, the C++ header walk
+including access labels and free functions, the merge rules that can
+duplicate split declaration files, the accuracy limits said out loud,
+and the toys as living specifications.</p>
+<p>Chapter 8 takes the <code>ApiModel</code> those parsers produce and follows it
+through planning, baseline emission, enrichment, validation, and HTML
+on <code>python_toy</code>. If a type page is missing <code>divide</code>, you now know to
+blame the parser or the merge, not the theme, and not Qwen.
+)</p>
+</div>
+          <footer class="doc-footer">
+            <p>Generated by MDWeb for LightDocBot ebook</p>
+          </footer>
+        </article>
+
+        
+                <aside class="toc" aria-label="On this page">
+                  <p class="toc-title">On this page</p>
+                  <ul>
+                    
+                        <li class="toc-h1">
+                          <a href="#chapter-7-language-parser-mechanisms-python-c-c">Chapter 7 — Language Parser Mechanisms (Python, C#, C++)</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#71-why-hybrid-extraction-exists">7.1 Why hybrid extraction exists</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#72-the-structured-api-model-is-the-target-language">7.2 The structured API model is the target language</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#73-shared-contract-and-template-method">7.3 Shared contract and template method</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#74-registry-resolution-by-extension">7.4 Registry resolution by extension</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#75-how-the-scanner-and-parser-meet">7.5 How the scanner and parser meet</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#76-python-parser-as-backbone">7.6 Python parser:  as backbone</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#761-entry-parse-the-file-into-one-module">7.6.1 Entry: parse the file into one module</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#762-qualified-module-names-from-path-parts">7.6.2 Qualified module names from path parts</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#763-annotations-docstrings-and-visibility">7.6.3 Annotations, docstrings, and visibility</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#764-parameters-from">7.6.4 Parameters from </a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#765-function-signatures-as-display-strings">7.6.5 Function signatures as display strings</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#766-classes-methods-properties-and-fields">7.6.6 Classes, methods, properties, and fields</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#767-walking-the-python-toy-as-a-specification">7.6.7 Walking the Python toy as a specification</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#77-c-parser-structural-scan-and-xml-docs">7.7 C# parser: structural scan and XML docs</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#771-regular-expressions-as-a-grammar-of-convenience">7.7.1 Regular expressions as a grammar of convenience</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#772-comment-stripping-that-keeps-xml-docs">7.7.2 Comment stripping that keeps XML docs</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#773-brace-matching-for-type-bodies">7.7.3 Brace matching for type bodies</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#774-namespaces-types-members">7.7.4 Namespaces, types, members</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#775-walking-the-c-toy-as-a-specification">7.7.5 Walking the C# toy as a specification</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#78-c-parser-headers-as-the-published-surface">7.8 C++ parser: headers as the published surface</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#781-patterns-and-documentation-comments">7.8.1 Patterns and documentation comments</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#782-classes-first-free-functions-second">7.8.2 Classes first, free functions second</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#783-access-labels-inside-class-bodies">7.8.3 Access labels inside class bodies</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#784-walking-the-c-toy-as-a-specification">7.8.4 Walking the C++ toy as a specification</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#79-merge-rules-across-files">7.9  merge rules across files</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#710-accuracy-limits-said-out-loud">7.10 Accuracy limits said out loud</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#711-toy-samples-as-living-specifications">7.11 Toy samples as living specifications</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#712-how-a-fourth-language-should-look">7.12 How a fourth language should look</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#713-beginner-laboratory-parse-without-the-graph">7.13 Beginner laboratory: parse without the graph</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#714-what-the-parsers-must-never-do">7.14 What the parsers must never do</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#715-package-exports-and-import-paths">7.15 Package exports and import paths</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#716-encoding-line-numbers-and-windows-paths">7.16 Encoding, line numbers, and Windows paths</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#717-reading-order-inside-the-parsing-package">7.17 Reading order inside the parsing package</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#718-chapter-close">7.18 Chapter close</a>
+                        </li>
+                        
+                  </ul>
+                </aside>
+                
+      </main>
+    </div>
+  </div>
+  <script src="assets/vendor/mermaid.min.js"></script>
+  <script src="assets/vendor/highlight.min.js"></script>
+  <script src="assets/js/site.js"></script>
+</body>
+</html>

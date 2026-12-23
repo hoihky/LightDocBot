@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LightDocBot — 面向 API 参考文档的 AI 智能体</title>
+  <meta name="description" content="LightDocBot 扫描 Python、C#、C++ 源码树，抽出结构化 API 模型，写出 Markdown API 参考页，再用 MDWeb 生成静态 HTML。默认对接本地 llama.cpp，云端模型可选。">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="alternate" hreflang="en" href="index.html">
+  <link rel="alternate" hreflang="zh-CN" href="index.zh-CN.html">
+</head>
+<body>
+  <div class="site">
+    <header class="topbar">
+      <a href="index.zh-CN.html" class="brand">LightDocBot</a>
+      <nav class="topbar-nav" aria-label="主导航">
+        <a href="#purpose">目标</a>
+        <a href="#features">特性</a>
+        <a href="#architecture">架构</a>
+        <a href="#mechanism">机制</a>
+        <a href="tutorial/tutorial.html">教程</a>
+        <a href="book/html/zh-CN/index.html">电子书</a>
+        <a href="index.html" lang="en">English</a>
+        <a href="../README.md">README</a>
+      </nav>
+    </header>
+
+    <main class="portfolio-layout">
+      <div class="portfolio-main">
+        <section class="hero" id="top">
+          <div class="hero-logo" aria-hidden="true">LDB</div>
+          <div class="hero-text">
+            <h1>LightDocBot</h1>
+            <p class="hero-tagline">
+              一个文档智能体：读取项目源码树（Python、C#、C++），抽出结构化 API 模型，
+              写出 Markdown API 参考页，再经 MDWeb 发布静态 HTML 站点——
+              默认走本地 llama.cpp，云端 LLM 可选。
+            </p>
+            <div class="hero-links">
+              <a href="tutorial/tutorial.html">教程 →</a>
+              <a href="book/html/zh-CN/index.html">电子书 →</a>
+              <a href="book/html/en/index.html">Ebook (EN) →</a>
+              <a href="index.html" lang="en">English →</a>
+              <a href="../README.md">README →</a>
+              <a href="#architecture">架构</a>
+              <a href="#features">特性</a>
+            </div>
+          </div>
+        </section>
+
+        <p class="disclaimer">
+          <strong>声明：</strong>本项目是面向教学的原型，用来学习整洁架构下的 Python 智能体
+          （LangChain、LangGraph、deepagents、FastAPI）。
+          解析器刻意实用而非完美；生成的散文请当作草稿，发布生产文档前务必人工审阅。
+        </p>
+
+        <section id="purpose">
+          <h2 class="section-title">目标与动机</h2>
+          <p class="about-body">
+            LightDocBot 填补手写 API 参考与「把整仓塞进大模型」两类做法之间的空档。
+            产品目标是保持<strong>可教</strong>、<strong>可扩展</strong>、
+            <strong>本地优先</strong>——签名事实落在解析器上，而不是落在幻觉上。
+          </p>
+
+          <div class="career-grid">
+            <article class="career-card">
+              <h3>混合抽取</h3>
+              <p>
+                确定性语言解析器拥有签名与成员关系。
+                语言模型只在这些事实之上写叙述摘要。
+              </p>
+            </article>
+
+            <article class="career-card">
+              <h3>容易跑起来</h3>
+              <p>
+                一条 CLI（<code>lightdocbot generate</code>）或一次 FastAPI
+                <code>POST /generate</code> 即可。离线可用 <code>--skip-llm</code>。
+              </p>
+            </article>
+
+            <article class="career-card">
+              <h3>本地优先的模型</h3>
+              <p>
+                默认提供者是 OpenAI 兼容的 llama.cpp 服务。
+                可通过配置或 <code>--llm-mode cloud</code> 切到云端。
+              </p>
+            </article>
+          </div>
+
+          <p class="about-body">
+            机器相关设置（模型 id、端口、MDWeb 路径、API 密钥）放在已被 gitignore 的
+            <code>config/local.yaml</code> 与 <code>.env</code> 里——不要写进已提交的默认配置。
+          </p>
+        </section>
+
+        <section id="features">
+          <h2 class="section-title">特性</h2>
+          <p class="section-lead">
+            扫描器、解析器、LangGraph 流水线、写作者与 MDWeb 适配器共同提供的能力。
+          </p>
+
+          <div class="project-grid">
+            <article class="project-card">
+              <div class="project-meta"><span class="tag">语言</span></div>
+              <h3>Python、C#、C++</h3>
+              <p>
+                策略解析器：Python 走 <code>ast</code>，C# / C++ 走结构扫描，
+                经 <code>ParserRegistry</code> 登记。
+              </p>
+            </article>
+
+            <article class="project-card">
+              <div class="project-meta"><span class="tag">流水线</span></div>
+              <h3>LangGraph 工作流</h3>
+              <p>
+                显式阶段：扫描 → 解析 → 规划页面 → 写 Markdown → 校验 → 渲染 HTML。
+              </p>
+            </article>
+
+            <article class="project-card">
+              <div class="project-meta"><span class="tag">写作者</span></div>
+              <h3>Compact 与 deep 模式</h3>
+              <p>
+                默认 <code>compact</code> 适合小本地模型；<code>deep</code> 用 deepagents，
+                面向更大上下文窗口。
+              </p>
+            </article>
+
+            <article class="project-card">
+              <div class="project-meta"><span class="tag">产物</span></div>
+              <h3>Markdown + HTML</h3>
+              <p>
+                兼容 MDWeb 的 front matter 与目录布局，再经 MDWeb CLI 适配器生成 HTML。
+              </p>
+            </article>
+
+            <article class="project-card">
+              <div class="project-meta"><span class="tag">入口</span></div>
+              <h3>CLI + FastAPI</h3>
+              <p>
+                本地跑用 Typer CLI；HTTP 提供 <code>/health</code>、<code>/config</code>、
+                <code>/generate</code>。
+              </p>
+            </article>
+
+            <article class="project-card">
+              <div class="project-meta"><span class="tag">设计</span></div>
+              <h3>整洁架构</h3>
+              <p>
+                端口在 <code>core</code>，适配器在 <code>infrastructure</code>，编排在
+                <code>application</code>——策略、工厂、适配器、门面等。
+              </p>
+            </article>
+          </div>
+
+          <table class="feature-table">
+            <thead>
+              <tr>
+                <th>组件</th>
+                <th>说明</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>core</code></td>
+                <td>Pydantic 模型、枚举与端口抽象（无 I/O）</td>
+              </tr>
+              <tr>
+                <td><code>application</code></td>
+                <td>编排器、LangGraph 节点、compact / deep 写作者</td>
+              </tr>
+              <tr>
+                <td><code>infrastructure</code></td>
+                <td>扫描器、语言解析器、LLM 工厂、Markdown 构建、MDWeb CLI</td>
+              </tr>
+              <tr>
+                <td><code>api</code> / <code>main</code></td>
+                <td>FastAPI 应用与 Typer CLI 入口</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section id="architecture">
+          <h2 class="section-title">高层架构</h2>
+          <p class="section-lead">
+            入口调用门面；门面在干净的端口之上跑 LangGraph 流水线。
+          </p>
+
+          <div class="arch-flow" role="img" aria-label="LightDocBot 架构流程">
+            <div class="arch-box">
+              <strong>源码树</strong>
+              <span>Python / C# / C++</span>
+            </div>
+            <div class="arch-arrow" aria-hidden="true">→</div>
+            <div class="arch-box">
+              <strong>扫描与解析</strong>
+              <span>结构化 <code>ApiModel</code></span>
+            </div>
+            <div class="arch-arrow" aria-hidden="true">→</div>
+            <div class="arch-box">
+              <strong>写 Markdown</strong>
+              <span>Compact 或 deep LLM</span>
+            </div>
+            <div class="arch-arrow" aria-hidden="true">→</div>
+            <div class="arch-box">
+              <strong>MDWeb</strong>
+              <span>静态 HTML 站点</span>
+            </div>
+          </div>
+
+          <h3 class="about-body" style="margin-top:1.5rem;font-size:1.1rem;font-weight:600;color:var(--text);">
+            流水线阶段
+          </h3>
+          <div class="career-grid">
+            <article class="career-card">
+              <h3>1. 扫描与解析</h3>
+              <p>
+                <code>ProjectScanner</code> 清点文件；语言策略抽出模块、类型、方法与已有文档注释。
+              </p>
+            </article>
+            <article class="career-card">
+              <h3>2. 规划与写作</h3>
+              <p>
+                <code>PagePlanner</code> 排出 MDWeb 目录布局；写作者按页增强 Markdown（compact），
+                或走带工具的智能体（deep）。
+              </p>
+            </article>
+            <article class="career-card">
+              <h3>3. 校验与渲染</h3>
+              <p>
+                检查 front matter、标题与相对链接；再由
+                <code>MdWebCliAdapter</code> 生成 HTML 站点。
+              </p>
+            </article>
+          </div>
+        </section>
+
+        <section id="mechanism">
+          <h2 class="section-title">生成如何工作</h2>
+          <p class="section-lead">
+            解析器产出事实；语言模型只打磨散文；MDWeb 把 Markdown 变成 HTML。
+          </p>
+
+          <ol class="about-body">
+            <li>把 LightDocBot 指向源码根（如 <code>samples/python_toy</code> 或你的仓库）。</li>
+            <li>解析器构建包含模块、类型与函数的 <code>ApiModel</code>。</li>
+            <li>始终写出确定性 Markdown 基线（<code>--skip-llm</code> 时仍可用）。</li>
+            <li>若启用 LLM，compact 模式用短提示逐页增强（适合本地小模型）。</li>
+            <li>以子进程调用 MDWeb，发布静态站点。</li>
+          </ol>
+
+          <pre class="code-block"><code><span class="cm"># 环境准备</span>
+python3 -m venv .venv
+<span class="kw">source</span> .venv/bin/activate
+pip install -e <span class="str">".[dev]"</span>
+cp config/local.yaml.example config/local.yaml
+
+<span class="cm"># 离线 / 签名准确的文档</span>
+lightdocbot generate samples/python_toy \
+  --markdown-dir docs_out/markdown \
+  --skip-html --skip-llm
+
+<span class="cm"># 完整流水线（本地 llama.cpp + MDWeb）</span>
+lightdocbot generate samples/python_toy \
+  --markdown-dir docs_out/markdown \
+  --html-dir docs_out/html</code></pre>
+
+          <ul class="skill-list" aria-label="技术栈">
+            <li>Python 3.11+</li>
+            <li>Pydantic</li>
+            <li>LangChain</li>
+            <li>LangGraph</li>
+            <li>deepagents</li>
+            <li>FastAPI / Typer</li>
+            <li>llama.cpp</li>
+            <li>MDWeb</li>
+          </ul>
+
+          <div class="cta-card">
+            <h3>教程与电子书</h3>
+            <p>
+              分步设计走读：整洁架构、设计模式、解析器、LLM 工厂、LangGraph 流水线与 MDWeb 集成。
+            </p>
+            <a href="tutorial/tutorial.html">阅读教程 →</a>
+            &nbsp;·&nbsp;
+            <a href="book/html/zh-CN/index.html">电子书 →</a>
+            &nbsp;·&nbsp;
+            <a href="book/html/en/index.html">Ebook (EN) →</a>
+            &nbsp;·&nbsp;
+            <a href="../TUTORIAL.md">Markdown 源码 ↗</a>
+            &nbsp;·&nbsp;
+            <a href="../README.md">项目 README →</a>
+          </div>
+        </section>
+
+        <footer class="site-footer">
+          <p>
+            <a href="../README.md">README</a>
+            · <a href="tutorial/tutorial.html">教程</a>
+            · <a href="book/html/zh-CN/index.html">电子书</a>
+            · <a href="index.html" lang="en">English</a>
+            · 许可 <a href="https://opensource.org/licenses/MIT" target="_blank" rel="noopener">MIT</a>
+          </p>
+        </footer>
+      </div>
+
+      <aside class="toc" aria-label="本页目录">
+        <p class="toc-title">本页目录</p>
+        <ul>
+          <li><a href="#purpose">目标与动机</a></li>
+          <li><a href="#features">特性</a></li>
+          <li><a href="#architecture">架构</a></li>
+          <li class="toc-h3"><a href="#architecture">流水线阶段</a></li>
+          <li><a href="#mechanism">机制</a></li>
+          <li><a href="tutorial/tutorial.html">教程</a></li>
+          <li><a href="book/html/zh-CN/index.html">电子书</a></li>
+          <li><a href="index.html" lang="en">English</a></li>
+        </ul>
+      </aside>
+    </main>
+  </div>
+</body>
+</html>

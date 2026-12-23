@@ -1,0 +1,2127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Overview of LightDocBot · LightDocBot Design Ebook</title>
+  <meta name="description" content="Generated documentation site">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/vendor/atom-one-dark.min.css">
+</head>
+<body>
+  <div class="site">
+    <header class="topbar">
+      <button class="sidebar-toggle" id="sidebar-toggle" aria-label="Toggle navigation">☰</button>
+      <a href="index.html" class="brand">LightDocBot Design Ebook</a>
+      <div class="search-wrap">
+        <input type="search" id="search" placeholder="Search docs…" autocomplete="off">
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="sidebar" id="sidebar">
+        <nav class="nav" aria-label="Documentation">
+          <ul class="nav-list">
+            
+                        <li class="nav-item depth-0">
+                          
+                            <a href="index.html" class="nav-link">LightDocBot Design Ebook</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="00-front-matter.html" class="nav-link">Front Matter</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0 is-active">
+                          
+                            <a href="01-overview.html" class="nav-link">Overview of LightDocBot</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="02-architecture.html" class="nav-link">High-Level Architecture</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="03-fastapi-pydantic.html" class="nav-link">FastAPI and Pydantic Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="04-langchain-langgraph.html" class="nav-link">LangChain and LangGraph Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="05-deepagents.html" class="nav-link">DeepAgents Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="06-typer-cli.html" class="nav-link">Typer CLI as an Agent Entry Point</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="07-llamacpp-llm.html" class="nav-link">llama.cpp and OpenAI-Compatible LLM Adapters</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="08-mdweb-config.html" class="nav-link">MDWeb, Markdown Sites, and Safe Configuration</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="09-patterns-orchestration.html" class="nav-link">Architecture Patterns and Agent Orchestration</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="10-language-parsers.html" class="nav-link">Language Parser Mechanisms</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="11-doc-generation.html" class="nav-link">How API Documentation Is Generated</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="99-back-matter.html" class="nav-link">Back Matter</a>
+                            
+                        </li>
+                        
+          </ul>
+        </nav>
+      </aside>
+
+      <main class="content">
+        <article class="doc">
+          <header class="doc-header">
+            <h1>Overview of LightDocBot</h1>
+          </header>
+          <div class="doc-body"><h1 id="chapter-1-overview-of-lightdocbot">Chapter 1 — Overview of LightDocBot</h1>
+<p>If you want to build an AI documentation agent from scratch, you should
+begin with the problem statement, not with a framework import. Frameworks
+are easy to swap. Problem boundaries are not. LightDocBot exists because
+API reference writing sits in an awkward middle ground: too repetitive
+for pure manual authorship, too structured for a naive “paste the repo
+into a chat model” approach.</p>
+<p>This chapter is the product story. The front matter already told you
+what an agent is in the abstract. Here you will see why a
+<em>documentation</em> agent is a different animal from a chatbot, why hybrid
+extraction is the spine of the product, and what happens when you point
+the program at <code>samples/python_toy</code>. Keep that sample open. Almost
+every invented example in this chapter is a shadow of the calculator
+you already have on disk.</p>
+<p>Read slowly. The later chapters assume you can narrate one job from
+scan to HTML without looking at a diagram. They also assume you can
+tell a teammate, in ordinary English, why the language model is not
+allowed to invent a method named <code>multiply</code>.</p>
+<hr />
+<h2 id="primer-a-what-is-an-ai-agent-said-again-in-product-language">Primer A — What is an AI agent, said again in product language</h2>
+<p>The word “agent” is tired. Vendors use it for a chat box with a
+persona. Researchers use it for a loop that calls tools until a stop
+condition. Operators use it for any script that happens to invoke a
+model. If you let those three meanings blur, you will design the wrong
+system.</p>
+<p>This book uses a working definition you can test against files.</p>
+<p>An <strong>AI agent</strong> is a program that can accept a goal, observe the world
+through tools or earlier pipeline stages, take a sequence of actions
+that change files or call services, and stop with a result a caller
+can inspect. The language model is one component of that program. It
+is not the program.</p>
+<p>LightDocBot as a whole is an <em>application</em> that contains an optional
+agent. The application’s goal is “produce an API reference site from
+this source tree.” The optional agent’s goal is narrower: “improve
+already planned Markdown pages without inventing symbols.” If you call
+the entire pipeline “the agent,” you will be tempted to let the model
+scan the tree, invent the page plan, and render HTML by improvisation.
+The repository refuses that temptation, and this chapter will show you
+why the refusal is the product.</p>
+<h3 id="a-census-versus-a-travelogue">A census versus a travelogue</h3>
+<p>Imagine a city government that needs a catalog of every public
+building. A travel writer can produce a delightful essay about the
+skyline. A census worker walks streets with a clipboard and copies
+addresses. You need both, but you must not let the travel writer
+invent a library that was never built. LightDocBot’s parsers are the
+census. Its writers are the travelogue. The census runs whether or not
+the travel writer shows up for work.</p>
+<h3 id="chat-is-one-reply-an-agent-is-a-job">Chat is one reply; an agent is a job</h3>
+<p>A chat session is a transcript. You send a prompt, you receive prose,
+you maybe send another prompt. The world outside the transcript does
+not change unless a human copies text into a file. An agent-shaped
+program is allowed to change the world: write <code>docs_out/markdown</code>,
+call <code>mdweb</code>, return a <code>DocJobResult</code>. Beginners often build a chat
+wrapper and call it an agent because the model sounded busy. Busyness
+is not a job.</p>
+<p>The following teaching snippet is not LightDocBot. It is the demo this
+chapter is trying to outgrow.</p>
+<pre><code class="language-python"># teaching snippet: a chat call is not a documentation agent
+question = (
+    &quot;Document every public class in samples/python_toy. &quot;
+    &quot;Invent nothing. Be thorough.&quot;
+)
+print(pretend_chat_model(question))
+</code></pre>
+<p>That cartoon has no file inventory, no signature object, no output
+path, and no way to notice that the model invented <code>multiply</code>. It can
+still impress a hallway demo. It cannot be the architecture of a
+product other engineers must trust.</p>
+<h3 id="observe-decide-act-and-then-stop">Observe, decide, act — and then stop</h3>
+<p>Observation in LightDocBot is mostly mechanical. A scanner lists
+files. Parsers extract symbols. Validators read Markdown. Decision is
+sometimes mechanical (which parser owns <code>.cs</code>?) and sometimes
+linguistic (how should this paragraph explain <code>divide</code>?). Action is
+writing files, calling MDWeb, or returning a result object.</p>
+<p>Stopping is a first-class skill. An agent that never stops is a loop
+that burns tokens. An application that never reports a result is a
+daemon pretending to be a job. <code>DocJobResult</code> exists so the CLI can
+print a table and FastAPI can return JSON. You should invent that
+stop-shape early when you build your own agent.</p>
+<h3 id="micro-example-a-loop-that-still-lets-the-model-own-sequencing">Micro-example: a loop that still lets the model own sequencing</h3>
+<p>Here is a second cartoon, still not the real pipeline, that shows the
+shape people mean by “agent loop.”</p>
+<pre><code class="language-python"># teaching snippet: a loop with tools, still not LightDocBot
+goal = &quot;Write Markdown for samples/python_toy&quot;
+scratch = {&quot;pages&quot;: []}
+
+for step in range(8):
+    decision = pretend_model_choose_tool(goal, scratch)
+    if decision.tool == &quot;stop&quot;:
+        break
+    if decision.tool == &quot;list_files&quot;:
+        scratch[&quot;files&quot;] = list_python_files(&quot;samples/python_toy&quot;)
+    elif decision.tool == &quot;write_page&quot;:
+        scratch[&quot;pages&quot;].append(decision.path)
+</code></pre>
+<p>Even this cartoon is more honest than a single chat call. It still
+lets the model own sequencing. LightDocBot’s outer pipeline does not.
+The outer pipeline is a graph of named stages. Only the writer stage
+may look like a loop of tool calls, and even then only in deep mode.</p>
+<p>Keep that distinction in your pocket. Compact mode, the default, does
+not even give the model a loop. It gives the model one small prompt
+per page. That is still “AI,” and it is still optional.</p>
+<hr />
+<h2 id="primer-b-what-a-tool-is-and-what-it-is-not">Primer B — What a tool is, and what it is not</h2>
+<p>A <strong>tool</strong> is a function the model is allowed to request, with a name,
+a purpose, and an argument list your code actually honors. If the
+model prints a sentence that looks like a function call, and your
+program does not run a function, you do not have a tool. You have a
+style of prose.</p>
+<p>In LightDocBot, deep-writer tools live in
+<code>src/lightdocbot/application/agents/tools.py</code> on a class named
+<code>DocumentationToolset</code>. They are not a general operating-system
+shell. They are a small workshop: list modules, fetch one symbol from
+the structured API model, list planned pages, read a Markdown page,
+write a Markdown page. The model cannot <code>rm -rf</code>. The model cannot
+open a network socket. The model cannot invent a fourth language
+parser by wishing.</p>
+<h3 id="tools-are-contracts-not-magic">Tools are contracts, not magic</h3>
+<p>When the writer asks for a symbol, it should receive the symbol that
+parsers already extracted, not a guess. That is a contract. When it
+writes a page, the emitter should place the file where the page plan
+said the file belongs. That is also a contract. Broken contracts are
+worse than a blunt deterministic page, because they teach the rest of
+the system to trust theater.</p>
+<pre><code class="language-python"># from src/lightdocbot/application/agents/tools.py
+def get_symbol(self, qualified_name: str) -&gt; str:
+    module = self._api_model.find_module(qualified_name)
+    if module is not None:
+        return module.model_dump_json(indent=2)
+    api_type = self._api_model.find_type(qualified_name)
+    if api_type is not None:
+        return api_type.model_dump_json(indent=2)
+    return json.dumps({&quot;error&quot;: f&quot;Symbol not found: {qualified_name}&quot;})
+</code></pre>
+<p>Read that method twice. If <code>Calculator.multiply</code> never existed in the
+<code>ApiModel</code>, the tool returns an error JSON. A well-behaved writer
+should then <em>not</em> document <code>multiply</code>. A poorly prompted writer might
+still invent it. That is why the deterministic baseline exists
+underneath the tools: even a misbehaving writer cannot be the only
+copy of the truth.</p>
+<h3 id="teaching-snippet-a-tool-is-an-ordinary-function">Teaching snippet: a tool is an ordinary function</h3>
+<pre><code class="language-python"># teaching snippet: a tool is an ordinary function with a job
+def list_public_methods(api_type) -&gt; list[str]:
+    &quot;&quot;&quot;Return method names the parsers already extracted.&quot;&quot;&quot;
+    return [method.name for method in api_type.methods]
+</code></pre>
+<p>The real tool bag is richer, and it wraps those functions as LangChain
+<code>StructuredTool</code> objects so a deep agent can call them by name. The
+idea does not change. The model does not rummage through Python
+objects by magic. Your code hands it a peephole.</p>
+<p>Here is how LightDocBot actually registers that peephole for deep
+mode:</p>
+<pre><code class="language-python"># from src/lightdocbot/application/agents/tools.py
+return [
+    StructuredTool.from_function(
+        func=self.list_modules,
+        name=&quot;list_modules&quot;,
+        description=&quot;List modules/namespaces in the API model.&quot;,
+    ),
+    StructuredTool.from_function(
+        func=self.get_symbol,
+        name=&quot;get_symbol&quot;,
+        description=&quot;Get JSON details for a module or type by qualified name.&quot;,
+    ),
+    StructuredTool.from_function(
+        func=self.list_planned_pages,
+        name=&quot;list_planned_pages&quot;,
+        description=&quot;List planned Markdown pages to write.&quot;,
+    ),
+    StructuredTool.from_function(
+        func=self.read_page,
+        name=&quot;read_page&quot;,
+        description=&quot;Read an existing Markdown page by relative path.&quot;,
+    ),
+    StructuredTool.from_function(
+        func=self.write_page,
+        name=&quot;write_page&quot;,
+        description=&quot;Write Markdown content to a relative path under the docs folder.&quot;,
+    ),
+]
+</code></pre>
+<p>Five tools. Not fifty. Beginners often think more tools mean more
+intelligence. In a documentation agent, more tools usually mean more
+ways to wander. LightDocBot’s workshop is small on purpose.</p>
+<h3 id="compact-mode-has-no-tools-and-that-is-a-feature">Compact mode has no tools, and that is a feature</h3>
+<p>The default writer, <code>CompactPageWriter</code>, does not call
+<code>list_modules</code>. It builds a tiny prompt that already contains the
+symbol facts for <em>one</em> page, plus the current Markdown draft, and it
+asks the model to return a full page. That is not a tool loop. It is
+a constrained rewrite. Local models with small context windows can
+survive it. Deep mode is the optional harness for models that can
+actually hold a tool-calling conversation.</p>
+<p>If you are brand new, pretend tools do not exist until you have run
+<code>--skip-llm</code> and then compact enrichment. You will understand the
+product without them. You will need them only when you want the
+writer to walk around the page plan on its own.</p>
+<hr />
+<h2 id="primer-c-orchestration-is-not-conversation">Primer C — Orchestration is not conversation</h2>
+<p><strong>Chat</strong> is a conversation. You send messages. You receive messages.
+The state of the world is mostly the transcript.</p>
+<p><strong>Orchestration</strong> is a procedure. You have stages, names, inputs, and
+policies for failure. The state of the world is a job object plus
+whatever those stages wrote to disk.</p>
+<p>A documentation product needs orchestration even if it also chats. You
+cannot afford to rediscover the file list in every paragraph. You
+cannot afford to let a poetic model skip validation because the prose
+felt complete. LightDocBot therefore uses LangGraph as a workflow
+runtime for the job, and it uses a chat model inside the writer stage
+when narration is requested.</p>
+<h3 id="a-ticket-rail-not-a-group-chat">A ticket rail, not a group chat</h3>
+<p>Think of a hospital ward, not a dinner party. Patients move through
+named stations: intake, labs, diagnosis, treatment, discharge. Staff
+still talk. The talking does not replace the stations. If you remove
+the stations and keep only the conversation, you will lose patients.
+If you keep only the stations and never talk, you can still discharge
+people with accurate but blunt charts. LightDocBot can run that blunt
+path with <code>--skip-llm</code>.</p>
+<h3 id="the-graph-is-the-procedure-made-visible">The graph is the procedure made visible</h3>
+<pre><code class="language-python"># from src/lightdocbot/application/pipeline/graph.py
+graph.add_node(&quot;scan_tree&quot;, nodes.scan_tree)
+graph.add_node(&quot;parse_symbols&quot;, nodes.parse_symbols)
+graph.add_node(&quot;build_api_model&quot;, nodes.build_api_model)
+graph.add_node(&quot;plan_pages&quot;, nodes.plan_pages)
+graph.add_node(&quot;write_markdown&quot;, nodes.write_markdown)
+graph.add_node(&quot;validate_markdown&quot;, nodes.validate_markdown)
+graph.add_node(&quot;render_html&quot;, nodes.render_html)
+graph.add_node(&quot;finalize&quot;, nodes.finalize)
+
+graph.set_entry_point(&quot;scan_tree&quot;)
+graph.add_edge(&quot;scan_tree&quot;, &quot;parse_symbols&quot;)
+graph.add_edge(&quot;parse_symbols&quot;, &quot;build_api_model&quot;)
+graph.add_edge(&quot;build_api_model&quot;, &quot;plan_pages&quot;)
+graph.add_edge(&quot;plan_pages&quot;, &quot;write_markdown&quot;)
+graph.add_edge(&quot;write_markdown&quot;, &quot;validate_markdown&quot;)
+</code></pre>
+<p>Those names are the product. A beginner who can recite them already
+understands more than a beginner who can recite a prompt. Notice that
+“ask the model” does not appear as a node. Writing appears. Writing
+may call a model. The graph does not worship the model.</p>
+<p>Shared state travels with the job:</p>
+<pre><code class="language-python"># from src/lightdocbot/application/pipeline/state.py
+class PipelineState(TypedDict, total=False):
+    request: DocJobRequest
+    scan: ProjectScanResult
+    api_model: ApiModel
+    page_plan: PagePlan
+    markdown_dir: str
+    html_dir: str
+    validation_errors: list[str]
+    write_attempts: int
+    used_llm: bool
+    result: DocJobResult
+    errors: list[str]
+</code></pre>
+<p>That is orchestration state, not chat history. When a node finishes,
+it returns the slice of state it owns. The model’s messages, if any,
+live inside the writer and then disappear. Do not confuse a transcript
+with a job.</p>
+<h3 id="common-misconception-if-i-orchestrate-i-am-not-building-an-agent">Common misconception: “if I orchestrate, I am not building an agent”</h3>
+<p>You are building an application that may contain an agent. That is a
+more professional sentence than “I built an agent” if the agent is
+only one stage. Interview culture sometimes rewards the shorter
+sentence. This book rewards the accurate one.</p>
+<h3 id="try-this-say-two-sentences-out-loud">Try this: say two sentences out loud</h3>
+<p>Before section 1.1, say:</p>
+<ul>
+<li>Chat is how a model talks.</li>
+<li>Orchestration is how a job proceeds.</li>
+</ul>
+<p>If those sentences feel too simple, good. Simple is the point. The
+rest of this chapter is those sentences applied to API documentation.</p>
+<hr />
+<h2 id="the-problem-an-api-documentation-agent-must-solve">1.1 The problem an API documentation agent must solve</h2>
+<p>An API reference is not a blog post. Readers expect module names, type
+names, method signatures, parameter lists, return types, and some
+explanation of behavior. If a signature is wrong, the page becomes
+harmful. If the explanation is dull but accurate, the page remains
+useful. That asymmetry should dominate the design of any documentation
+agent you ever build.</p>
+<p>Hand-written references are accurate when authors are careful, but they
+drift as code changes. Fully manual upkeep does not scale across
+multiple languages and packages. A calculator with four methods is
+easy to keep in a wiki. A real library with three languages, generated
+overloads, and a weekly release train is not. The wiki becomes a
+museum of last quarter’s truth.</p>
+<p>On the other side, asking a large language model to “document this
+repository” sounds attractive until you watch what happens on a real
+tree. The model may miss files, invent methods that never existed,
+confuse overloads, or spend its entire context window summarizing
+directory names. Even when the prose is fluent, the inventory is
+untrustworthy. Fluent wrongness is the special failure mode of
+language models. It looks like a feature until a caller copies a
+signature into production code.</p>
+<p>LightDocBot therefore separates two jobs that people often glue
+together too early. The first job is <strong>inventory</strong>: discover what the
+code publicly exposes. The second job is <strong>narration</strong>: explain that
+inventory in readable Markdown and optionally publish HTML. Only the
+second job needs an LLM. The first job needs parsers, scanners, and
+stable data models.</p>
+<h3 id="why-api-reference-not-tutorials-as-the-first-product">Why API reference, not tutorials, as the first product</h3>
+<p>Tutorial prose is a wonderful human craft. It has pacing, motivation,
+and a sense of the reader’s fear. API reference is a contract.
+Contracts are a better first assignment for an agent because you can
+say, without much philosophy, when the agent is wrong. Either
+<code>divide</code> takes <code>numerator</code> and <code>denominator</code>, or it does not. Either
+<code>Calculator.reset</code> returns <code>None</code>, or it does not.</p>
+<p>If you were learning agents by building a travel planner, you would
+spend a lot of time arguing with booking APIs and fake itineraries.
+If you were learning by building a chatbot over email, you would spend
+a lot of time on privacy theater and retrieval. A documentation agent
+still has flavors of those difficulties, but it also has a grading
+rubric you can see with your eyes: did the page name the method that
+actually exists in <code>samples/python_toy/calculator/ops.py</code>?</p>
+<p>Open that file now. The public surface is small enough to memorize.</p>
+<pre><code class="language-python"># from samples/python_toy/calculator/ops.py
+def add(left: float, right: float) -&gt; float:
+    &quot;&quot;&quot;Return the sum of two numbers.&quot;&quot;&quot;
+    return left + right
+
+
+def divide(numerator: float, denominator: float) -&gt; float:
+    &quot;&quot;&quot;Divide *numerator* by *denominator*.
+
+    Raises:
+        ZeroDivisionError: If *denominator* is zero.
+    &quot;&quot;&quot;
+    if denominator == 0:
+        raise ZeroDivisionError(&quot;denominator must not be zero&quot;)
+    return numerator / denominator
+
+
+class Calculator:
+    &quot;&quot;&quot;Stateful calculator that tracks the last result.&quot;&quot;&quot;
+
+    def add(self, amount: float) -&gt; float:
+        &quot;&quot;&quot;Add *amount* to the accumulator and return the new value.&quot;&quot;&quot;
+        self._value = add(self._value, amount)
+        return self._value
+
+    def reset(self) -&gt; None:
+        &quot;&quot;&quot;Reset the accumulator to zero.&quot;&quot;&quot;
+        self._value = 0.0
+</code></pre>
+<p>There is no <code>multiply</code>. There is no <code>subtract</code>. There is a module-level
+<code>add</code> and a method <code>add</code>, which is exactly the kind of duplication
+that makes naive models lie. There is a <code>value</code> property and a private
+<code>_value</code> field. There is a <code>ZeroDivisionError</code> that matters. A
+documentation agent that cannot keep those facts straight is not yet
+a documentation agent. It is a storyteller with access to your disk.</p>
+<h3 id="failure-mode-one-the-missing-file">Failure mode one: the missing file</h3>
+<p>A model with a finite context window will not read every file. If you
+hand it a monorepo and say “be thorough,” it will be thoroughly
+wrong about the files it never saw. LightDocBot’s scanner walks the
+tree with <code>Path.rglob</code> and records each candidate as a <code>SourceFile</code>.
+Missing files become a scanning bug, which you can test, instead of a
+prompt bug, which you can only shrug at.</p>
+<h3 id="failure-mode-two-the-invented-method">Failure mode two: the invented method</h3>
+<p>This is the failure that should haunt you. The model has seen a
+thousand calculators on the internet. Those calculators had
+<code>multiply</code>. Yours does not. A completion that “helps” by documenting
+<code>multiply</code> is vandalism dressed as kindness. Hybrid extraction exists
+to make that vandalism structurally harder.</p>
+<h3 id="failure-mode-three-the-confused-overload">Failure mode three: the confused overload</h3>
+<p>Python has module-level <code>add(left, right)</code> and <code>Calculator.add(amount)</code>.
+C# has <code>MathOps.Add</code> and <code>Calculator.Add</code>. A model that flattens
+those into one “add function” will write a page that compiles in no
+language. Structured <code>ApiFunction</code> records keep the two symbols
+apart, with <code>kind</code>, <code>parameters</code>, and <code>source_path</code>.</p>
+<h3 id="failure-mode-four-the-context-window-that-summarizes-directories">Failure mode four: the context window that summarizes directories</h3>
+<p>If you dump a file tree into a prompt, models love to narrate
+<code>__pycache__</code>, <code>.venv</code>, and <code>bin</code>. Those directories are not API
+surface. LightDocBot’s default scan excludes them in
+<code>config/default.yaml</code>. That exclusion is product design, not
+tidiness.</p>
+<h3 id="failure-mode-five-the-private-repository-that-should-never-leave-the-laptop">Failure mode five: the private repository that should never leave the laptop</h3>
+<p>Many agent tutorials quietly assume a cloud key. Private source is
+then pasted into a remote prompt. LightDocBot defaults to a local
+OpenAI-compatible server. Parsers never need the network. Only
+narration might, and only if you enable cloud mode on purpose. The
+problem a documentation agent must solve includes privacy, not merely
+prose.</p>
+<h3 id="failure-mode-six-the-site-that-cannot-be-reviewed-in-git">Failure mode six: the site that cannot be reviewed in git</h3>
+<p>If the only output is a chat transcript, you cannot open a pull
+request. LightDocBot writes Markdown with YAML front matter. You can
+diff it. You can refuse a bad page. You can keep the deterministic
+baseline and discard a clumsy enrichment. A documentation agent that
+cannot enter git is a demo.</p>
+<h3 id="the-problem-restated-as-a-design-brief">The problem, restated as a design brief</h3>
+<p>Build a program that:</p>
+<ol>
+<li>inventories public API symbols from Python, C#, and C++ trees,</li>
+<li>plans a Markdown site a static generator can render,</li>
+<li>writes signature-accurate pages even when no model is reachable,</li>
+<li>optionally asks a model to improve prose without inventing symbols,</li>
+<li>validates the site, and</li>
+<li>optionally shells out to MDWeb for HTML.</li>
+</ol>
+<p>That brief is LightDocBot. Everything else in the repository is
+machinery for that brief. If a dependency does not serve the brief,
+it is fashion.</p>
+<h3 id="why-from-scratch-still-starts-here">Why “from scratch” still starts here</h3>
+<p>When later chapters say you could build a similar agent from scratch,
+they do not mean you must retype every file tonight. They mean you
+should understand the invention order: domain models and ports,
+adapters that make ports real, orchestration that calls ports in a
+named order, entry surfaces that translate human intent into a job,
+and narrative AI only where prose is required.</p>
+<p>If you invert that order, you will write a prompt first and then
+discover that you have nowhere honest to put a C# parser. Section 1.1
+exists so you feel the cost of the inversion before you fall in love
+with a framework.</p>
+<hr />
+<h2 id="hybrid-extraction-with-before-and-after-you-can-hold">1.2 Hybrid extraction, with before and after you can hold</h2>
+<p>Hybrid extraction is the spine. Deterministic language parsers own
+the facts: which modules exist, which types they contain, which
+methods those types expose, which parameters those methods take, and
+which doc comments already appear in source. The language model may
+polish wording, rearrange explanatory sections, or fill missing
+prose, but it must not be the only authority for the symbol list. If
+the model server is offline, the system should still emit
+signature-accurate pages.</p>
+<p>That paragraph is easy to nod at. It is harder to feel until you see
+a bad page next to a good page. This section invents the bad page on
+purpose, then shows what LightDocBot actually writes from the same
+source.</p>
+<h3 id="the-naive-before-a-model-that-documents-the-calculator-it-expected">The naive “before”: a model that documents the calculator it expected</h3>
+<p>Suppose you pasted <code>ops.py</code> into a chat box and said “write an API
+reference.” A plausible invented completion looks like the following.
+This block is a teaching snippet. It is not in the repository. It is
+the ghost of a thousand demos.</p>
+<pre><code class="language-markdown"># teaching snippet: invented naive LLM output (NOT LightDocBot)
+
+# Calculator
+
+A friendly calculator used throughout the standard library examples.
+
+## Methods
+
+### multiply(a, b)
+
+Returns the product of two numbers. This is the most common operation.
+
+### add(a, b=0)
+
+Adds two numbers. The second argument is optional.
+
+### divide(a, b)
+
+Divides a by b.
+
+### subtract(a, b)
+
+Subtracts b from a.
+</code></pre>
+<p>Count the lies. <code>multiply</code> does not exist. <code>subtract</code> does not exist.
+Module-level functions were fused into the class. <code>add</code> on the class
+takes <code>amount</code>, not <code>a</code> and <code>b</code>. <code>b=0</code> is a hallucinated default.
+There is no <code>value</code> property. There is no <code>reset</code>. There is no
+<code>ZeroDivisionError</code>. The prose is confident. Confidence is the
+problem.</p>
+<p>A beginner who only reads fluent Markdown will prefer this page to a
+blunt table. A caller who copies <code>multiply</code> into application code
+will not. Hybrid extraction is how you choose the caller over the
+demo.</p>
+<h3 id="the-structured-middle-facts-as-data-not-as-paragraphs">The structured middle: facts as data, not as paragraphs</h3>
+<p>After the Python parser walks <code>ops.py</code>, LightDocBot does not yet have
+a page. It has records. The following JSON is an invented teaching
+projection of <code>ApiType</code> for <code>Calculator</code>. Field names match
+<code>src/lightdocbot/core/models/api.py</code>. Values match the sample. The
+exact dump may differ in ordering; the facts should not.</p>
+<pre><code class="language-json">{
+  &quot;name&quot;: &quot;Calculator&quot;,
+  &quot;kind&quot;: &quot;class&quot;,
+  &quot;qualified_name&quot;: &quot;python_toy.calculator.ops.Calculator&quot;,
+  &quot;doc&quot;: &quot;Stateful calculator that tracks the last result.&quot;,
+  &quot;methods&quot;: [
+    {
+      &quot;name&quot;: &quot;__init__&quot;,
+      &quot;kind&quot;: &quot;constructor&quot;,
+      &quot;signature&quot;: &quot;def __init__(initial: float = 0.0) -&gt; None&quot;,
+      &quot;parameters&quot;: [
+        {&quot;name&quot;: &quot;initial&quot;, &quot;type_name&quot;: &quot;float&quot;, &quot;default_value&quot;: &quot;0.0&quot;}
+      ]
+    },
+    {
+      &quot;name&quot;: &quot;add&quot;,
+      &quot;kind&quot;: &quot;method&quot;,
+      &quot;signature&quot;: &quot;def add(amount: float) -&gt; float&quot;,
+      &quot;doc&quot;: &quot;Add *amount* to the accumulator and return the new value.&quot;
+    },
+    {
+      &quot;name&quot;: &quot;reset&quot;,
+      &quot;kind&quot;: &quot;method&quot;,
+      &quot;signature&quot;: &quot;def reset() -&gt; None&quot;,
+      &quot;doc&quot;: &quot;Reset the accumulator to zero.&quot;
+    }
+  ],
+  &quot;properties&quot;: [
+    {
+      &quot;name&quot;: &quot;value&quot;,
+      &quot;type_name&quot;: &quot;float&quot;,
+      &quot;doc&quot;: &quot;Current accumulator value.&quot;
+    }
+  ]
+}
+</code></pre>
+<p>There is still no <code>multiply</code>. A writer that is only allowed to read
+this object cannot honestly invent one, unless it ignores the object.
+Tools and compact prompts both feed this object, not the raw file
+tree, into the model.</p>
+<p>The Pydantic shapes that make the JSON possible look like this:</p>
+<pre><code class="language-python"># from src/lightdocbot/core/models/api.py
+class ApiFunction(BaseModel):
+    name: str
+    kind: SymbolKind = SymbolKind.FUNCTION
+    parameters: list[ApiParameter] = Field(default_factory=list)
+    return_type: str | None = None
+    doc: str | None = None
+    is_static: bool = False
+    is_async: bool = False
+    visibility: str = &quot;public&quot;
+    signature: str | None = None
+    line_number: int | None = None
+    source_path: str | None = None
+
+
+class ApiType(BaseModel):
+    name: str
+    kind: SymbolKind = SymbolKind.CLASS
+    qualified_name: str
+    doc: str | None = None
+    bases: list[str] = Field(default_factory=list)
+    methods: list[ApiFunction] = Field(default_factory=list)
+    properties: list[ApiProperty] = Field(default_factory=list)
+</code></pre>
+<p>Beginners sometimes ask why this is not “just a dict.” It is a dict
+with a spine. <code>qualified_name</code> is how pages link. <code>signature</code> is how
+the baseline stays honest. <code>doc</code> is how existing comments survive
+into Markdown without a model. If you start your own agent with
+untyped dictionaries, you will spend a week rediscovering these
+fields.</p>
+<h3 id="how-the-python-parser-actually-gets-those-facts">How the Python parser actually gets those facts</h3>
+<p>LightDocBot does not ask a model to “find the classes.” It uses the
+standard library <code>ast</code> module, which is the language’s own
+understanding of the file.</p>
+<pre><code class="language-python"># from src/lightdocbot/infrastructure/parsing/python_parser.py
+class PythonParser(BaseLanguageParser):
+    &quot;&quot;&quot;Extract modules, classes, and functions from Python source.&quot;&quot;&quot;
+
+    def _parse_source(self, path: Path, source: str) -&gt; list[ApiModule]:
+        tree = ast.parse(source, filename=str(path))
+        module_name = self._module_name(path)
+        types: list[ApiType] = []
+        functions: list[ApiFunction] = []
+
+        for node in tree.body:
+            if isinstance(node, ast.ClassDef):
+                types.append(_parse_class(node, module_name, source_path))
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                functions.append(
+                    _parse_function(
+                        node, kind=SymbolKind.FUNCTION, source_path=source_path
+                    )
+                )
+</code></pre>
+<p><code>ast.parse</code> either understands the file or raises. It does not
+hallucinate a method to be helpful. That is the entire philosophical
+argument for hybrid extraction, encoded in one standard-library call.</p>
+<p>Visibility is a naming convention, not an LLM judgment:</p>
+<pre><code class="language-python"># from src/lightdocbot/infrastructure/parsing/python_parser.py
+def _visibility(name: str) -&gt; str:
+    if name.startswith(&quot;__&quot;) and not name.endswith(&quot;__&quot;):
+        return &quot;private&quot;
+    if name.startswith(&quot;_&quot;):
+        return &quot;protected&quot;
+    return &quot;public&quot;
+</code></pre>
+<p>So <code>_value</code> is protected in the model, and <code>value</code> is public. The
+naive invented page never even mentioned <code>_value</code>, which is fine, but
+it also never mentioned <code>value</code>, which is not fine. Parsers notice
+properties because they walk decorator lists and look for <code>property</code>.</p>
+<h3 id="the-deterministic-after-a-page-that-can-survive-a-dead-model">The deterministic “after”: a page that can survive a dead model</h3>
+<p>Here is what a real generated type page looks like after a
+<code>--skip-llm</code> run against the toy. This is adapted from
+<code>docs_out/markdown2/python/python_toy.calculator.ops/types/Calculator.md</code>
+in this repository.</p>
+<pre><code class="language-markdown">---
+title: Calculator
+order: 4
+---
+
+# Calculator
+
+**Kind:** `class`
+**Qualified name:** `python_toy.calculator.ops.Calculator`
+
+Stateful calculator that tracks the last result.
+
+## Properties
+
+- `value`: `float` — Current accumulator value.
+
+## Members
+
+### `__init__`
+
+```text
+def __init__(initial: float = 0.0) -&gt; None
+```
+
+### `add`
+
+```text
+def add(amount: float) -&gt; float
+```
+
+Add *amount* to the accumulator and return the new value.
+
+### `reset`
+
+```text
+def reset() -&gt; None
+```
+
+Reset the accumulator to zero.
+</code></pre>
+<p>Compare that with the invented naive page. The front matter is
+present because MDWeb needs <code>title</code> and <code>order</code>. The qualified name
+is present because humans and machines both need a stable identity.
+The signatures match source. The docstring from the class body
+survived without a model. There is still no <code>multiply</code>.</p>
+<p>This page is not witty. It is true. Truth is the baseline. Wit, if
+you want it, is an optional second pass.</p>
+<h3 id="a-second-beforeafter-module-level-functions">A second before/after: module-level functions</h3>
+<p>The naive page stuffed <code>add</code> and <code>divide</code> into the class. The real
+module page keeps them as free functions of
+<code>python_toy.calculator.ops</code>. The package <code>__init__.py</code> re-exports
+them, which is another trap for models that think “whatever is
+imported is defined here.”</p>
+<pre><code class="language-python"># from samples/python_toy/calculator/__init__.py
+&quot;&quot;&quot;Tiny calculator package used as a LightDocBot sample.&quot;&quot;&quot;
+
+from calculator.ops import Calculator, add, divide
+
+__all__ = [&quot;Calculator&quot;, &quot;add&quot;, &quot;divide&quot;]
+</code></pre>
+<p>A parser that only followed imports might invent a second
+<code>Calculator</code> in the package module. LightDocBot’s Python parser
+extracts classes and functions defined in the file body. The package
+module’s public re-exports are a documentation taste question, not a
+reason to let the model merge two files in its head. When you add a
+language, decide that rule on paper before you write the visitor.</p>
+<h3 id="a-third-beforeafter-c-comments-as-facts">A third before/after: C# comments as facts</h3>
+<p>The C# toy already has <code>///</code> comments. Those comments are facts the
+parser can copy. They are not narration the model must invent.</p>
+<pre><code class="language-csharp">// from samples/csharp_toy/Calculator.cs
+/// &lt;summary&gt;
+/// Divides two doubles.
+/// &lt;/summary&gt;
+/// &lt;exception cref=&quot;System.DivideByZeroException&quot;&gt;
+/// Thrown when denominator is zero.
+/// &lt;/exception&gt;
+public static double Divide(double numerator, double denominator)
+</code></pre>
+<p>A naive model asked to “document this C# file” might write a charming
+paragraph about IEEE floating point and forget the exception. Hybrid
+extraction copies the exception comment into <code>ApiFunction.doc</code> first.
+A later writer may polish the paragraph. It may not drop the
+exception and hope nobody notices.</p>
+<h3 id="a-fourth-beforeafter-c-headers-as-the-public-story">A fourth before/after: C++ headers as the public story</h3>
+<p>C++ beginners often document <code>.cpp</code> files because that is where the
+code “happens.” API readers usually care about the header.</p>
+<pre><code class="language-cpp">// from samples/cpp_toy/include/calculator.hpp
+class Calculator {
+public:
+    explicit Calculator(double initial = 0.0);
+    double value() const;
+    double add(double amount);
+    void reset();
+private:
+    double value_;
+};
+</code></pre>
+<p>A naive completion might document <code>value_</code> as a public field because
+it appeared in a paste. The header already marked it <code>private</code>. A
+header-focused extractor can respect that without a model. The
+implementation file can still be scanned; it should not be allowed to
+outvote the header on the public surface.</p>
+<h3 id="who-writes-the-markdown-after-the-facts-exist">Who writes the Markdown after the facts exist?</h3>
+<p>Always the deterministic emitter first. Then, optionally, a writer.</p>
+<pre><code class="language-python"># from src/lightdocbot/application/agents/doc_writer.py
+def write_site(...):
+    markdown_dir.mkdir(parents=True, exist_ok=True)
+    # Always emit a deterministic baseline so the pipeline works offline.
+    self._emitter.emit_deterministic(api_model, page_plan, markdown_dir)
+    if not use_llm:
+        return False
+</code></pre>
+<p>That <code>Always</code> comment is the product in one line. Enrichment is paint.
+If paint fails, the house should still stand.</p>
+<p>The emitter formats a type with boring honesty:</p>
+<pre><code class="language-python"># from src/lightdocbot/infrastructure/markdown/site_builder.py
+def _format_type(api_type: ApiType) -&gt; str:
+    parts = [f&quot;# {api_type.name}&quot;, &quot;&quot;]
+    parts.append(f&quot;**Kind:** `{api_type.kind.value}`  &quot;)
+    parts.append(f&quot;**Qualified name:** `{api_type.qualified_name}`&quot;)
+    parts.append(&quot;&quot;)
+    if api_type.doc:
+        parts.extend([api_type.doc.strip(), &quot;&quot;])
+</code></pre>
+<p>No temperature. No sampling. No “you are a helpful assistant.” String
+concatenation from a typed object is how you get a page you can still
+trust at 3 a.m. when llama.cpp is not running.</p>
+<h3 id="what-the-compact-writer-is-allowed-to-change">What the compact writer is allowed to change</h3>
+<p>When enrichment is on, compact mode sends symbol facts plus the
+current draft. The system prompt is short on purpose.</p>
+<pre><code class="language-python"># from src/lightdocbot/application/agents/compact_writer.py
+_COMPACT_SYSTEM = (
+    &quot;You write short API reference Markdown for MDWeb. &quot;
+    &quot;Keep the YAML front matter (title, order) unchanged. &quot;
+    &quot;Do not invent APIs. Keep signatures accurate. &quot;
+    &quot;Reply with the full Markdown page only — no preamble.&quot;
+)
+</code></pre>
+<p>An invented “after enrichment” page for <code>divide</code> might add a sentence
+about why zero is rejected, while keeping the signature. The
+following block is a teaching snippet of a <em>good</em> enrichment, not a
+dump of a real model run.</p>
+<pre><code class="language-markdown"># teaching snippet: acceptable compact enrichment for divide
+
+### `divide`
+
+```text
+def divide(numerator: float, denominator: float) -&gt; float
+```
+
+Divide *numerator* by *denominator*.
+
+This helper refuses a zero denominator instead of returning inf or
+NaN, so callers can handle the mistake as an ordinary Python
+exception.
+
+**Raises:** `ZeroDivisionError` if *denominator* is zero.
+
+**Returns:** `float`
+</code></pre>
+<p>The signature did not change. The method was not renamed. A new
+sibling named <code>multiply</code> did not appear. That is hybrid extraction
+working: the model added motivation, not inventory.</p>
+<h3 id="what-a-bad-enrichment-looks-like-so-you-can-recognize-it">What a bad enrichment looks like, so you can recognize it</h3>
+<pre><code class="language-markdown"># teaching snippet: unacceptable enrichment (still invented)
+
+### `divide`
+
+```text
+def divide(a, b=1)
+```
+
+Also see `multiply` for the inverse operation.
+</code></pre>
+<p>If you ever see that in <code>docs_out/</code>, the writer violated the
+contract. The fix is not “a better vibe.” The fix is: restore the
+baseline, tighten the prompt, shrink the context, or keep
+<code>--skip-llm</code> until the model can obey. LightDocBot already restores
+front matter if the model drops it, and it rejects output with no
+heading. It does not yet semantically diff every signature. You
+should still read the page. Hybrid extraction reduces the chance of
+fiction. It does not remove your eyes.</p>
+<h3 id="try-this-write-your-own-before-and-after">Try this: write your own before and after</h3>
+<p>On paper, list every public name in <code>ops.py</code>. Run:</p>
+<pre><code class="language-bash">lightdocbot generate samples/python_toy \
+--markdown-dir docs_out/markdown \
+--skip-html --skip-llm
+</code></pre>
+<p>Open the generated <code>Calculator.md</code>. Check your list against the page.
+If they match, you have felt hybrid extraction. If they do not, you
+have found a parser bug, which is a better bug than a hallucination.</p>
+<hr />
+<h2 id="product-goals-that-force-architectural-choices">1.3 Product goals that force architectural choices</h2>
+<p>Three goals shaped LightDocBot before any package was chosen. Goals
+that do not force architecture are slogans. These three force
+folders, ports, flags, and defaults.</p>
+<h3 id="goal-1-hybrid-extraction-is-not-optional">Goal 1: hybrid extraction is not optional</h3>
+<p>Deterministic parsers own the symbol list. The model may polish. The
+model may not be the inventory. This goal forces:</p>
+<ul>
+<li><code>ILanguageParser</code> as a port, not a prompt.</li>
+<li><code>ApiModel</code> as a typed document, not a blob of text.</li>
+<li><code>emit_deterministic</code> before any chat call.</li>
+<li><code>--skip-llm</code> as a first-class flag, not a debug hack.</li>
+</ul>
+<p>If you drop this goal, you can delete half the repository and replace
+it with a recursive file dump. Please do not. The resulting demo will
+look smarter and be less true.</p>
+<p>The port is deliberately small:</p>
+<pre><code class="language-python"># from src/lightdocbot/core/ports/parser.py
+class ILanguageParser(ABC):
+    @property
+    @abstractmethod
+    def language(self) -&gt; Language:
+        &quot;&quot;&quot;Language this parser handles.&quot;&quot;&quot;
+
+    @abstractmethod
+    def can_parse(self, path: Path) -&gt; bool:
+        &quot;&quot;&quot;Return True if this parser should handle *path*.&quot;&quot;&quot;
+
+    @abstractmethod
+    def parse_file(self, path: Path, source: str) -&gt; list[ApiModule]:
+        &quot;&quot;&quot;Parse *source* and return one or more modules/namespaces.&quot;&quot;&quot;
+</code></pre>
+<p>Three methods. No HTTP. No prompts. A fourth language is a new class
+plus a registry line, not a new product.</p>
+<pre><code class="language-python"># from src/lightdocbot/infrastructure/parsing/parser_registry.py
+@classmethod
+def with_defaults(cls) -&gt; ParserRegistry:
+    return cls([PythonParser(), CSharpParser(), CppParser()])
+</code></pre>
+<p>That one line is how Strategy becomes real. Python, C#, and C++ are
+not three documentation engines. They are three strategies behind one
+registry.</p>
+<h3 id="goal-2-local-first-inference">Goal 2: local-first inference</h3>
+<p>Many agent tutorials quietly assume a cloud key. That is convenient
+for demos and fragile for private codebases. LightDocBot defaults to
+an OpenAI-compatible local server such as llama.cpp’s HTTP interface.
+Cloud mode remains available, but it is an explicit configuration
+choice, not the unmarked path.</p>
+<p>This goal forced a practical lesson later: small local models cannot
+carry a heavy multi-tool agent loop, so the default writer became a
+compact page-by-page enricher. DeepAgents remains in the tree as an
+option. It is not the kernel.</p>
+<pre><code class="language-yaml"># from config/default.yaml
+llm:
+  mode: local
+  temperature: 0.2
+  max_tokens: 512
+  local:
+    base_url: http://127.0.0.1:8080/v1
+    model: local-model
+    disable_thinking: false
+agent:
+  writer_mode: compact
+  max_context_chars: 3500
+</code></pre>
+<p>Read the defaults as architecture. <code>mode: local</code> means the unmarked
+path does not phone home. <code>max_tokens: 512</code> means completions stay
+short so a small context window still has room for the prompt.
+<code>writer_mode: compact</code> means the default is not a tool loop.
+<code>disable_thinking: false</code> in the committed file, with a local
+override to <code>true</code> for Qwen thinking GGUFs, means some models spend
+their budget on a hidden reasoning channel and return empty
+<code>content</code>. That is a real laptop problem, not a footnote.</p>
+<p>Machine-local overrides belong in a gitignored file:</p>
+<pre><code class="language-yaml"># from config/local.yaml.example
+llm:
+  mode: local
+  local:
+    base_url: http://127.0.0.1:8080/v1
+    model: your-model-id-from-v1-models
+    disable_thinking: true
+agent:
+  writer_mode: compact
+  max_context_chars: 3500
+mdweb:
+  cli_path: ../MDWeb/src/MDWeb.Cli/bin/Debug/net10.0/mdweb
+</code></pre>
+<p>Do not commit your model id, your home directory, or an API key. The
+example file exists so you can copy it. The real <code>local.yaml</code> is
+gitignore’d so you can be specific without poisoning teammates.</p>
+<h3 id="goal-3-teachability-without-a-cathedral">Goal 3: teachability without a cathedral</h3>
+<p>The repository should demonstrate clean architecture and classical
+patterns without becoming a maze of abstractions. A reader should be
+able to point at a file and say what role it plays. That is why ports
+live in <code>core</code>, adapters live in <code>infrastructure</code>, and the CLI never
+constructs a C# parser directly.</p>
+<p>Teachability also means degraded success is success. A documentation
+job that produces accurate but plain Markdown is better than a job
+that crashes because the model context overflowed. Fallbacks are not
+apologies. They are how a teaching repository survives a Tuesday
+laptop.</p>
+<h3 id="goals-that-were-deliberately-not-chosen">Goals that were deliberately not chosen</h3>
+<p>LightDocBot is not trying to be a compiler. The C# and C++ parsers
+are structural scanners, not Roslyn and not a full preprocessor. If
+your unusual macro defeats them, the honest response is to improve
+the parser, not to ask the model to guess the missing method.</p>
+<p>LightDocBot is not trying to be a design system. MDWeb owns theming.
+If you dislike a sidebar color, that complaint has an address, and
+the address is not <code>compact_writer.py</code>.</p>
+<p>LightDocBot is not trying to be a multi-tenant SaaS. There is no
+queue, no auth, no billing. The HTTP door is a translator into
+<code>DocJobRequest</code>. That is enough to teach FastAPI without pretending
+to be a platform.</p>
+<p>Taken together, the three real goals imply a system that is boring in
+the right places and ambitious only where ambition is required.</p>
+<h3 id="how-the-goals-show-up-as-flags">How the goals show up as flags</h3>
+<pre><code class="language-python"># from src/lightdocbot/core/models/job.py
+class DocJobRequest(BaseModel):
+    source_root: Path
+    markdown_dir: Path | None = None
+    html_dir: Path | None = None
+    project_name: str | None = None
+    site_title: str | None = None
+    llm_mode: LlmMode | None = None
+    skip_html: bool = False
+    skip_llm: bool = False
+    config_path: Path | None = None
+</code></pre>
+<p><code>skip_llm</code> is goal 1 made operable. <code>llm_mode</code> is goal 2 made
+operable. <code>skip_html</code> is goal 3 made operable: you can learn parsers
+without installing MDWeb. A job object that cannot express the goals
+will force the goals into environment variables and tribal knowledge.</p>
+<hr />
+<h2 id="what-the-product-does-when-you-run-one-job">1.4 What the product does when you run one job</h2>
+<p>Imagine you point LightDocBot at <code>samples/python_toy</code>. The following
+narrative is the feature tour. It is also the checklist you will
+reuse in Chapter 11. Do not skim the stage names.</p>
+<h3 id="door-one-the-cli">Door one: the CLI</h3>
+<p>You type a command. Typer parses it. The composition root builds a
+container. A <code>DocJobRequest</code> is born.</p>
+<pre><code class="language-python"># from src/lightdocbot/main.py
+@app.command(&quot;generate&quot;)
+def generate_cmd(...):
+    container = build_container(config)
+    request = DocJobRequest(
+        source_root=source.resolve(),
+        markdown_dir=markdown_dir.resolve() if markdown_dir else None,
+        html_dir=html_dir.resolve() if html_dir else None,
+        project_name=project_name,
+        site_title=site_title,
+        llm_mode=llm_mode,
+        skip_html=skip_html,
+        skip_llm=skip_llm,
+        config_path=config,
+    )
+    result = container.orchestrator.run(request)
+</code></pre>
+<p>The CLI never asks a parser for a favor. It never imports <code>ast</code>. It
+translates flags into a domain job and prints a Rich table of the
+result. Copy that habit. Entry surfaces that start “just parsing a
+little” become second engines.</p>
+<h3 id="door-two-http-same-house">Door two: HTTP, same house</h3>
+<pre><code class="language-python"># from src/lightdocbot/api/app.py
+@app.post(&quot;/generate&quot;, response_model=GenerateResponse)
+def generate(body: GenerateRequest) -&gt; GenerateResponse:
+    request = DocJobRequest(
+        source_root=source.resolve(),
+        markdown_dir=Path(body.markdown_dir).resolve() if body.markdown_dir else None,
+        html_dir=Path(body.html_dir).resolve() if body.html_dir else None,
+        project_name=body.project_name,
+        site_title=body.site_title,
+        llm_mode=body.llm_mode,
+        skip_html=body.skip_html,
+        skip_llm=body.skip_llm,
+    )
+    result = box[&quot;container&quot;].orchestrator.run(request)
+</code></pre>
+<p>The JSON body is a cousin of the CLI flags, not a second product.</p>
+<pre><code class="language-python"># from src/lightdocbot/api/schemas.py
+class GenerateRequest(BaseModel):
+    source_root: str = Field(..., description=&quot;Path to the project source root&quot;)
+    markdown_dir: str | None = None
+    html_dir: str | None = None
+    project_name: str | None = None
+    site_title: str | None = None
+    llm_mode: LlmMode | None = None
+    skip_html: bool = False
+    skip_llm: bool = False
+</code></pre>
+<p>If you add a queue worker later, it should construct the same
+<code>DocJobRequest</code>. Three doors, one house.</p>
+<h3 id="the-facade">The facade</h3>
+<p>Both doors call <code>DocumentationOrchestrator.run</code>. That method is the
+facade. It resolves LLM mode, constructs a writer, constructs
+pipeline nodes, builds the graph, invokes the graph, and maps
+failures into a <code>DocJobResult</code>.</p>
+<pre><code class="language-python"># from src/lightdocbot/application/services/documentation_orchestrator.py
+def run(self, request: DocJobRequest) -&gt; DocJobResult:
+    mode = request.llm_mode or self._settings.llm.mode
+    request = request.model_copy(update={&quot;llm_mode&quot;: mode})
+    llm_provider = self._create_provider(mode)
+    writer = DocumentationWriterAgent(...)
+    nodes = PipelineNodes(...)
+    graph = build_documentation_graph(nodes)
+    initial: PipelineState = {
+        &quot;request&quot;: request,
+        &quot;write_attempts&quot;: 0,
+        &quot;errors&quot;: [],
+        &quot;validation_errors&quot;: [],
+    }
+    final_state: PipelineState = graph.invoke(initial)
+</code></pre>
+<p>Beginners can think of <code>run</code> as “the kitchen ticket gets clipped to
+the rail.” Everything after this is a station.</p>
+<h3 id="stage-scan">Stage: scan</h3>
+<p>The scanner walks the tree. It collects files whose extensions are
+interesting and skips directories that usually contain noise rather
+than API surface: <code>.git</code>, virtual environments, build outputs, and
+similar folders. The scan result is not documentation yet. It is only
+an inventory of candidates.</p>
+<pre><code class="language-python"># from src/lightdocbot/infrastructure/scanning/project_scanner.py
+_EXTENSION_LANGUAGE: dict[str, Language] = {
+    &quot;.py&quot;: Language.PYTHON,
+    &quot;.cs&quot;: Language.CSHARP,
+    &quot;.h&quot;: Language.CPP,
+    &quot;.hpp&quot;: Language.CPP,
+    &quot;.hh&quot;: Language.CPP,
+    &quot;.cpp&quot;: Language.CPP,
+    &quot;.cc&quot;: Language.CPP,
+    &quot;.cxx&quot;: Language.CPP,
+}
+</code></pre>
+<p>For <code>samples/python_toy</code> you should expect <code>.py</code> files and language
+<code>python</code>. You should not expect <code>__pycache__</code>. If a scan ever lists
+<code>.pyc</code>, the exclude list has a hole.</p>
+<p>The node that calls the scanner is almost embarrassingly small:</p>
+<pre><code class="language-python"># from src/lightdocbot/application/pipeline/nodes.py
+def scan_tree(self, state: PipelineState) -&gt; PipelineState:
+    request = state[&quot;request&quot;]
+    scan = self._scanner.scan(request.source_root)
+    return {&quot;scan&quot;: scan}
+</code></pre>
+<p>Small nodes are a feature. They make the graph readable. They make
+tests possible. They make failure stories local.</p>
+<h3 id="stage-parse">Stage: parse</h3>
+<p>Each candidate file is handed to a language strategy. A Python file
+goes through an <code>ast</code>-based parser. A C# file goes through a
+structural scanner that understands common public declarations and
+<code>///</code> comments. A C++ header goes through a header-focused extractor.
+Each parser returns one or more module-like records.</p>
+<pre><code class="language-python"># from src/lightdocbot/application/pipeline/nodes.py
+def parse_symbols(self, state: PipelineState) -&gt; PipelineState:
+    api_model = self._api_model_builder.build(
+        scan,
+        project_name=request.project_name or scan.root.name,
+    )
+    return {&quot;api_model&quot;: api_model}
+</code></pre>
+<p>The builder is the quiet hero. It asks the registry which parser owns
+the file, concatenates modules, and records which languages appeared.
+After this stage you have an <code>ApiModel</code>. You still do not have a
+website. Resist the urge to write Markdown inside a parser. Parsers
+that format pages cannot be reused for a second writer.</p>
+<h3 id="stage-plan">Stage: plan</h3>
+<p>From the model, a page planner decides what Markdown pages should
+exist: a site index, language indexes, module pages, and type pages.</p>
+<pre><code class="language-python"># from src/lightdocbot/application/services/page_planner.py
+pages.append(
+    PlannedPage(
+        page_id=&quot;index&quot;,
+        kind=PageKind.INDEX,
+        title=title,
+        relative_path=&quot;index.md&quot;,
+        order=order,
+        outline=[&quot;Overview&quot;, &quot;Languages&quot;, &quot;Modules&quot;],
+    )
+)
+</code></pre>
+<p>For <code>python_toy</code> a typical plan includes <code>index.md</code>,
+<code>python/index.md</code>, a module page for <code>python_toy.calculator</code>, a
+module page for <code>python_toy.calculator.ops</code>, and a type page for
+<code>Calculator</code>. The planner does not ask a model which pages would be
+“nice.” Nice is how you get missing methods and extra essays.</p>
+<p><code>PlannedPage</code> is the contract the writer must honor:</p>
+<pre><code class="language-python"># from src/lightdocbot/core/models/pages.py
+class PlannedPage(BaseModel):
+    page_id: str
+    kind: PageKind
+    title: str
+    relative_path: str
+    order: int = 0
+    language: Language | None = None
+    module_qualified_name: str | None = None
+    type_qualified_name: str | None = None
+    outline: list[str] = Field(default_factory=list)
+    symbol_refs: list[str] = Field(default_factory=list)
+</code></pre>
+<p>Relative paths are how MDWeb will later build navigation. If you
+invent a path in a prompt, you invent a 404.</p>
+<h3 id="stage-write-the-baseline-then-maybe-enrich">Stage: write the baseline, then maybe enrich</h3>
+<p>Writing always starts with a deterministic baseline. That baseline
+already contains front matter, headings, signatures, parameter
+tables, and links. If LLM enrichment is enabled, a writer improves
+pages on top of the baseline. If enrichment fails, the baseline
+remains.</p>
+<p>Compact enrichment builds a prompt that already contains facts:</p>
+<pre><code class="language-python"># from src/lightdocbot/application/agents/compact_writer.py
+def _build_prompt(self, page: PlannedPage, draft: str, context: str) -&gt; str:
+    draft_cap = min(len(draft), self._agent_settings.max_context_chars)
+    return (
+        f&quot;Improve this API reference page ({page.kind.value}: {page.title}).\n&quot;
+        &quot;Add a short summary where helpful. Keep links and front matter.\n\n&quot;
+        f&quot;## Symbol facts\n{context or '(none)'}\n\n&quot;
+        f&quot;## Current Markdown\n{draft[:draft_cap]}\n&quot;
+    )
+</code></pre>
+<p>Deep enrichment, if you opt in, uses a longer system prompt and the
+tool bag:</p>
+<pre><code class="language-python"># from src/lightdocbot/application/agents/prompts.py
+DOC_WRITER_SYSTEM_PROMPT = &quot;&quot;&quot;\
+You are LightDocBot's API reference author.
+...
+2. Do not invent APIs. Only document symbols provided by the tools.
+...
+Work page by page until the planned pages are complete.
+&quot;&quot;&quot;
+</code></pre>
+<p>Default configuration says compact. Believe it until your context
+window is large and your model actually calls tools.</p>
+<h3 id="stage-validate-maybe-repair">Stage: validate, maybe repair</h3>
+<p>Validation checks whether the planned pages look like a coherent
+MDWeb site: files exist, front matter looks present, headings exist,
+and similar mechanical rules. If validation fails and retries remain,
+the graph can route back to writing. Compact repair often re-emits
+the baseline and tries enrichment again. Deep repair asks the tool
+loop to fix listed issues.</p>
+<p>This is orchestration, not vibes. A model that says “looks good to
+me” is not a validator.</p>
+<h3 id="stage-render-html-unless-skipped">Stage: render HTML, unless skipped</h3>
+<p>Unless HTML is skipped, MDWeb turns the Markdown folder into static
+HTML through a subprocess adapter. LightDocBot does not reimplement
+theming. It writes Markdown that MDWeb understands and then shells
+out with a timeout. If <code>mdweb</code> is not installed, <code>--skip-html</code> is the
+correct first run, not a moral failure.</p>
+<h3 id="stage-finalize">Stage: finalize</h3>
+<p>The graph packages a <code>DocJobResult</code>: status, languages, module
+counts, page counts, output directories, errors that did not
+necessarily abort the world. The CLI prints it. FastAPI returns it.
+You can read it. Jobs that do not produce an inspectable result are
+not done.</p>
+<h3 id="a-feature-tour-of-what-you-can-skip">A feature tour of what you can skip</h3>
+<p>You can skip the model. You can skip HTML. You can skip cloud. You
+can skip deep mode. You cannot skip inventory if you still want to
+call the output an API reference. The product is designed so the
+skips are honest. Use them. The textbook that requires a GPU on page
+one is not this textbook.</p>
+<h3 id="what-you-see-on-disk-after-a-python-toy-run">What you see on disk after a Python toy run</h3>
+<p>A typical Markdown tree looks like this teaching sketch:</p>
+<pre><code class="language-text">docs_out/markdown/
+index.md
+python/
+  index.md
+  python_toy.calculator/
+    index.md
+  python_toy.calculator.ops/
+    index.md
+    types/
+      Calculator.md
+</code></pre>
+<p>Open <code>index.md</code>. You should see languages and module links. Open
+<code>Calculator.md</code>. You should see <code>add</code> and <code>reset</code> and not <code>multiply</code>.
+That walk is the feature tour that matters more than a screenshot of
+a chat UI.</p>
+<hr />
+<h2 id="who-this-book-is-preparing-you-to-become">1.5 Who this book is preparing you to become</h2>
+<p>This chapter is not only describing a finished tool. It is describing
+the kind of designer you need to become to build one. You need to be
+willing to write unglamorous parsing code. You need to resist the
+urge to let the model invent structure. You need to treat
+configuration and privacy as part of architecture. You need to accept
+degraded success: a documentation job that produces accurate but
+plain Markdown is better than a job that crashes because the model
+context overflowed.</p>
+<p>Different readers become that designer along different paths. Pick
+yours. Do not pretend you are all of them on day one.</p>
+<h3 id="path-a-the-curious-python-beginner">Path A — the curious Python beginner</h3>
+<p>You can already write functions, classes, and a little command-line
+code. You may have called an HTTP API. You have not yet lived with
+Pydantic settings, LangGraph state, or a composition root.</p>
+<p>Your path through this book:</p>
+<ol>
+<li>Finish this chapter with <code>samples/python_toy</code> open.</li>
+<li>Read Chapter 2 as a map of folders and forbidden imports.</li>
+<li>Slow down for FastAPI and Pydantic. Typed boundaries are how
+beginners stop losing data in <code>dict</code> soup.</li>
+<li>Treat LangGraph as named stages, not as mysticism.</li>
+<li>Skim DeepAgents on the first pass if you will only run compact
+mode.</li>
+<li>Do not skim the parser chapter if you want to add a language
+later.</li>
+</ol>
+<p>Your first success is not a witty paragraph. It is a deterministic
+<code>Calculator.md</code> whose signatures match <code>ops.py</code>.</p>
+<h3 id="path-b-the-engineer-who-needs-an-internal-documentation-bot">Path B — the engineer who needs an internal documentation bot</h3>
+<p>You already ship software. You are tired of API pages that rot. You
+do not want to paste a private monorepo into a cloud chat box. You
+want a job you can run on a laptop, a result you can review in git,
+and an architecture a teammate can extend without a week of
+archaeology.</p>
+<p>Your path is impatient and that is allowed:</p>
+<ol>
+<li>Run <code>samples/python_toy</code> with <code>--skip-llm</code> today.</li>
+<li>Copy <code>config/local.yaml.example</code> and point it at your llama.cpp
+server only when you want prose.</li>
+<li>Read this chapter and Chapter 2 fully.</li>
+<li>Jump to the stack chapter that matches the seam you need: CLI,
+model host, HTML generator, or parsers.</li>
+<li>Point the generate command at a small internal package, not at
+the entire monorepo, for the first real run.</li>
+</ol>
+<p>Your first success is a Markdown tree you can open in review, with
+signatures you would be willing to publish even if the model is
+down.</p>
+<h3 id="path-c-the-agent-learner-tired-of-toy-notebooks">Path C — the agent learner tired of toy notebooks</h3>
+<p>You have already built a ReAct loop in a notebook. You want to see
+what happens when the loop is not the application. LightDocBot keeps
+the loop optional. The application is a documentation procedure with
+a facade.</p>
+<p>Your path can start at Chapters 4 and 5 if you already know HTTP and
+CLI surfaces. Come back to Chapter 3 when a settings object or a
+request schema surprises you. The surprise is usually a boundary you
+skipped. Stay with compact mode until you can explain why deep mode
+needs a larger window. Then enable deep mode on <code>python_toy</code> only.</p>
+<p>Your first success is being able to say, without hedging, “the agent
+is the writer, not the scanner.”</p>
+<h3 id="path-d-the-teammate-who-must-extend-parsers-or-prompts">Path D — the teammate who must extend parsers or prompts</h3>
+<p>You have been asked to support another language, tighten a prompt, or
+explain why compact mode exists. You need names that match files.</p>
+<p>Your path is surgical. Use <code>samples/csharp_toy</code> or <code>samples/cpp_toy</code>
+as the lab, read section 1.7’s layout, then go to the parser chapter
+or the writer modules with the sample that matches the language you
+care about. Add tests against the toy before you touch a real
+codebase.</p>
+<p>Your first success is a failing test that names a symbol the new
+parser should extract, followed by a parser change that makes the
+test pass without any model involved.</p>
+<h3 id="path-e-the-instructor-assigning-this-repository">Path E — the instructor assigning this repository</h3>
+<p>Assign deterministic mode first. Ask students to explain one mismatch
+between a generated signature and the source, or to confirm there is
+no mismatch. That assignment teaches more than a slide that says “do
+not hallucinate.” Optional extra credit: invent a fourth parser for a
+tiny language subset, register it, and generate a page.</p>
+<h3 id="who-may-want-a-different-starting-point">Who may want a different starting point</h3>
+<p>If you have never written Python at all, start with a short Python
+tutorial first. This book will teach you agents, not indentation. If
+you only want to generate docs and never read design, the project
+<code>README.md</code> and <code>TUTORIAL.md</code> are shorter. If you need a production
+service with queues, authentication, and multi-tenant billing, this
+codebase will teach you seams, not that entire product.</p>
+<h3 id="a-habit-every-path-shares">A habit every path shares</h3>
+<p>Keep the repository open beside the prose. When this chapter names
+<code>DocumentationOrchestrator</code>, open
+<code>src/lightdocbot/application/services/documentation_orchestrator.py</code>
+and read <code>run</code>. When it names compact mode, open
+<code>application/agents/compact_writer.py</code>. When it names a sample, open
+the sample, not a memory of some other calculator tutorial you once
+saw on the internet.</p>
+<p>Reading without the tree is how these chapters collapse into slogans.
+Reading with the tree is how they become a craft.</p>
+<hr />
+<h2 id="the-technology-stack-chosen-for-seams-rather-than-fashion">1.6 The technology stack, chosen for seams rather than fashion</h2>
+<p>Python is the implementation language because it offers packaging
+maturity, a built-in AST for one of the target languages, and a dense
+ecosystem around typed settings and agent runtimes. That is a why,
+not a brand preference. If LightDocBot had been a C# product, Roslyn
+would have been the obvious parser and Python’s <code>ast</code> would have been
+the awkward one. The seams would have been the same: inventory,
+narration, publishing, two doors.</p>
+<p>Look at the declared dependencies and read them as a map of seams:</p>
+<pre><code class="language-toml"># from pyproject.toml
+dependencies = [
+    &quot;pydantic&gt;=2.7&quot;,
+    &quot;pydantic-settings&gt;=2.3&quot;,
+    &quot;pyyaml&gt;=6.0&quot;,
+    &quot;fastapi&gt;=0.115&quot;,
+    &quot;uvicorn[standard]&gt;=0.32&quot;,
+    &quot;typer&gt;=0.12&quot;,
+    &quot;langchain&gt;=0.3&quot;,
+    &quot;langchain-core&gt;=0.3&quot;,
+    &quot;langchain-openai&gt;=0.2&quot;,
+    &quot;langgraph&gt;=0.2&quot;,
+    &quot;deepagents&gt;=0.2&quot;,
+    &quot;httpx&gt;=0.27&quot;,
+    &quot;rich&gt;=13.7&quot;,
+]
+</code></pre>
+<p>None of those libraries is the product. Each is introduced at a seam
+where replacement is likely.</p>
+<h3 id="pydantic-crossing-a-boundary-with-a-declared-shape">Pydantic — crossing a boundary with a declared shape</h3>
+<p>Pydantic is used because crossing a boundary without a declared shape
+is how quiet bugs enter agent systems. Job requests, API models, page
+plans, and settings are all models. When YAML becomes <code>AppSettings</code>,
+you want a failure at load time, not a <code>None</code> buried in a writer at
+minute forty.</p>
+<h3 id="pydantic-settings-and-pyyaml-configuration-as-a-layer-cake">Pydantic Settings and PyYAML — configuration as a layer cake</h3>
+<p><code>config/default.yaml</code> is portable. <code>config/local.yaml</code> is local.
+Environment variables carry secrets. The loader merges them on
+purpose. If you invert merge order, operators will believe their
+local model URL is active while the process silently talks to
+something else. YAML is here because humans edit it. Settings models
+are here because programs should not edit strings and hope.</p>
+<h3 id="fastapi-and-uvicorn-the-http-door">FastAPI and Uvicorn — the HTTP door</h3>
+<p>FastAPI is not a competing product identity. It is an adapter over
+the facade. Uvicorn is how that adapter listens. Chapter 3 will teach
+the types. This chapter only needs you to know why HTTP exists:
+automation. A CI job, a sibling service, or a future queue worker can
+<code>POST /generate</code> without shelling out to Typer.</p>
+<h3 id="typer-and-rich-the-operator-door">Typer and Rich — the operator door</h3>
+<p>Typer turns functions into commands. Rich prints a table humans can
+read in a terminal. Operators live here. The CLI is allowed to be
+pretty. It is not allowed to own parsing.</p>
+<h3 id="langchain-a-chat-model-client-convenience">LangChain — a chat-model client convenience</h3>
+<p>LangChain appears mainly as a way to hold an OpenAI-compatible chat
+model, especially for local llama.cpp endpoints. LightDocBot does not
+use LangChain as an application framework. If you find yourself
+building the whole product out of chains, you have missed the graph
+and the parsers.</p>
+<h3 id="langgraph-the-workflow-runtime">LangGraph — the workflow runtime</h3>
+<p>LangGraph appears as the runtime that makes stages explicit. Nodes
+have names. Edges have names. Conditional edges encode retry policy.
+You could have written a linear script. The graph is how branching
+policy stays visible instead of hiding in nested <code>if</code> statements that
+nobody wants to touch.</p>
+<h3 id="deepagents-an-optional-long-horizon-writer">DeepAgents — an optional long-horizon writer</h3>
+<p>DeepAgents appears as an optional harness, not as the application
+kernel. It needs a larger context window. It gets tools. It is the
+wrong default on a 4k local GGUF. The package is in
+<code>pyproject.toml</code> because the seam is real, not because every reader
+must enable it on night one.</p>
+<h3 id="httpx-http-without-putting-sockets-in-core">httpx — HTTP without putting sockets in core</h3>
+<p>The LLM adapter talks to OpenAI-compatible servers. Core models must
+not import HTTP clients. httpx lives in infrastructure, where messy
+I/O belongs.</p>
+<h3 id="llama.cpp-reached-over-http">llama.cpp, reached over HTTP</h3>
+<p>Model weights never need to live in the git repository. The local
+server speaks a protocol the cloud also speaks. Swapping hosts is a
+URL and a mode flag, not a rewrite of <code>ApiModel</code>.</p>
+<h3 id="mdweb-reached-over-a-subprocess">MDWeb, reached over a subprocess</h3>
+<p>MDWeb remains an external static-site generator behind
+<code>MdWebCliAdapter</code>. LightDocBot refuses to re-implement theming and
+navigation. Publishing is a seam. Treat it as a seam in your own
+agent too, even if you pick a different generator.</p>
+<h3 id="python-3.11-and-src-layout">Python 3.11+ and src layout</h3>
+<p><code>requires-python = &quot;&gt;=3.11&quot;</code> is how <code>Path | None</code> type hints stay
+honest. The setuptools config finds packages under <code>src/</code>. Tests put
+<code>src</code> on <code>pythonpath</code>. These are unglamorous choices that keep
+imports predictable. Predictable imports are how a beginner can open
+one file and follow a name.</p>
+<h3 id="the-pattern-behind-the-names">The pattern behind the names</h3>
+<p>You might change model hosts. You might change HTML renderers. You
+might add languages. You are less likely to abandon the idea of a
+structured <code>ApiModel</code>. Build your own agent around that kind of
+stability. If a library cannot be introduced at a seam, it is
+probably trying to become your architecture. Politely decline.</p>
+<hr />
+<h2 id="repository-layout-as-a-teaching-map">1.7 Repository layout as a teaching map</h2>
+<p>Under <code>src/lightdocbot/</code> you will find <code>core</code>, <code>application</code>,
+<code>infrastructure</code>, <code>composition</code>, <code>api</code>, and <code>main.py</code>. The dependency
+rule is the map legend: <code>core</code> never imports infrastructure.
+Application code depends on ports. Infrastructure implements ports.
+Composition wires implementations into the orchestrator. API and CLI
+translate user intent into domain requests.</p>
+<p>When you build from scratch, create this skeleton earlier than feels
+necessary. A single <code>agent.py</code> file can produce a demo quickly and a
+maintenance problem even more quickly. The LightDocBot layout exists
+so that a parser change does not force a FastAPI rewrite, and a theme
+change in MDWeb does not force a prompt rewrite.</p>
+<h3 id="a-tree-you-can-keep-in-notes">A tree you can keep in notes</h3>
+<pre><code class="language-text">LightDocBot/
+config/
+  default.yaml
+  local.yaml.example
+samples/
+  python_toy/
+  csharp_toy/
+  cpp_toy/
+src/lightdocbot/
+  main.py                 # Typer CLI
+  api/                    # FastAPI door
+  composition/            # wiring only
+  core/                   # models, ports, enums
+  application/            # orchestrator, graph, writers
+  infrastructure/         # parsers, scanner, LLM, MDWeb, Markdown
+tests/
+docs/book/                # this ebook
+pyproject.toml
+</code></pre>
+<p>If a file you want to change is not on this tree, ask whether it is
+output (<code>docs_out/</code>), cache, or a vendor theme. Do not refactor
+output.</p>
+<h3 id="core-meaning-that-should-survive-a-library-swap"><code>core</code> — meaning that should survive a library swap</h3>
+<p><code>core/enums.py</code> names languages, symbol kinds, job statuses, page
+kinds, writer modes, and LLM modes. Enums are vocabulary. If you let
+strings like <code>&quot;python&quot;</code> wander through the codebase, you will
+misspell them in the dark.</p>
+<p><code>core/models/</code> holds <code>ApiModel</code>, <code>DocJobRequest</code>, <code>DocJobResult</code>,
+<code>PagePlan</code>, scan results, and settings shapes. These are the
+sentences of the domain.</p>
+<p><code>core/ports/</code> holds <code>IProjectScanner</code>, <code>ILanguageParser</code>,
+<code>IParserRegistry</code>, <code>ILlmProvider</code>, <code>IMarkdownEmitter</code>,
+<code>IMarkdownValidator</code>, and <code>ISiteGenerator</code>. If you cannot name a
+capability without naming a vendor, the port is too concrete.</p>
+<p>Forbidden in <code>core</code>: <code>httpx</code>, FastAPI types, Typer, <code>subprocess</code>,
+prompt strings that belong to a writer, filesystem policy beyond
+<code>Path</code> fields on models.</p>
+<h3 id="application-use-cases-and-workflow"><code>application</code> — use cases and workflow</h3>
+<p><code>application/services/documentation_orchestrator.py</code> is the facade.
+<code>application/services/api_model_builder.py</code> merges parse results.
+<code>application/services/page_planner.py</code> decides pages.</p>
+<p><code>application/pipeline/</code> is the LangGraph collaboration: <code>graph.py</code>
+assembles nodes, <code>nodes.py</code> implements stages, <code>state.py</code> types the
+bag of facts that travels.</p>
+<p><code>application/agents/</code> is the optional narrator. <code>doc_writer.py</code> is a
+facade over compact and deep. <code>compact_writer.py</code> is the default.
+<code>tools.py</code> and <code>prompts.py</code> serve deep mode.</p>
+<p>Application code may depend on ports and core models. It should not
+construct a <code>PythonParser()</code> directly. That construction is
+composition’s job, or a registry default used at wiring time.</p>
+<h3 id="infrastructure-the-messy-world"><code>infrastructure</code> — the messy world</h3>
+<p><code>infrastructure/scanning/project_scanner.py</code> walks disks.</p>
+<p><code>infrastructure/parsing/</code> holds <code>PythonParser</code>, <code>CSharpParser</code>,
+<code>CppParser</code>, a small <code>base.py</code>, and <code>parser_registry.py</code>. This is
+where language law lives.</p>
+<p><code>infrastructure/llm/</code> wraps OpenAI-compatible HTTP and a factory that
+selects local or cloud.</p>
+<p><code>infrastructure/markdown/</code> emits and validates Markdown.</p>
+<p><code>infrastructure/mdweb/cli_adapter.py</code> shells out.</p>
+<p><code>infrastructure/config_loader.py</code> merges YAML and environment.</p>
+<p>Adapters are allowed to be messy. They are not allowed to redefine
+what a module is. If you find an adapter inventing a second
+<code>ApiModel</code>, stop.</p>
+<h3 id="composition-the-only-place-that-knows-everyone"><code>composition</code> — the only place that knows everyone</h3>
+<pre><code class="language-python"># from src/lightdocbot/composition/container.py
+def build_container(config_path: Path | None = None) -&gt; AppContainer:
+    settings = load_settings(config_path)
+    scanner = ProjectScanner(settings.scanning)
+    registry = ParserRegistry.with_defaults()
+    emitter = MarkdownSiteBuilder()
+    validator = MarkdownSiteValidator()
+    site_generator = MdWebCliAdapter(settings.mdweb)
+    llm_factory = LlmProviderFactory(settings.llm)
+    orchestrator = DocumentationOrchestrator(
+        settings=settings,
+        scanner=scanner,
+        parser_registry=registry,
+        emitter=emitter,
+        validator=validator,
+        site_generator=site_generator,
+        llm_factory=llm_factory,
+    )
+    return AppContainer(settings=settings, orchestrator=orchestrator)
+</code></pre>
+<p>That function is a wiring diagram in Python. Tests can build a
+narrower container. The API can hold one container for process
+lifetime. The CLI can build a container per invocation. Avoid magic
+DI frameworks at the beginning of an agent project unless your team
+already depends on them. The wiring map is documentation.</p>
+<h3 id="api-and-main.py-translators"><code>api</code> and <code>main.py</code> — translators</h3>
+<p><code>api/app.py</code> creates FastAPI routes. <code>api/schemas.py</code> is the HTTP
+vocabulary, intentionally close to but not identical with
+<code>DocJobRequest</code> (paths as strings, because JSON). <code>main.py</code> is Typer.
+Neither file should grow a second orchestrator.</p>
+<h3 id="samples-labs-not-production-trophies"><code>samples/</code> — labs, not production trophies</h3>
+<p><code>python_toy</code> is the default first run. <code>csharp_toy</code> is one
+<code>Calculator.cs</code> file in namespace <code>LightDocBot.Samples.CSharp</code>.
+<code>cpp_toy</code> splits <code>include/calculator.hpp</code> and <code>src/calculator.cpp</code>.
+They are small so you can hold the public API in your head while the
+pipeline invents pages. If you “improve” the samples into a real
+business domain, you will make the book harder to teach. Add a fourth
+sample instead.</p>
+<h3 id="config-portable-versus-local"><code>config/</code> — portable versus local</h3>
+<p>Committed defaults are boring on purpose. Local overrides are
+gitignored on purpose. <code>.env.example</code> shows secret names without
+secret values. If you commit a key, you will rotate it, and this
+chapter will not be sympathetic.</p>
+<h3 id="tests-executable-sentences"><code>tests/</code> — executable sentences</h3>
+<p>You do not need a green suite to finish this chapter. You do need to
+know tests exist. A test that runs the orchestrator with <code>--skip-llm</code>
+semantics is often a clearer sentence than a paragraph about
+fallbacks.</p>
+<h3 id="docs-several-doors-for-several-readers"><code>docs/</code> — several doors for several readers</h3>
+<p><code>README.md</code> is the operator door. <code>TUTORIAL.md</code> is a shorter
+build-along. <code>docs/index.html</code> is a project overview page.
+<code>docs/book/</code> is this long form. If they disagree, trust
+<code>src/lightdocbot/</code> and treat prose as a guided tour that may lag a
+refactor.</p>
+<h3 id="how-to-read-a-file-through-the-map">How to read a file through the map</h3>
+<p>When you open a file, ask four questions:</p>
+<ol>
+<li>Which layer is this (<code>core</code>, <code>application</code>, <code>infrastructure</code>,
+<code>composition</code>, <code>api</code>)?</li>
+<li>What port, if any, does it implement or consume?</li>
+<li>What happens to a documentation job if I delete this file?</li>
+<li>Would a model host change force me to edit this file?</li>
+</ol>
+<p>If the answer to (4) is yes and the file is in <code>core/models/api.py</code>,
+something has gone wrong. If the answer is yes and the file is
+<code>infrastructure/llm/openai_compatible.py</code>, something has gone right.</p>
+<hr />
+<h2 id="a-mental-model-and-what-you-should-be-able-to-do-after-this-chapter">1.8 A mental model, and what you should be able to do after this chapter</h2>
+<p>Hold three sentences while you read the rest of the book.</p>
+<ol>
+<li>Parsers produce facts.</li>
+<li>Writers produce prose that must respect those facts.</li>
+<li>MDWeb produces a website from Markdown that already obeys
+publishing conventions.</li>
+</ol>
+<p>Almost every later design argument is a debate about which sentence
+owns a particular responsibility.</p>
+<p>If a feature request says “make the docs funnier,” that belongs to
+writers. If it says “support Rust public modules,” that belongs to
+parsers and the registry. If it says “change the sidebar theme,” that
+belongs to MDWeb or its adapter settings. Agents become messy when
+those sentences collapse into one blob called “just ask the model.”</p>
+<h3 id="a-sticky-note-version-of-the-pipeline">A sticky-note version of the pipeline</h3>
+<pre><code class="language-text">source tree
+→ scan (files)
+    → parse (ApiModel)
+        → plan (PagePlan)
+            → write baseline Markdown
+                → optional LLM enrich
+                    → validate
+                        → optional MDWeb HTML
+                            → DocJobResult
+</code></pre>
+<p>CLI and HTTP both enter at the top by constructing a <code>DocJobRequest</code>.
+They both leave at the bottom with a <code>DocJobResult</code>. The optional
+agent lives inside “optional LLM enrich.” Everything else is a
+program you could explain to a skeptical compiler engineer.</p>
+<h3 id="a-sticky-note-version-of-privacy">A sticky-note version of privacy</h3>
+<p>Facts are extracted on your machine. Narration may stay on your
+machine (local mode) or travel (cloud mode). Source files are not
+the prompt in compact mode; structured facts plus one page of
+Markdown are the prompt. Deep mode can read pages through tools, still
+not a raw dump of <code>.venv</code>.</p>
+<h3 id="a-sticky-note-version-of-failure">A sticky-note version of failure</h3>
+<p>Model down: baseline still publishes.
+Deep mode too big: fall back toward compact, or skip.
+Empty completion: keep the draft, log a warning.
+MDWeb missing: <code>--skip-html</code>.
+Validation unhappy: retry or restore baseline.
+Parser miss: fix the parser, do not prompt the miss away.</p>
+<h3 id="checklist-after-this-chapter-you-should-be-able-to">Checklist: after this chapter you should be able to</h3>
+<ul>
+<li>Explain, in your own words, why LightDocBot refuses to treat the
+LLM as the sole source of API signatures.</li>
+<li>Narrate one documentation job from scan to HTML without looking at
+code, using the stage names in <code>graph.py</code>.</li>
+<li>Point at where CLI and HTTP meet (<code>DocumentationOrchestrator.run</code>).</li>
+<li>Say which package owns domain meaning (<code>core</code>) and which package
+owns I/O (<code>infrastructure</code>).</li>
+<li>Distinguish chat, tools, and orchestration without mixing the three
+words.</li>
+<li>Name the three product goals: hybrid extraction, local-first
+inference, teachability.</li>
+<li>Sketch the first folders of your own agent before installing any AI
+framework: <code>core</code>, <code>application</code>, <code>infrastructure</code>, <code>composition</code>,
+and two doors.</li>
+<li>Open <code>samples/python_toy/calculator/ops.py</code> and predict the type
+page well enough to notice a hallucinated <code>multiply</code>.</li>
+<li>Explain why <code>--skip-llm</code> is a product feature.</li>
+<li>Explain why compact mode exists without sneering at deep mode.</li>
+<li>List the five deep-writer tools and why the workshop is small.</li>
+<li>Recognize a bad enrichment that changes a signature.</li>
+<li>Know that MDWeb is a subprocess seam, not a prompt.</li>
+<li>Know that <code>config/default.yaml</code> is portable and <code>local.yaml</code> is
+not committed.</li>
+</ul>
+<p>If you cannot tick most of those boxes, do not rush to Chapter 2.
+Re-run the deterministic generate command. Re-read section 1.2’s
+before and after. The architecture chapter will not save you from a
+fuzzy problem statement.</p>
+<h3 id="exercises-that-close-the-chapter">Exercises that close the chapter</h3>
+<p>Exercise 1. Write five sentences: what problem a docs agent solves,
+what hybrid extraction is, what an agent is, what a tool is, and how
+orchestration differs from chat. Do not look back until you have
+tried.</p>
+<p>Exercise 2. On paper, invent a bad API page for <code>divide</code> that a naive
+model might write. Then open the real module page after a
+<code>--skip-llm</code> run and list every difference that matters to a caller.</p>
+<p>Exercise 3. Open <code>src/lightdocbot/core/ports/</code> and read only the file
+names. Guess the capability of each port. Then match your guesses to
+the wiring in <code>build_container</code>.</p>
+<p>Exercise 4. Trace <code>generate_cmd</code> to <code>orchestrator.run</code> to
+<code>graph.invoke</code> with your finger. Write the stage list from memory.</p>
+<p>Exercise 5. Tell a rubber duck why a fourth language starts as a
+parser class and a registry line, not as a new prompt. If you can do
+that, you are ready to treat this repository as a classroom instead
+of as a magic trick.</p>
+<p>Exercise 6. If your environment is ready, run:</p>
+<pre><code class="language-bash">python3 -m venv .venv
+source .venv/bin/activate
+pip install -e &quot;.[dev]&quot;
+lightdocbot generate samples/python_toy \
+  --markdown-dir docs_out/markdown \
+  --skip-html --skip-llm
+</code></pre>
+<p>Then open <code>docs_out/markdown/python/python_toy.calculator.ops/types/Calculator.md</code>
+and check it against <code>ops.py</code>. That comparison is the whole product,
+compressed into two files.</p>
+<h3 id="looking-forward">Looking forward</h3>
+<p>Chapter 2 turns this product story into an architecture you can
+implement: dependency rules, data flow, ports, composition,
+configuration layers, and failure behavior. It will assume you
+already believe the three sticky-note sentences. If you do not
+believe them yet, stay here until a generated signature and a source
+signature agree, and a hallucinated <code>multiply</code> feels like vandalism
+rather than help.</p>
+<p>The classroom is still the repository. The next chapter is still a
+guide who keeps saying “look at this file.” You now know which file
+to look at first: the toy calculator, the <code>ApiModel</code>, and the graph
+that refuses to let a language model take the census.</p>
+</div>
+          <footer class="doc-footer">
+            <p>Generated by MDWeb for LightDocBot ebook</p>
+          </footer>
+        </article>
+
+        
+                <aside class="toc" aria-label="On this page">
+                  <p class="toc-title">On this page</p>
+                  <ul>
+                    
+                        <li class="toc-h1">
+                          <a href="#chapter-1-overview-of-lightdocbot">Chapter 1 — Overview of LightDocBot</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#primer-a-what-is-an-ai-agent-said-again-in-product-language">Primer A — What is an AI agent, said again in product language</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#a-census-versus-a-travelogue">A census versus a travelogue</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#chat-is-one-reply-an-agent-is-a-job">Chat is one reply; an agent is a job</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#observe-decide-act-and-then-stop">Observe, decide, act — and then stop</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#micro-example-a-loop-that-still-lets-the-model-own-sequencing">Micro-example: a loop that still lets the model own sequencing</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#primer-b-what-a-tool-is-and-what-it-is-not">Primer B — What a tool is, and what it is not</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#tools-are-contracts-not-magic">Tools are contracts, not magic</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#teaching-snippet-a-tool-is-an-ordinary-function">Teaching snippet: a tool is an ordinary function</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#compact-mode-has-no-tools-and-that-is-a-feature">Compact mode has no tools, and that is a feature</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#primer-c-orchestration-is-not-conversation">Primer C — Orchestration is not conversation</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#a-ticket-rail-not-a-group-chat">A ticket rail, not a group chat</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#the-graph-is-the-procedure-made-visible">The graph is the procedure made visible</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#common-misconception-if-i-orchestrate-i-am-not-building-an-agent">Common misconception: “if I orchestrate, I am not building an agent”</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#try-this-say-two-sentences-out-loud">Try this: say two sentences out loud</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#11-the-problem-an-api-documentation-agent-must-solve">1.1 The problem an API documentation agent must solve</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#why-api-reference-not-tutorials-as-the-first-product">Why API reference, not tutorials, as the first product</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#failure-mode-one-the-missing-file">Failure mode one: the missing file</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#failure-mode-two-the-invented-method">Failure mode two: the invented method</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#failure-mode-three-the-confused-overload">Failure mode three: the confused overload</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#failure-mode-four-the-context-window-that-summarizes-directories">Failure mode four: the context window that summarizes directories</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#failure-mode-five-the-private-repository-that-should-never-leave-the-laptop">Failure mode five: the private repository that should never leave the laptop</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#failure-mode-six-the-site-that-cannot-be-reviewed-in-git">Failure mode six: the site that cannot be reviewed in git</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#the-problem-restated-as-a-design-brief">The problem, restated as a design brief</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#why-from-scratch-still-starts-here">Why “from scratch” still starts here</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#12-hybrid-extraction-with-before-and-after-you-can-hold">1.2 Hybrid extraction, with before and after you can hold</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#the-naive-before-a-model-that-documents-the-calculator-it-expected">The naive “before”: a model that documents the calculator it expected</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#the-structured-middle-facts-as-data-not-as-paragraphs">The structured middle: facts as data, not as paragraphs</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#how-the-python-parser-actually-gets-those-facts">How the Python parser actually gets those facts</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#the-deterministic-after-a-page-that-can-survive-a-dead-model">The deterministic “after”: a page that can survive a dead model</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#a-second-beforeafter-module-level-functions">A second before/after: module-level functions</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#a-third-beforeafter-c-comments-as-facts">A third before/after: C# comments as facts</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#a-fourth-beforeafter-c-headers-as-the-public-story">A fourth before/after: C++ headers as the public story</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#who-writes-the-markdown-after-the-facts-exist">Who writes the Markdown after the facts exist?</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#what-the-compact-writer-is-allowed-to-change">What the compact writer is allowed to change</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#what-a-bad-enrichment-looks-like-so-you-can-recognize-it">What a bad enrichment looks like, so you can recognize it</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#try-this-write-your-own-before-and-after">Try this: write your own before and after</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#13-product-goals-that-force-architectural-choices">1.3 Product goals that force architectural choices</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#goal-1-hybrid-extraction-is-not-optional">Goal 1: hybrid extraction is not optional</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#goal-2-local-first-inference">Goal 2: local-first inference</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#goal-3-teachability-without-a-cathedral">Goal 3: teachability without a cathedral</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#goals-that-were-deliberately-not-chosen">Goals that were deliberately not chosen</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#how-the-goals-show-up-as-flags">How the goals show up as flags</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#14-what-the-product-does-when-you-run-one-job">1.4 What the product does when you run one job</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#door-one-the-cli">Door one: the CLI</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#door-two-http-same-house">Door two: HTTP, same house</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#the-facade">The facade</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#stage-scan">Stage: scan</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#stage-parse">Stage: parse</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#stage-plan">Stage: plan</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#stage-write-the-baseline-then-maybe-enrich">Stage: write the baseline, then maybe enrich</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#stage-validate-maybe-repair">Stage: validate, maybe repair</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#stage-render-html-unless-skipped">Stage: render HTML, unless skipped</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#stage-finalize">Stage: finalize</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#a-feature-tour-of-what-you-can-skip">A feature tour of what you can skip</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#what-you-see-on-disk-after-a-python-toy-run">What you see on disk after a Python toy run</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#15-who-this-book-is-preparing-you-to-become">1.5 Who this book is preparing you to become</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#path-a-the-curious-python-beginner">Path A — the curious Python beginner</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#path-b-the-engineer-who-needs-an-internal-documentation-bot">Path B — the engineer who needs an internal documentation bot</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#path-c-the-agent-learner-tired-of-toy-notebooks">Path C — the agent learner tired of toy notebooks</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#path-d-the-teammate-who-must-extend-parsers-or-prompts">Path D — the teammate who must extend parsers or prompts</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#path-e-the-instructor-assigning-this-repository">Path E — the instructor assigning this repository</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#who-may-want-a-different-starting-point">Who may want a different starting point</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#a-habit-every-path-shares">A habit every path shares</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#16-the-technology-stack-chosen-for-seams-rather-than-fashion">1.6 The technology stack, chosen for seams rather than fashion</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#pydantic-crossing-a-boundary-with-a-declared-shape">Pydantic — crossing a boundary with a declared shape</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#pydantic-settings-and-pyyaml-configuration-as-a-layer-cake">Pydantic Settings and PyYAML — configuration as a layer cake</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#fastapi-and-uvicorn-the-http-door">FastAPI and Uvicorn — the HTTP door</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#typer-and-rich-the-operator-door">Typer and Rich — the operator door</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#langchain-a-chat-model-client-convenience">LangChain — a chat-model client convenience</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#langgraph-the-workflow-runtime">LangGraph — the workflow runtime</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#deepagents-an-optional-long-horizon-writer">DeepAgents — an optional long-horizon writer</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#httpx-http-without-putting-sockets-in-core">httpx — HTTP without putting sockets in core</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#llamacpp-reached-over-http">llama.cpp, reached over HTTP</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#mdweb-reached-over-a-subprocess">MDWeb, reached over a subprocess</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#python-311-and-src-layout">Python 3.11+ and src layout</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#the-pattern-behind-the-names">The pattern behind the names</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#17-repository-layout-as-a-teaching-map">1.7 Repository layout as a teaching map</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#a-tree-you-can-keep-in-notes">A tree you can keep in notes</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#meaning-that-should-survive-a-library-swap"> — meaning that should survive a library swap</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#use-cases-and-workflow"> — use cases and workflow</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#the-messy-world"> — the messy world</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#the-only-place-that-knows-everyone"> — the only place that knows everyone</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#and-translators"> and  — translators</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#labs-not-production-trophies"> — labs, not production trophies</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#portable-versus-local"> — portable versus local</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#executable-sentences"> — executable sentences</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#several-doors-for-several-readers"> — several doors for several readers</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#how-to-read-a-file-through-the-map">How to read a file through the map</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#18-a-mental-model-and-what-you-should-be-able-to-do-after-this-chapter">1.8 A mental model, and what you should be able to do after this chapter</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#a-sticky-note-version-of-the-pipeline">A sticky-note version of the pipeline</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#a-sticky-note-version-of-privacy">A sticky-note version of privacy</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#a-sticky-note-version-of-failure">A sticky-note version of failure</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#checklist-after-this-chapter-you-should-be-able-to">Checklist: after this chapter you should be able to</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#exercises-that-close-the-chapter">Exercises that close the chapter</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#looking-forward">Looking forward</a>
+                        </li>
+                        
+                  </ul>
+                </aside>
+                
+      </main>
+    </div>
+  </div>
+  <script src="assets/vendor/mermaid.min.js"></script>
+  <script src="assets/vendor/highlight.min.js"></script>
+  <script src="assets/js/site.js"></script>
+</body>
+</html>

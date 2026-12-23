@@ -2,7 +2,7 @@
 
 AI documentation agent that scans a project source tree (**Python**, **C#**, **C++**), extracts a structured API model, writes **Markdown** API reference pages, and renders a static **HTML** site with [MDWeb](../MDWeb).
 
-**Project introduction (HTML):** open [`docs/index.html`](docs/index.html) in a browser — layout inspired by [LightMapper’s docs site](https://hoihky.github.io/lightmapper/).
+**Project introduction (HTML):** open [`docs/index.html`](docs/index.html) (English) or [`docs/index.zh-CN.html`](docs/index.zh-CN.html) (Simplified Chinese) in a browser — layout inspired by [LightMapper’s docs site](https://hoihky.github.io/lightmapper/).
 
 Built as a tutorial project for clean-architecture Python agents using:
 
@@ -17,8 +17,10 @@ Built as a tutorial project for clean-architecture Python agents using:
 
 | Resource | Description |
 |---|---|
-| [`docs/index.html`](docs/index.html) | Project overview page (purpose, features, architecture) |
+| [`docs/index.html`](docs/index.html) | Project overview (English) |
+| [`docs/index.zh-CN.html`](docs/index.zh-CN.html) | Project overview (Simplified Chinese) |
 | [`docs/tutorial/tutorial.html`](docs/tutorial/tutorial.html) | Tutorial HTML (generated from `TUTORIAL.md` via MDWeb) |
+| [`docs/book/`](docs/book/) | Bilingual design ebook (English + Simplified Chinese) |
 | [`TUTORIAL.md`](TUTORIAL.md) | Tutorial Markdown source |
 | [`config/default.yaml`](config/default.yaml) | Portable defaults (committed) |
 | [`config/local.yaml.example`](config/local.yaml.example) | Machine-local override template (copy → `local.yaml`) |
@@ -102,7 +104,7 @@ CLI / FastAPI
 
 Language parsers use the **Strategy** pattern (`PythonParser`, `CSharpParser`, `CppParser`). LLM backends use a **Factory** + **Adapter** over OpenAI-compatible HTTP.
 
-See **[docs/index.html](docs/index.html)**, the **[tutorial HTML](docs/tutorial/tutorial.html)**, and **[TUTORIAL.md](TUTORIAL.md)** for the full overview.
+See **[docs/index.html](docs/index.html)** / **[docs/index.zh-CN.html](docs/index.zh-CN.html)**, the **[tutorial HTML](docs/tutorial/tutorial.html)**, and **[TUTORIAL.md](TUTORIAL.md)** for the full overview.
 
 ## Tests
 

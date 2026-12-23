@@ -1,0 +1,1795 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MDWeb, Markdown Sites, and Safe Configuration · LightDocBot Design Ebook</title>
+  <meta name="description" content="Generated documentation site">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/vendor/atom-one-dark.min.css">
+</head>
+<body>
+  <div class="site">
+    <header class="topbar">
+      <button class="sidebar-toggle" id="sidebar-toggle" aria-label="Toggle navigation">☰</button>
+      <a href="index.html" class="brand">LightDocBot Design Ebook</a>
+      <div class="search-wrap">
+        <input type="search" id="search" placeholder="Search docs…" autocomplete="off">
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="sidebar" id="sidebar">
+        <nav class="nav" aria-label="Documentation">
+          <ul class="nav-list">
+            
+                        <li class="nav-item depth-0">
+                          
+                            <a href="index.html" class="nav-link">LightDocBot Design Ebook</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="00-front-matter.html" class="nav-link">Front Matter</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="01-overview.html" class="nav-link">Overview of LightDocBot</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="02-architecture.html" class="nav-link">High-Level Architecture</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="03-fastapi-pydantic.html" class="nav-link">FastAPI and Pydantic Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="04-langchain-langgraph.html" class="nav-link">LangChain and LangGraph Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="05-deepagents.html" class="nav-link">DeepAgents Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="06-typer-cli.html" class="nav-link">Typer CLI as an Agent Entry Point</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="07-llamacpp-llm.html" class="nav-link">llama.cpp and OpenAI-Compatible LLM Adapters</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0 is-active">
+                          
+                            <a href="08-mdweb-config.html" class="nav-link">MDWeb, Markdown Sites, and Safe Configuration</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="09-patterns-orchestration.html" class="nav-link">Architecture Patterns and Agent Orchestration</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="10-language-parsers.html" class="nav-link">Language Parser Mechanisms</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="11-doc-generation.html" class="nav-link">How API Documentation Is Generated</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="99-back-matter.html" class="nav-link">Back Matter</a>
+                            
+                        </li>
+                        
+          </ul>
+        </nav>
+      </aside>
+
+      <main class="content">
+        <article class="doc">
+          <header class="doc-header">
+            <h1>MDWeb, Markdown Sites, and Safe Configuration</h1>
+          </header>
+          <div class="doc-body"><h1 id="chapter-5d-mdweb-markdown-site-building-and-safe-configuration">Chapter 5d — MDWeb, Markdown Site Building, and Safe Configuration</h1>
+<p>Markdown is LightDocBot’s interchange format between analysis and
+publishing. MDWeb is the external program that turns a folder of
+Markdown into a static HTML site. Configuration is the quiet
+subsystem that decides which machine-specific paths and secrets ever
+touch that pipeline. This chapter ties those three concerns together
+because “docs generation” without “config hygiene” is how private
+repositories leak through absolute paths and committed keys.</p>
+<p>If you are building from scratch, treat interchange format and config
+layering as day-one decisions. Themes can wait. Accidental
+Machine-local absolute home-directory paths committed by accident cannot be undone by a prettier sidebar.</p>
+<p>Keep the source tree open. The files this chapter teaches are not
+abstract:</p>
+<ul>
+<li><code>src/lightdocbot/core/ports/markdown.py</code> — emitter and validator
+ports.</li>
+<li><code>src/lightdocbot/core/ports/mdweb.py</code> — HTML generation port.</li>
+<li><code>src/lightdocbot/infrastructure/markdown/site_builder.py</code> — the
+class that writes MDWeb-ready pages.</li>
+<li><code>src/lightdocbot/infrastructure/markdown/validator.py</code> — the class
+that checks those pages after writers finish.</li>
+<li><code>src/lightdocbot/infrastructure/mdweb/cli_adapter.py</code> — the
+subprocess wrapper around the MDWeb CLI.</li>
+<li><code>src/lightdocbot/infrastructure/config_loader.py</code> — merge order,
+dotenv, and path resolution.</li>
+<li><code>src/lightdocbot/core/models/config.py</code> — Pydantic shapes that
+YAML must satisfy.</li>
+<li><code>config/default.yaml</code> — portable committed defaults.</li>
+<li><code>config/local.yaml.example</code> — the skeleton you copy, never commit
+the copy.</li>
+</ul>
+<p>Chapter 5c already taught you that a language model is a network
+service. This chapter teaches a sibling lesson: a static site
+generator is a <em>process</em>, not a Python import, and configuration is
+a <em>merge</em>, not a single file. If you finish the chapter able to
+explain those two sentences with file names, you are ready for Part
+3.</p>
+<hr />
+<h2 id="primer-what-a-static-documentation-site-actually-is">Primer — What a static documentation site actually is</h2>
+<p>Beginners sometimes hear “static site” and picture a CMS, a React
+app, or a wiki that you log into. MDWeb’s job is smaller and older.
+You give it a directory of Markdown files. It writes a directory of
+HTML files. There is no database. There is no login. A browser can
+open <code>index.html</code> from disk. A web server can copy the folder
+verbatim.</p>
+<p>That smallness is a feature for a documentation agent. The agent’s
+truth lives in Markdown. HTML is a rendering. If MDWeb is missing,
+the Markdown is still a complete teaching and CI artifact. If a
+theme is ugly, you change the theme without re-parsing C++. If a
+link is broken, you catch it in Markdown, not after a designer
+opens Chrome.</p>
+<p>LightDocBot therefore splits three jobs that tutorials often glue
+into one function:</p>
+<ol>
+<li><strong>Emit</strong> Markdown that obeys a contract.</li>
+<li><strong>Validate</strong> that contract against a page plan.</li>
+<li><strong>Render</strong> HTML with an external CLI, optionally.</li>
+</ol>
+<p>Those jobs have three ports: <code>IMarkdownEmitter</code>,
+<code>IMarkdownValidator</code>, and <code>ISiteGenerator</code>. Three adapters make
+them real: <code>MarkdownSiteBuilder</code>, <code>MarkdownSiteValidator</code>, and
+<code>MdWebCliAdapter</code>. Orchestration calls the ports. Configuration
+tells the HTML adapter where the CLI lives. Privacy rules keep that
+location out of git.</p>
+<p>If you invert the split — if you generate HTML strings inside the
+writer, or if you let the model invent file names the planner never
+listed — you will spend the rest of the project debugging a site
+that only one machine can build.</p>
+<hr />
+<h2 id="d.1-why-markdown-is-the-interchange-format">5d.1 Why Markdown is the interchange format</h2>
+<p>An interchange format is the shared dialect between two rooms that
+must not share implementation. LightDocBot’s rooms agree on Markdown
+with YAML front matter and relative <code>.md</code> links — not on Python
+objects, and not on HTML tags.</p>
+<p>Why not skip Markdown and emit HTML directly from <code>ApiModel</code>?
+Because HTML is a rendering concern. Themes, footers, and CSS
+belong to MDWeb. Signatures, parameter tables, and harvested
+docstrings belong to LightDocBot. If the emitter wrote HTML, every
+theme change would require a Python change, and every LLM rewrite
+would have to preserve tags it does not understand.</p>
+<p>Why not emit a JSON API dump and let a frontend consume it? You
+could, and some products do. This classroom chose Markdown because
+humans can read the intermediate files, git can diff them, and a
+small local model can rewrite a page without learning a custom
+schema. The validator can check headings and links with regular
+expressions. Beginners can open <code>docs_out/markdown/index.md</code> after
+<code>--skip-llm --skip-html</code> and see the product’s opinion about truth.</p>
+<p>The interchange format is therefore a product contract. The
+deterministic emitter writes it before any LLM runs. The validator
+enforces it after writers finish. MDWeb consumes it last, and only
+if the operator did not pass <code>--skip-html</code>.</p>
+<p>When you pick a different static generator for your own agent —
+MkDocs, Sphinx, Docusaurus, a homegrown renderer — write the
+contract down first: required metadata, link shape, directory
+layout. Then implement the emitter against that checklist. Do not
+start with a prompt that says “write nice docs.” Nice is not a
+contract.</p>
+<hr />
+<h2 id="d.2-the-mdweb-contract-the-agent-must-honor">5d.2 The MDWeb contract the agent must honor</h2>
+<p>MDWeb, as LightDocBot uses it, expects a source directory of
+Markdown files. Each planned page has a stable relative path. Index
+pages link downward. Module and type pages link sideways and
+upward with targets a static generator can resolve without a
+server-side router. YAML front matter at the top of a file carries
+at least a <code>title</code> (and LightDocBot also writes <code>order</code>).</p>
+<p>The port comments say this in fewer words. Open
+<code>core/ports/markdown.py</code>:</p>
+<pre><code class="language-python">class IMarkdownEmitter(ABC):
+    &quot;&quot;&quot;Writes Markdown pages into an MDWeb-ready folder layout.&quot;&quot;&quot;
+
+    @abstractmethod
+    def emit_scaffold(self, plan: PagePlan, output_dir: Path) -&gt; list[Path]:
+        &quot;&quot;&quot;Create directories and placeholder pages from *plan*.&quot;&quot;&quot;
+
+    @abstractmethod
+    def write_page(self, output_dir: Path, relative_path: str, content: str) -&gt; Path:
+        &quot;&quot;&quot;Write a single Markdown page relative to *output_dir*.&quot;&quot;&quot;
+
+    @abstractmethod
+    def emit_deterministic(
+        self,
+        api_model: ApiModel,
+        plan: PagePlan,
+        output_dir: Path,
+    ) -&gt; list[Path]:
+        &quot;&quot;&quot;Generate complete Markdown without an LLM (signature-accurate baseline).&quot;&quot;&quot;
+
+
+class IMarkdownValidator(ABC):
+    &quot;&quot;&quot;Validates generated Markdown against MDWeb conventions.&quot;&quot;&quot;
+
+    @abstractmethod
+    def validate(self, markdown_dir: Path, plan: PagePlan) -&gt; list[str]:
+        &quot;&quot;&quot;Return a list of validation error messages (empty means success).&quot;&quot;&quot;
+</code></pre>
+<p>Three emitter methods look redundant until you see who calls them.
+<code>emit_deterministic</code> is the happy path: given an <code>ApiModel</code> and a
+<code>PagePlan</code>, write a complete baseline site. <code>write_page</code> is the
+narrow mutation later used by compact enrichment and by the deep
+tool named <code>write_page</code>. <code>emit_scaffold</code> writes placeholders when
+you have a plan but not yet a filled model; it is the “empty lots
+with street names” helper.</p>
+<p>The validator does not return a fancy report object. It returns
+<code>list[str]</code>. Empty means success. Non-empty strings are what the
+repair path shows to a writer or to an operator. That humility is
+deliberate. A structured error type would tempt you to couple the
+repair prompt to Python enums. Strings travel into logs, HTTP
+results, and LLM repair instructions without extra mapping.</p>
+<p>The HTML port is even smaller. Open <code>core/ports/mdweb.py</code>:</p>
+<pre><code class="language-python">class ISiteGenerator(ABC):
+&quot;&quot;&quot;Invokes an external static-site generator (MDWeb).&quot;&quot;&quot;
+
+@abstractmethod
+def generate(
+    self,
+    source_dir: Path,
+    output_dir: Path,
+    *,
+    title: str | None = None,
+) -&gt; Path:
+    &quot;&quot;&quot;Generate HTML from *source_dir* into *output_dir*; return output path.&quot;&quot;&quot;
+</code></pre>
+<p>Application code never mentions <code>--theme</code> or <code>subprocess</code>. It
+hands two directories and an optional title to a port. The adapter
+may be ugly. The port stays calm.</p>
+<p>If you are new to ports, reread that last paragraph. The planner
+does not know MDWeb’s argv. The compact writer does not know MDWeb’s
+argv. The FastAPI schema does not know MDWeb’s argv. Only
+<code>MdWebCliAdapter</code> and <code>MdWebSettings</code> know. That is how you keep a
+theme path from leaking into a prompt.</p>
+<hr />
+<h2 id="d.3-yaml-front-matter-as-product-law-not-cosmetics">5d.3 YAML front matter as product law, not cosmetics</h2>
+<p>Open <code>site_builder.py</code> and look at the first helper:</p>
+<pre><code class="language-python">def _front_matter(title: str, order: int) -&gt; str:
+return f&quot;---\ntitle: {title}\norder: {order}\n---\n\n&quot;
+</code></pre>
+<p>That is the entire metadata contract LightDocBot writes today.
+Two YAML keys between triple-dashed fences, then a blank line,
+then Markdown. A generated index page begins like this invented
+but faithful fragment:</p>
+<pre><code class="language-markdown">---
+title: Python Toy API
+order: 0
+---
+
+# Python Toy API
+
+API reference for **python_toy**.
+</code></pre>
+<p>The validator does not parse YAML with a library. It uses a
+regular expression that insists on a <code>title:</code> line inside a
+front-matter block at the start of the file:</p>
+<pre><code class="language-python">_FRONT_MATTER_RE = re.compile(
+    r&quot;^---\s*\n(?:.*\n)*?title:\s*(?P&lt;title&gt;.+)\n(?:.*\n)*?---\s*\n&quot;,
+    re.MULTILINE,
+)
+</code></pre>
+<p>That regex is conservative on purpose. It does not try to be a YAML
+parser. It asks: did a writer (human, deterministic, or model)
+preserve a titled front-matter block? If a compact rewrite drops
+the fences, validation fails with
+<code>Missing YAML front matter: python/calculator.ops/index.md</code>.
+Repair can then re-emit the baseline.</p>
+<p><code>order</code> is written even though the validator does not currently
+require it. MDWeb can use order to sort navigation. LightDocBot
+gets order from <code>PagePlanner</code>, which increments an integer as it
+walks languages, modules, and types. The emitter is not allowed to
+invent a different sequence. If you later teach MDWeb extra keys
+such as <code>description</code> or <code>draft</code>, add them to <code>_front_matter</code> and
+teach the validator the new law in the same commit. Do not add
+them only in a prompt.</p>
+<p>Beginners often treat front matter as a blog affectation. In this
+product it is a machine-readable header that a static generator
+and a regex can both see. Cosmetics live in themes. Law lives in
+the first three lines of every page.</p>
+<hr />
+<h2 id="d.4-relative-links-anchors-and-the-site-root">5d.4 Relative links, anchors, and the site root</h2>
+<p>A static generator does not have your FastAPI router. A link like
+<code>/api/modules/calculator</code> is useless in a folder of HTML files.
+LightDocBot therefore writes relative Markdown links that end in
+<code>.md</code>. The module formatter does it explicitly:</p>
+<pre><code class="language-python">parts.append(f&quot;- [{api_type.name}](./types/{api_type.name}.md)&quot;)
+</code></pre>
+<p>The index page does it for languages and modules:</p>
+<pre><code class="language-python">for language in api_model.languages:
+    lines.append(f&quot;- [{language.value}](index.md)&quot;)
+# ...
+lines.append(
+    f&quot;- [`{module.qualified_name}`](./{module.language.value}/&quot;
+    f&quot;{self._safe_slug(module.qualified_name)}/index.md)&quot;
+)
+</code></pre>
+<p>The validator then treats every Markdown link as a potential disk
+path. The link regex is small:</p>
+<pre><code class="language-python">_MD_LINK_RE = re.compile(r&quot;\[[^\]]*\]\((?P&lt;target&gt;[^)]+)\)&quot;)
+</code></pre>
+<p>For each target it applies a short policy:</p>
+<ol>
+<li>Skip <code>http://</code>, <code>https://</code>, <code>mailto:</code>, and in-page <code>#</code> anchors.</li>
+<li>Strip a trailing <code>#fragment</code> so <code>./ops.md#add</code> still checks
+<code>ops.md</code>.</li>
+<li>Ignore non-<code>.md</code> relative targets (images, HTML, CSS).</li>
+<li>Resolve the remaining path against the <em>page’s parent
+directory</em>, not against the site root. That is how <code>./types/X.md</code>
+from a module index works.</li>
+<li>Reject anything that escapes the Markdown directory via <code>..</code>.</li>
+<li>Reject anything that does not exist as a file.</li>
+</ol>
+<p>The escape check is the privacy-adjacent cousin of broken-link
+checking:</p>
+<pre><code class="language-python">linked = (path.parent / clean).resolve()
+try:
+    linked.relative_to(markdown_dir.resolve())
+except ValueError:
+    errors.append(
+        f&quot;Link escapes site root in {page.relative_path}: {target}&quot;
+    )
+</code></pre>
+<p>A model that writes <code>[secrets](../../.env)</code> will fail validation
+even if that file exists. The site root is a sandbox for links,
+not merely a folder name.</p>
+<p>External URLs are allowed because API docs sometimes cite PEPs or
+vendor manuals. The validator does not fetch them. Fetching would
+turn a documentation job into a network crawl and would fail CI
+offline. Offline-first products check what they own.</p>
+<p>If you add image support later, decide whether relative <code>png</code>
+targets must exist. Today the validator ignores them. That is a
+conscious gap, not an accident. Document gaps. Do not let a prompt
+quietly promise screenshots the emitter never writes.</p>
+<hr />
+<h2 id="d.5-directory-layout-pageplanner-is-the-street-map">5d.5 Directory layout: <code>PagePlanner</code> is the street map</h2>
+<p>The builder does not invent paths. <code>PagePlanner</code> in
+<code>application/services/page_planner.py</code> decides the sitemap from an
+<code>ApiModel</code>. The layout is regular enough to memorize:</p>
+<pre><code>index.md
+{language}/index.md
+{language}/{module-slug}/index.md
+{language}/{module-slug}/types/{TypeName}.md
+</code></pre>
+<p>For <code>samples/python_toy</code>, language is <code>python</code> and the module
+qualified name slugs with dots instead of filesystem separators.
+A typical tree after <code>--skip-llm --skip-html</code> looks like this
+invented-but-faithful sketch:</p>
+<pre><code>docs_out/markdown/
+index.md
+python/
+  index.md
+  calculator/
+    index.md
+  calculator.ops/
+    index.md
+    types/
+      Calculator.md
+</code></pre>
+<p>The planner builds that map with incrementing <code>order</code> values and
+<code>PageKind</code> tags:</p>
+<pre><code class="language-python">pages.append(
+    PlannedPage(
+        page_id=&quot;index&quot;,
+        kind=PageKind.INDEX,
+        title=title,
+        relative_path=&quot;index.md&quot;,
+        order=order,
+        outline=[&quot;Overview&quot;, &quot;Languages&quot;, &quot;Modules&quot;],
+    )
+)
+</code></pre>
+<p>Language pages use <code>f&quot;{language.value}/index.md&quot;</code>. Module pages use
+<code>f&quot;{language.value}/{slug}/index.md&quot;</code>. Type pages nest under
+<code>types/{api_type.name}.md</code>. The slug helper is shared in spirit
+with the builder:</p>
+<pre><code class="language-python">def _safe_slug(value: str) -&gt; str:
+return (
+    value.replace(&quot;::&quot;, &quot;.&quot;)
+    .replace(&quot;/&quot;, &quot;.&quot;)
+    .replace(&quot;\\&quot;, &quot;.&quot;)
+    .replace(&quot; &quot;, &quot;_&quot;)
+)
+</code></pre>
+<p>C++ <code>::</code> and Windows <code>\</code> would otherwise create directories the
+validator cannot match. Slugging is part of the contract. If the
+planner slugs one way and the builder another, links break. The
+two copies of <code>_safe_slug</code> in this repository are a small
+duplication you should notice: planner and builder must stay
+twins. A later refactor might lift the helper into <code>core/</code>, but
+the lesson is the twinship, not the DRY police.</p>
+<p><code>PlannedPage</code> also carries <code>outline</code> and <code>symbol_refs</code>. Scaffold
+emission prints the outline as a bullet list. Deterministic
+emission mostly ignores outline because it already knows how to
+render each <code>PageKind</code>. Deep tools see both fields when they call
+<code>list_planned_pages</code>. The plan is not only a list of files. It is
+the job’s map.</p>
+<hr />
+<h2 id="d.6-markdownsitebuilder-three-ways-to-write-a-page">5d.6 <code>MarkdownSiteBuilder</code>: three ways to write a page</h2>
+<p><code>MarkdownSiteBuilder</code> implements <code>IMarkdownEmitter</code>. It has no
+settings object. It does not know where MDWeb lives. It knows how
+to write UTF-8 files under an output directory.</p>
+<h3 id="write_page-is-the-mutation-primitive"><code>write_page</code> is the mutation primitive</h3>
+<pre><code class="language-python">def write_page(self, output_dir: Path, relative_path: str, content: str) -&gt; Path:
+target = output_dir / relative_path
+target.parent.mkdir(parents=True, exist_ok=True)
+target.write_text(content, encoding=&quot;utf-8&quot;)
+return target
+</code></pre>
+<p>Parents are created as needed. Encoding is always UTF-8. The
+return value is the absolute-ish <code>Path</code> of the file written. Compact
+enrichment calls this after a successful rewrite. The deep tool
+<code>DocumentationToolset.write_page</code> calls the same method and returns
+JSON to the model:</p>
+<pre><code class="language-python">def write_page(self, relative_path: str, content: str) -&gt; str:
+path = self._emitter.write_page(self._markdown_dir, relative_path, content)
+return json.dumps({&quot;ok&quot;: True, &quot;path&quot;: str(path)})
+</code></pre>
+<p>Notice what the tool does <em>not</em> do. It does not search the disk. It
+does not write outside <code>markdown_dir</code>. It does not git commit. The
+emitter is the only mutation API the model is allowed to use for
+pages. That is how you keep a documentation agent from becoming a
+shell agent.</p>
+<h3 id="emit_scaffold-writes-empty-lots"><code>emit_scaffold</code> writes empty lots</h3>
+<pre><code class="language-python">def emit_scaffold(self, plan: PagePlan, output_dir: Path) -&gt; list[Path]:
+output_dir.mkdir(parents=True, exist_ok=True)
+written: list[Path] = []
+for page in plan.pages:
+    content = _front_matter(page.title, page.order)
+    content += f&quot;# {page.title}\n\n&quot;
+    content += &quot;_This page will be filled by LightDocBot._\n&quot;
+    if page.outline:
+        content += &quot;\n## Outline\n\n&quot;
+        for item in page.outline:
+            content += f&quot;- {item}\n&quot;
+    written.append(self.write_page(output_dir, page.relative_path, content))
+return written
+</code></pre>
+<p>Scaffold pages already satisfy the validator’s heading and front
+matter checks. They do not yet contain signatures. The documentation
+job’s happy path does not use scaffold; it uses full deterministic
+emission. Scaffold exists so you can test planning without parsing,
+and so a future UI could show “pages we intend to write” before a
+long job. Do not ship an empty-lot site as the product.</p>
+<h3 id="emit_deterministic-is-the-star-method"><code>emit_deterministic</code> is the star method</h3>
+<pre><code class="language-python">def emit_deterministic(
+    self,
+    api_model: ApiModel,
+    plan: PagePlan,
+    output_dir: Path,
+) -&gt; list[Path]:
+    &quot;&quot;&quot;Generate signature-accurate Markdown without calling an LLM.&quot;&quot;&quot;
+    output_dir.mkdir(parents=True, exist_ok=True)
+    written: list[Path] = []
+    modules_by_qname = {m.qualified_name: m for m in api_model.modules}
+    types_by_qname = {
+        t.qualified_name: t for m in api_model.modules for t in m.types
+    }
+
+    for page in plan.pages:
+        body = self._render_page(page, api_model, modules_by_qname, types_by_qname)
+        content = _front_matter(page.title, page.order) + body
+        written.append(self.write_page(output_dir, page.relative_path, content))
+    return written
+</code></pre>
+<p>Two lookup dictionaries turn qualified names into objects. The
+plan is the loop. Each page gets front matter plus a body chosen
+by <code>page.kind</code>. Missing modules or types produce an honest stub
+(<code>_Module not found._</code>) rather than a crash. Honesty in stubs is
+part of hybrid extraction: the emitter may say “I do not have this
+symbol,” but it may not invent one.</p>
+<p><code>DocumentationWriterAgent.write_site</code> always calls this method
+first:</p>
+<pre><code class="language-python"># Always emit a deterministic baseline so the pipeline works offline.
+self._emitter.emit_deterministic(api_model, page_plan, markdown_dir)
+
+if not use_llm:
+    logger.info(&quot;Skipping LLM writer; deterministic Markdown only.&quot;)
+    return False
+</code></pre>
+<p>That comment is specification. Offline is not a degraded demo. It
+is the baseline the product guarantees.</p>
+<hr />
+<h2 id="d.7-rendering-each-pagekind">5d.7 Rendering each <code>PageKind</code></h2>
+<p><code>_render_page</code> is a four-way branch on <code>PageKind</code>. Reading it is
+how you learn what “signature-accurate” means in this repository.</p>
+<h3 id="index-pages-list-languages-and-modules">Index pages list languages and modules</h3>
+<pre><code class="language-python">if page.kind is PageKind.INDEX:
+lines = [
+    f&quot;# {page.title}&quot;,
+    &quot;&quot;,
+    f&quot;API reference for **{api_model.project_name}**.&quot;,
+    &quot;&quot;,
+    &quot;## Languages&quot;,
+    &quot;&quot;,
+]
+for language in api_model.languages:
+    lines.append(f&quot;- [{language.value}](index.md)&quot;)
+lines.append(&quot;&quot;)
+lines.append(&quot;## Modules&quot;)
+lines.append(&quot;&quot;)
+for module in api_model.modules:
+    lines.append(
+        f&quot;- [`{module.qualified_name}`](./{module.language.value}/&quot;
+        f&quot;{self._safe_slug(module.qualified_name)}/index.md)&quot;
+    )
+return &quot;\n&quot;.join(lines) + &quot;\n&quot;
+</code></pre>
+<p>The index does not paste every function. It is a table of
+contents. Project name comes from <code>ApiModel</code>, which came from the
+job or from the scanned root’s folder name. If you generate
+<code>samples/python_toy</code> with <code>--name python_toy</code>, this heading
+narrative will say <code>python_toy</code>.</p>
+<h3 id="language-pages-list-that-languages-modules">Language pages list that language’s modules</h3>
+<pre><code class="language-python">if page.kind is PageKind.LANGUAGE and page.language is not None:
+lines = [f&quot;# {page.language.value.title()} API&quot;, &quot;&quot;]
+for module in api_model.modules:
+    if module.language is page.language:
+        slug = self._safe_slug(module.qualified_name)
+        lines.append(f&quot;- [`{module.qualified_name}`](index.md)&quot;)
+return &quot;\n&quot;.join(lines) + &quot;\n&quot;
+</code></pre>
+<p>Relative links here are <code>./{slug}/index.md</code> because the language
+page already lives under <code>{language}/</code>. The index page had to
+include the language segment. Link shape depends on the page’s
+directory. That is why the validator resolves against
+<code>path.parent</code>, not against a global table.</p>
+<h3 id="module-pages-use_format_module">Module pages use <code>_format_module</code></h3>
+<pre><code class="language-python">def _format_module(module: ApiModule) -&gt; str:
+parts = [f&quot;# {module.name}&quot;, &quot;&quot;]
+parts.append(f&quot;**Language:** `{module.language.value}`  &quot;)
+parts.append(f&quot;**Qualified name:** `{module.qualified_name}`&quot;)
+parts.append(&quot;&quot;)
+if module.doc:
+    parts.extend([module.doc.strip(), &quot;&quot;])
+if module.types:
+    parts.extend([&quot;## Types&quot;, &quot;&quot;])
+    for api_type in module.types:
+        parts.append(f&quot;- [{api_type.name}](./types/{api_type.name}.md)&quot;)
+    parts.append(&quot;&quot;)
+if module.functions:
+    parts.extend([&quot;## Functions&quot;, &quot;&quot;])
+    for func in module.functions:
+        parts.append(_format_function(func))
+return &quot;\n&quot;.join(parts).rstrip() + &quot;\n&quot;
+</code></pre>
+<p>Free functions stay on the module page. Types get their own files
+and appear as links. For <code>calculator.ops</code>, <code>add</code> and <code>divide</code> are
+functions; <code>Calculator</code> is a type. Harvested docstrings are copied
+verbatim. The emitter does not paraphrase them. Paraphrase is the
+LLM’s later job, and even then the compact prompt is supposed to
+respect facts.</p>
+<h3 id="type-pages-use_format_type">Type pages use <code>_format_type</code></h3>
+<pre><code class="language-python">def _format_type(api_type: ApiType) -&gt; str:
+parts = [f&quot;# {api_type.name}&quot;, &quot;&quot;]
+parts.append(f&quot;**Kind:** `{api_type.kind.value}`  &quot;)
+parts.append(f&quot;**Qualified name:** `{api_type.qualified_name}`&quot;)
+# ... docstring, bases, properties, members ...
+</code></pre>
+<p>Kind comes from <code>SymbolKind</code> (<code>class</code>, <code>struct</code>, <code>enum</code>, and so
+on). Bases are listed. Properties become a bullet list with
+optional types and docs. Methods reuse <code>_format_function</code>, which
+is why a class method and a module function share a parameter
+table shape.</p>
+<h3 id="function-bodies-are-tables-not-prose">Function bodies are tables, not prose</h3>
+<pre><code class="language-python">def _format_params(func: ApiFunction) -&gt; str:
+if not func.parameters:
+    return &quot;_None_&quot;
+rows = [&quot;| Name | Type | Default |&quot;, &quot;|---|---|---|&quot;]
+for param in func.parameters:
+    rows.append(
+        f&quot;| `{param.name}` | `{param.type_name or ''}` | &quot;
+        f&quot;`{param.default_value or ''}` |&quot;
+    )
+return &quot;\n&quot;.join(rows)
+</code></pre>
+<p>Empty parameter lists become the Markdown italic <code>_None_</code>. Missing
+types become empty table cells, not the word “Any” and not a
+guess. That emptiness is honesty. A model that later writes
+“always takes two floats” on <code>add</code> is enriching a table that
+already said <code>left: float</code>, <code>right: float</code>. If the parser missed a
+type, the table shows a blank, and a careful writer should not
+fill it with fiction.</p>
+<p>Signatures, when present, are fenced as <code>text</code>, not as Python,
+because C# and C++ pages use the same helper:</p>
+<pre><code class="language-python">if func.signature:
+parts.extend([f&quot;```text\n{func.signature}\n```&quot;, &quot;&quot;])
+</code></pre>
+<p>Fencing as <code>python</code> would lie on a <code>.cs</code> file. The interchange
+format prefers boring truth.</p>
+<p>Look at <code>samples/python_toy/calculator/ops.py</code> while you reread
+these helpers. <code>add</code> has two floats. <code>divide</code> documents a
+<code>ZeroDivisionError</code>. <code>Calculator.value</code> is a property.
+<code>Calculator.add</code> is a method. After a deterministic run you should
+be able to find each of those facts in Markdown without a model.
+If you cannot, the bug is in parsing or emission, not in “the AI.”</p>
+<hr />
+<h2 id="d.8-markdownsitevalidator-the-law-after-the-writers">5d.8 <code>MarkdownSiteValidator</code>: the law after the writers</h2>
+<p>The validator implements <code>IMarkdownValidator</code>. It is not a linter
+for prose quality. It does not care whether a paragraph is
+graceful. It cares whether the folder still looks like the planned
+MDWeb site.</p>
+<p>The method begins with a directory check, then loops planned
+pages:</p>
+<pre><code class="language-python">def validate(self, markdown_dir: Path, plan: PagePlan) -&gt; list[str]:
+errors: list[str] = []
+if not markdown_dir.is_dir():
+    return [f&quot;Markdown directory does not exist: {markdown_dir}&quot;]
+
+for page in plan.pages:
+    path = markdown_dir / page.relative_path
+    if not path.is_file():
+        errors.append(f&quot;Missing planned page: {page.relative_path}&quot;)
+        continue
+    text = path.read_text(encoding=&quot;utf-8&quot;)
+    if not text.strip():
+        errors.append(f&quot;Empty page: {page.relative_path}&quot;)
+        continue
+    if not _FRONT_MATTER_RE.search(text):
+        errors.append(f&quot;Missing YAML front matter: {page.relative_path}&quot;)
+    if &quot;# &quot; not in text:
+        errors.append(f&quot;Missing heading: {page.relative_path}&quot;)
+    # ... link checks ...
+return errors
+</code></pre>
+<p>Walk the failure modes as an operator:</p>
+<ul>
+<li><strong>Missing directory.</strong> Someone passed a wrong <code>--markdown-dir</code>,
+or emission never ran. There is nothing to repair except the
+path.</li>
+<li><strong>Missing planned page.</strong> A deep writer deleted a file, or
+emission skipped a kind. Repair should recreate the path, not
+invent a new name.</li>
+<li><strong>Empty page.</strong> A write truncated the file. The heading check
+would also fail; empty is reported first because the code
+<code>continue</code>s.</li>
+<li><strong>Missing front matter.</strong> The most common LLM breakage. Compact
+normalization tries to prevent it; the validator is the backstop.</li>
+<li><strong>Missing heading.</strong> A page that is only front matter or only a
+table has no <code># </code> substring. MDWeb still might render it, but
+LightDocBot wants a title heading in the body as well as in YAML.</li>
+</ul>
+<p>Link errors accumulate without <code>continue</code>ing the whole page, so
+one file can report both a missing heading and a broken link.</p>
+<p>Unplanned extra files are currently ignored. A writer could drop
+<code>notes.md</code> in the folder and validation would still pass. That is
+another documented gap. If you want a closed world, add a check
+that every <code>.md</code> file is in the plan. Closed worlds are stricter
+for agents; open worlds are kinder to humans who add a README.
+LightDocBot chose kindness to the plan, not a full inventory of
+the directory. Know which kindness you chose.</p>
+<p>The test <code>tests/test_markdown.py</code> is the classroom proof:</p>
+<pre><code class="language-python">def test_deterministic_markdown_validates(python_toy: Path, tmp_path: Path) -&gt; None:
+scan = ProjectScanner().scan(python_toy)
+api_model = ApiModelBuilder(ParserRegistry.with_defaults()).build(scan, &quot;python_toy&quot;)
+plan = PagePlanner().plan(api_model, site_title=&quot;Python Toy API&quot;)
+out = tmp_path / &quot;md&quot;
+MarkdownSiteBuilder().emit_deterministic(api_model, plan, out)
+errors = MarkdownSiteValidator().validate(out, plan)
+assert errors == []
+assert (out / &quot;index.md&quot;).is_file()
+text = (out / &quot;index.md&quot;).read_text(encoding=&quot;utf-8&quot;)
+assert text.startswith(&quot;---&quot;)
+assert &quot;title:&quot; in text
+</code></pre>
+<p>No LLM. No MDWeb. Scan, parse, plan, emit, validate. Empty error
+list. Front matter present. If you change <code>_front_matter</code> and
+forget the validator regex, this test should fail. If it does not
+fail, your contract has two versions.</p>
+<hr />
+<h2 id="d.9-emit-validate-repair-a-closed-loop">5d.9 Emit, validate, repair: a closed loop</h2>
+<p>Builder and validator form a loop you should copy into any agent
+that emits artifacts: emit something lawful, check the law, repair
+against the same law. Do not invent a second private quality rubric
+inside a prompt that the validator cannot see. Writers will
+optimize for the prompt; operators will trust the validator;
+divergence produces “it looked fine to the model” sites.</p>
+<p>The pipeline node <code>validate_markdown</code> in
+<code>application/pipeline/nodes.py</code> is the loop in production:</p>
+<pre><code class="language-python">def validate_markdown(self, state: PipelineState) -&gt; PipelineState:
+plan = state[&quot;page_plan&quot;]
+markdown_dir = Path(state[&quot;markdown_dir&quot;])
+errors = self._validator.validate(markdown_dir, plan)
+if errors:
+    logger.warning(&quot;Markdown validation issues: %s&quot;, errors)
+    max_retries = self._settings.agent.max_write_retries
+    attempts = int(state.get(&quot;write_attempts&quot;) or 0)
+    if attempts &lt;= max_retries:
+        self._writer.repair_site(
+            api_model=state[&quot;api_model&quot;],
+            page_plan=plan,
+            markdown_dir=markdown_dir,
+            errors=errors,
+        )
+        errors = self._validator.validate(markdown_dir, plan)
+return {&quot;validation_errors&quot;: errors}
+</code></pre>
+<p>Repair is not a vibe. Compact mode re-emits the deterministic
+baseline and optionally re-enriches. Deep mode sends the error
+strings into a repair instruction. If the LLM repair throws, the
+writer falls back to <code>emit_deterministic</code> again:</p>
+<pre><code class="language-python">except Exception as exc:
+logger.warning(&quot;LLM repair pass failed: %s&quot;, exc)
+self._emitter.emit_deterministic(api_model, page_plan, markdown_dir)
+</code></pre>
+<p>The graph also has <code>route_after_validate</code>, which can send the job
+back to <code>write_markdown</code> in a narrow case. Nodes already attempted
+one repair inside validate. The conditional edge is a second
+mechanism. Chapter 2 warned about split-brain routing. For this
+chapter, learn the invariant: <strong>HTML render is not supposed to run
+on a folder the validator still hates</strong>, except that the current
+router is conservative and may proceed to <code>render_html</code> after
+in-node repair. Read both <code>validate_markdown</code> and
+<code>route_after_validate</code> before you change either.</p>
+<p><code>max_write_retries</code> lives in <code>AgentSettings</code> and in
+<code>config/default.yaml</code> as <code>agent.max_write_retries: 2</code>. It is a
+budget, not a wish. Infinite repair loops turn a bad prompt into a
+hung worker.</p>
+<hr />
+<h2 id="d.10-how-writers-are-allowed-to-touch-markdown">5d.10 How writers are allowed to touch Markdown</h2>
+<p>The compact writer reads a draft from disk, asks the model for a
+rewrite, normalizes the output, and writes only if the text
+changed:</p>
+<pre><code class="language-python">path = markdown_dir / page.relative_path
+if not path.is_file():
+    continue
+draft = path.read_text(encoding=&quot;utf-8&quot;)
+# ... invoke model ...
+markdown = self._normalize_output(content, draft, page)
+if markdown and markdown.strip() != draft.strip():
+    self._emitter.write_page(markdown_dir, page.relative_path, markdown)
+</code></pre>
+<p>If the file is missing, compact mode skips it rather than creating
+a rogue page. Deterministic emission already created every planned
+path. A missing file here means something deleted it; repair’s
+re-emit is the cure.</p>
+<p>The deep toolset exposes five tools: <code>list_modules</code>, <code>get_symbol</code>,
+<code>list_planned_pages</code>, <code>read_page</code>, and <code>write_page</code>. Only the last
+mutates. <code>read_page</code> refuses to wander:</p>
+<pre><code class="language-python">def read_page(self, relative_path: str) -&gt; str:
+path = self._markdown_dir / relative_path
+if not path.is_file():
+    return json.dumps({&quot;error&quot;: f&quot;Page not found: {relative_path}&quot;})
+return path.read_text(encoding=&quot;utf-8&quot;)
+</code></pre>
+<p>There is no <code>run_shell</code> tool. There is no <code>read_any_file</code> tool.
+The interchange folder is the only filesystem the narrative agent
+is supposed to see, plus JSON views of <code>ApiModel</code>. That restriction
+is part of the Markdown contract as much as front matter is. A
+writer that can <code>cat</code> <code>.env</code> is no longer a documentation writer.</p>
+<p>When you build your own agent, list mutations before you list
+prompts. LightDocBot’s mutation list for docs is one function
+long: <code>IMarkdownEmitter.write_page</code>. Everything else is read-only
+or happens before the model is invited.</p>
+<hr />
+<h2 id="d.11-mdwebcliadapter-html-is-someone-elses-process">5d.11 <code>MdWebCliAdapter</code>: HTML is someone else’s process</h2>
+<p>MDWeb is not a Python package in this repository. It is a CLI that
+LightDocBot invokes. The adapter implements <code>ISiteGenerator</code> and
+lives in <code>infrastructure/mdweb/cli_adapter.py</code>. Application nodes
+call <code>generate</code>. The adapter builds argv.</p>
+<h3 id="resolving-the-binary">Resolving the binary</h3>
+<pre><code class="language-python">def _resolve_cli(self) -&gt; Path:
+configured = Path(self._settings.cli_path)
+if configured.exists():
+    return configured
+# Allow a bare command name from PATH (portable default: &quot;mdweb&quot;).
+which = shutil.which(str(configured))
+if which:
+    return Path(which)
+raise FileNotFoundError(
+    &quot;MDWeb CLI not found at &quot;
+    f&quot;'{configured}'. Set a repo-relative path in config/local.yaml &quot;
+    &quot;(see config/local.yaml.example), put `mdweb` on PATH, or set &quot;
+    &quot;LIGHTDOCBOT_MDWEB_CLI.&quot;
+)
+</code></pre>
+<p>Three attempts, then a sentence an operator can follow. Ports do
+not contain that sentence. Adapters are allowed to be opinionated
+toward humans. The default <code>cli_path</code> is the bare name <code>mdweb</code>.
+<code>config/default.yaml</code> says so:</p>
+<pre><code class="language-yaml">mdweb:
+# Prefer a binary on PATH, or a repo-relative path in config/local.yaml.
+# Example relative sibling checkout: ../MDWeb/src/MDWeb.Cli/bin/Debug/net10.0/mdweb
+cli_path: mdweb
+theme_path: null
+site_title: API Reference
+footer: &quot;&lt;p&gt;Generated by LightDocBot&lt;/p&gt;&quot;
+</code></pre>
+<p>On a laptop that already installed MDWeb globally, PATH is enough.
+On a laptop that keeps a sibling checkout of the MDWeb source,
+<code>local.yaml</code> points at a Debug build. CI can set
+<code>LIGHTDOCBOT_MDWEB_CLI</code>. None of those strategies belongs in
+committed Python.</p>
+<h3 id="building-argv">Building argv</h3>
+<pre><code class="language-python">command = [
+    str(cli),
+    &quot;--source&quot;,
+    str(source_dir.resolve()),
+    &quot;--output&quot;,
+    str(output_dir.resolve()),
+    &quot;--title&quot;,
+    site_title,
+]
+if self._settings.theme_path is not None:
+    theme = Path(self._settings.theme_path)
+    if theme.exists():
+        command.extend([&quot;--theme&quot;, str(theme.resolve())])
+if self._settings.footer:
+    command.extend([&quot;--footer&quot;, self._settings.footer])
+</code></pre>
+<p>Source and output are resolved to absolute paths before they enter
+argv. Relative paths would be interpreted against MDWeb’s working
+directory, which is not necessarily the LightDocBot repo. Absolute
+paths at the process boundary are a kindness. They are not the
+same as committing absolute paths in YAML.</p>
+<p>Theme is optional and skipped if the path does not exist. A missing
+theme should not fail the whole site if MDWeb can use a built-in
+default. Footer is a string, often a scrap of HTML, passed through.
+<code>site_title</code> comes from the <code>title=</code> argument or from settings.</p>
+<h3 id="subprocess-reality">Subprocess reality</h3>
+<pre><code class="language-python">logger.info(&quot;Invoking MDWeb: %s&quot;, &quot; &quot;.join(command))
+try:
+    completed = subprocess.run(
+        command,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=120,
+    )
+except subprocess.TimeoutExpired as exc:
+    raise RuntimeError(
+        f&quot;MDWeb timed out after 120s. Command: {' '.join(command)}&quot;
+    ) from exc
+if completed.returncode != 0:
+    detail = (completed.stderr or completed.stdout or &quot;&quot;).strip()
+    raise RuntimeError(
+        f&quot;MDWeb failed with exit code {completed.returncode}: {detail}&quot;
+    )
+</code></pre>
+<p>Four details beginners skip, then regret:</p>
+<ol>
+<li><strong><code>timeout=120</code>.</strong> Hung generators hold workers forever.
+Yesterday’s “it usually returns quickly” is tomorrow’s stuck
+job. Put a timeout on every external tool the first time you
+shell out.</li>
+<li><strong><code>check=False</code> plus a manual raise.</strong> You want the exit code
+and the stderr text in one <code>RuntimeError</code>, not a generic
+<code>CalledProcessError</code> that hides the command.</li>
+<li><strong><code>capture_output=True</code>.</strong> Operators need stderr. You do not
+want MDWeb to print into a TTY the HTTP server does not own.</li>
+<li><strong><code>text=True</code>.</strong> Decode as str so logs and exceptions stay
+readable.</li>
+</ol>
+<p><code>generate</code> also refuses a missing source directory and creates the
+output directory. Failures become exceptions. The <code>render_html</code>
+node does not catch them; they become a failed job. Missing MDWeb
+is a loud failure, not a silent skip. Silent skip is what
+<code>--skip-html</code> is for. Confusing those two will make CI look green
+while HTML never appears.</p>
+<p>The integration test skips when the binary is absent:</p>
+<pre><code class="language-python">settings = load_settings()
+cli = Path(settings.mdweb.cli_path)
+if not cli.exists():
+    pytest.skip(f&quot;MDWeb CLI not found at {cli}&quot;)
+</code></pre>
+<p>That skip is honest. A unit test that mocked <code>subprocess.run</code> could
+assert argv shape without MDWeb installed. This repository chose an
+integration test that produces real <code>index.html</code> when the operator
+has the tool. Both styles are useful. Do not pretend a skip is a
+pass in your head.</p>
+<hr />
+<h2 id="d.12-skip-html-is-a-product-feature">5d.12 <code>--skip-html</code> is a product feature</h2>
+<p><code>DocJobRequest.skip_html</code> exists so Markdown-only runs are first
+class. The node is blunt:</p>
+<pre><code class="language-python">def render_html(self, state: PipelineState) -&gt; PipelineState:
+request = state[&quot;request&quot;]
+if request.skip_html:
+    return {&quot;html_dir&quot;: None}
+# ...
+self._site_generator.generate(markdown_dir, html_dir, title=title)
+return {&quot;html_dir&quot;: str(html_dir)}
+</code></pre>
+<p>The Typer flag is <code>--skip-html</code>. The FastAPI body field is
+<code>skip_html</code>. Classroom commands in earlier chapters used both
+<code>--skip-llm</code> and <code>--skip-html</code> so a fresh clone can prove the
+pipeline without llama.cpp and without MDWeb.</p>
+<p>HTML generation remains skippable because MDWeb is an optional
+publisher, not the source of truth. If you make HTML mandatory in
+your own agent, you will block contributors who only wanted to
+review Markdown diffs. If you make HTML the only output, you will
+lose the interchange format that validators and models share.</p>
+<p>Default output directories live in settings:</p>
+<pre><code class="language-yaml">output:
+markdown_dir: docs_out/markdown
+html_dir: docs_out/html
+</code></pre>
+<p><code>.gitignore</code> ignores <code>docs_out/</code> entirely. Generated sites are not
+source. If you commit a rendered tree “so GitHub Pages can see it,”
+do that in a release job with a documented exception, not by
+accident from a laptop path.</p>
+<hr />
+<h2 id="d.13-wiring-the-composition-root-names-the-adapters">5d.13 Wiring: the composition root names the adapters</h2>
+<p><code>build_container</code> is where ports become objects:</p>
+<pre><code class="language-python">def build_container(config_path: Path | None = None) -&gt; AppContainer:
+settings = load_settings(config_path)
+scanner = ProjectScanner(settings.scanning)
+registry = ParserRegistry.with_defaults()
+emitter = MarkdownSiteBuilder()
+validator = MarkdownSiteValidator()
+site_generator = MdWebCliAdapter(settings.mdweb)
+llm_factory = LlmProviderFactory(settings.llm)
+# ...
+</code></pre>
+<p>The emitter and validator need no settings. They are pure
+conventions. The site generator needs <code>MdWebSettings</code> because CLI
+path, theme, title, and footer are machine and product knobs. The
+scanner needs <code>ScanningSettings</code>. The LLM factory needs
+<code>LlmSettings</code>. Notice the pattern: adapters that talk to the
+outside world receive the slice of settings they need, not the
+whole <code>AppSettings</code> blob, except where convenience wins.</p>
+<p><code>DocumentationOrchestrator</code> then receives the ports, not the
+classes. Nodes call <code>self._emitter</code> and <code>self._site_generator</code>.
+Tests can pass a fake generator that writes a marker file. That
+fake is how you unit-test <code>render_html</code> without installing MDWeb.
+Exercise 2.6-C in the architecture chapter asked you to feel this.
+This chapter is where you see the real constructor.</p>
+<p>Never construct <code>MdWebCliAdapter</code> inside <code>render_html</code>. Never call
+<code>subprocess.run</code> there. If you do, the node has stolen the
+adapter’s job, and the next theme flag will be added in two places.</p>
+<hr />
+<h2 id="d.14-settings-shapes-yaml-must-fit-pydantic">5d.14 Settings shapes: YAML must fit Pydantic</h2>
+<p><code>core/models/config.py</code> holds nested models even though the loader
+lives in infrastructure. Application code can depend on
+<code>AppSettings</code> without importing YAML. That split is the same
+inward-dependency rule as the rest of the core.</p>
+<p><code>MdWebSettings</code> is small:</p>
+<pre><code class="language-python">class MdWebSettings(BaseModel):
+&quot;&quot;&quot;How LightDocBot invokes the MDWeb CLI.&quot;&quot;&quot;
+
+cli_path: Path = Path(&quot;mdweb&quot;)
+theme_path: Path | None = None
+site_title: str = &quot;API Reference&quot;
+footer: str | None = &quot;&lt;p&gt;Generated by LightDocBot&lt;/p&gt;&quot;
+</code></pre>
+<p><code>OutputSettings</code> is smaller:</p>
+<pre><code class="language-python">class OutputSettings(BaseModel):
+&quot;&quot;&quot;Default output directories for Markdown and HTML.&quot;&quot;&quot;
+
+markdown_dir: Path = Path(&quot;docs_out/markdown&quot;)
+html_dir: Path = Path(&quot;docs_out/html&quot;)
+</code></pre>
+<p>Defaults on the models match <code>default.yaml</code> closely so an empty
+config still boots. If YAML is missing entirely, <code>load_settings</code>
+can return <code>AppSettings()</code> and the product still has a localhost
+LLM URL, a PATH-style <code>mdweb</code>, and relative output dirs.</p>
+<p><code>AgentSettings.max_write_retries</code> and <code>writer_mode</code> are not MDWeb
+concerns, but they sit in the same YAML document. Beginners
+sometimes split “docs config” from “agent config” into two files
+too early. One portable default file with nested keys is easier to
+merge. Split files when two teams own them, not because nesting
+feels impure.</p>
+<p><code>LlmEndpointSettings.api_key</code> defaults to <code>None</code> and
+<code>api_key_env</code> names a variable. Chapter 5c taught the key dance.
+This chapter insists the same pattern for any future MDWeb token
+you might add: name the env var in committed YAML, keep the secret
+out of git.</p>
+<hr />
+<h2 id="d.15-configdefault.yaml-is-a-public-document">5d.15 <code>config/default.yaml</code> is a public document</h2>
+<p>Read the committed default file as policy, not as a dump of
+whatever worked on one laptop.</p>
+<p>The LLM block is local-first and secret-free:</p>
+<pre><code class="language-yaml">llm:
+mode: local  # local | cloud
+temperature: 0.2
+max_tokens: 512
+local:
+  base_url: http://127.0.0.1:8080/v1
+  api_key: null
+  api_key_env: LIGHTDOCBOT_LOCAL_API_KEY
+  model: local-model
+  disable_thinking: false
+</code></pre>
+<p><code>local-model</code> is a placeholder. Tests later assert that a real
+<code>local.yaml</code> on a developer machine does <em>not</em> still say
+<code>local-model</code>. The default file is allowed to be a placeholder.
+The example file tells you to replace it. Neither file contains a
+home directory.</p>
+<p>The MDWeb block prefers PATH:</p>
+<pre><code class="language-yaml">mdweb:
+cli_path: mdweb
+theme_path: null
+site_title: API Reference
+footer: &quot;&lt;p&gt;Generated by LightDocBot&lt;/p&gt;&quot;
+</code></pre>
+<p>Scanning and output blocks use relative names and common exclude
+directories. None of them say <code>/Users/</code>.</p>
+<p>Comments in the file are part of the teaching surface. They tell
+operators to copy <code>local.yaml.example</code>, to prefer env vars for
+keys, and to keep completions short for small context windows. Do
+not strip comments to look “professional.” Professionals leave
+the next human a trail.</p>
+<p>If you add a knob, add it here with a safe default, add it to the
+Pydantic model with the same default, and mention it in
+<code>local.yaml.example</code> only if operators commonly override it.
+Three-place consistency is cheaper than a ghost setting that YAML
+accepts and Python ignores — Pydantic will ignore extra keys
+unless you forbid them, so be explicit in code reviews.</p>
+<hr />
+<h2 id="d.16-configlocal.yaml.example-is-the-skeleton-not-the-secret">5d.16 <code>config/local.yaml.example</code> is the skeleton, not the secret</h2>
+<p>The example file is committed. The real <code>config/local.yaml</code> is
+gitignored. The documented copy command is:</p>
+<pre><code class="language-bash">cp config/local.yaml.example config/local.yaml
+</code></pre>
+<p>The example’s MDWeb section is the one operators actually need:</p>
+<pre><code class="language-yaml">mdweb:
+# Repo-relative paths (resolved from the LightDocBot project root).
+cli_path: ../MDWeb/src/MDWeb.Cli/bin/Debug/net10.0/mdweb
+theme_path: ../MDWeb/themes/default
+</code></pre>
+<p>Those paths are relative sibling checkouts. They are not
+<code>&lt;HOME&gt;/Desktop/...</code> style absolute paths. Runtime resolution will turn
+repo-relative values into absolute paths in memory. Git never sees the
+absolute form if you follow the example.</p>
+<p>The example also sets a fake model id
+<code>your-model-id-from-v1-models</code> and <code>disable_thinking: true</code> with a
+comment about Qwen3 GGUFs. That is operator lore that does not
+belong in portable defaults. Defaults stay conservative.
+Examples stay helpful.</p>
+<p>Never reverse-copy a working <code>local.yaml</code> into <code>default.yaml</code>
+“so the team has it.” You will commit a model id that exists on
+one GPU box and an MDWeb path that exists on one disk layout.
+The merge system exists so you do not need that shortcut.</p>
+<hr />
+<h2 id="d.17-load_settings-merge-order-is-architecture">5d.17 <code>load_settings</code>: merge order is architecture</h2>
+<p>Open <code>infrastructure/config_loader.py</code> and treat the docstring as
+law:</p>
+<pre><code class="language-python">def load_settings(config_path: Path | None = None) -&gt; AppSettings:
+&quot;&quot;&quot;Load settings from default.yaml, then local.yaml, then optional override path.
+
+Also loads ``.env`` from the project root if present (never committed).
+&quot;&quot;&quot;
+</code></pre>
+<p>The body is more precise than the first sentence of the docstring.
+The comment is the specification the rest of the book quotes:</p>
+<pre><code class="language-python">root = project_root()
+load_dotenv(root / &quot;.env&quot;, override=False)
+
+# Merge order (later wins): default → optional --config → local → env.
+# local.yaml stays last among files so machine secrets/paths are never
+# overwritten by a committed or shared config file.
+raw = _load_yaml(default_config_path())
+if config_path is not None:
+    raw = _deep_merge(raw, _load_yaml(Path(config_path)))
+raw = _deep_merge(raw, _load_yaml(local_config_path()))
+
+raw = _apply_env_overrides(raw)
+if not raw:
+    return AppSettings()
+
+settings = AppSettings.model_validate(raw)
+return _resolve_settings_paths(settings, root=root)
+</code></pre>
+<p>Write that order on a sticky note:</p>
+<ol>
+<li><strong><code>config/default.yaml</code></strong> — portable, committed.</li>
+<li><strong>Optional <code>--config</code> / <code>-c</code> file</strong> — shared experiment or team
+overlay, merged <em>before</em> local.</li>
+<li><strong><code>config/local.yaml</code></strong> — gitignored, last among files.</li>
+<li><strong>Environment overlays</strong> — <code>LIGHTDOCBOT_*</code> and cleaned empty
+keys.</li>
+<li><strong>Pydantic validation</strong> — dict becomes <code>AppSettings</code>.</li>
+<li><strong>Path resolution</strong> — relative paths against project root;
+bare command names left for PATH.</li>
+</ol>
+<p>If you invert (1) and (3), operators chase ghosts: they edit
+<code>local.yaml</code>, restart, and still talk to <code>local-model</code> because
+defaults loaded later. If you merge <code>--config</code> after <code>local.yaml</code>,
+a shared experiment file clobbers a laptop’s MDWeb path and HTML
+generation breaks only on that laptop, which is the worst kind of
+break. LightDocBot’s order is a product decision. Read it twice.</p>
+<p><code>project_root()</code> finds the repo by walking from
+<code>config_loader.py</code> up to a directory that contains
+<code>pyproject.toml</code>. If you relocate the file, update <code>parents[3]</code>
+or the fallback to <code>cwd</code>. Tests assert <code>project_root() == repo_root</code>.</p>
+<p><code>_load_yaml</code> returns <code>{}</code> for a missing file. Missing
+<code>local.yaml</code> is normal on a fresh clone. Missing <code>default.yaml</code>
+is strange but should not crash before Pydantic defaults apply.
+A YAML file whose root is a list, not a mapping, raises
+<code>ValueError</code>. That is nicer than a confusing merge later.</p>
+<p>Typer’s <code>generate</code> and <code>serve</code> both pass <code>--config</code> into
+<code>build_container(config)</code>, which passes it here. A request object
+also stores <code>config_path</code> for traceability, but the container is
+built once per CLI invocation. Changing <code>local.yaml</code> on disk does
+not affect an already running <code>serve</code> process. Restart the server.
+This surprise belongs in the operator manual, so here it is.</p>
+<hr />
+<h2 id="d.18-deep-merge-is-why-nested-yaml-is-livable">5d.18 Deep merge is why nested YAML is livable</h2>
+<pre><code class="language-python">def _deep_merge(base: dict[str, Any], overlay: dict[str, Any]) -&gt; dict[str, Any]:
+merged: dict[str, Any] = dict(base)
+for key, value in overlay.items():
+    if (
+        key in merged
+        and isinstance(merged[key], dict)
+        and isinstance(value, dict)
+    ):
+        merged[key] = _deep_merge(merged[key], value)
+    else:
+        merged[key] = value
+return merged
+</code></pre>
+<p>Walk a concrete merge. <code>default.yaml</code> says:</p>
+<pre><code class="language-yaml">llm:
+  mode: local
+  max_tokens: 512
+  local:
+    base_url: http://127.0.0.1:8080/v1
+    model: local-model
+    disable_thinking: false
+agent:
+  writer_mode: compact
+</code></pre>
+<p>Your gitignored <code>local.yaml</code> might say:</p>
+<pre><code class="language-yaml">llm:
+  local:
+    model: qwen3-0.8b
+    disable_thinking: true
+mdweb:
+  cli_path: ../MDWeb/src/MDWeb.Cli/bin/Debug/net10.0/mdweb
+</code></pre>
+<p>After deep merge, mode is still <code>local</code>, <code>max_tokens</code> is still
+512, the model id is now the machine’s real id, thinking is
+disabled, and MDWeb points at a sibling checkout. A <em>shallow</em>
+merge that replaced the entire <code>llm</code> object would have dropped
+<code>base_url</code> and <code>max_tokens</code>. Operators would then wonder why the
+client lost its URL when they “only changed the model name.”</p>
+<p>Lists are not deep-merged. If overlay sets
+<code>scanning.include_extensions</code>, the whole list replaces the default
+list. That is the usual YAML overlay surprise. If you want to
+<em>add</em> <code>.rs</code> without restating <code>.py</code>, you would need a custom
+combiner. LightDocBot does not have one. Document list
+replacement when you teach scanning in Chapter 7.</p>
+<p>Non-dict values in overlay always win, including <code>null</code>. Setting
+<code>theme_path: null</code> in local YAML clears a default theme. Setting
+<code>api_key: null</code> is the committed policy.</p>
+<hr />
+<h2 id="d.19-path-resolution-and-the-special-case-of-mdweb">5d.19 Path resolution and the special case of <code>mdweb</code></h2>
+<p>After Pydantic validation, <code>_resolve_settings_paths</code> rewrites a
+few fields:</p>
+<pre><code class="language-python">def _resolve_settings_paths(settings: AppSettings, *, root: Path) -&gt; AppSettings:
+mdweb = settings.mdweb.model_copy(
+    update={
+        &quot;cli_path&quot;: _resolve_path(settings.mdweb.cli_path, root=root) or Path(&quot;mdweb&quot;),
+        &quot;theme_path&quot;: _resolve_path(settings.mdweb.theme_path, root=root),
+    }
+)
+output = settings.output.model_copy(
+    update={
+        &quot;markdown_dir&quot;: _resolve_path(settings.output.markdown_dir, root=root)
+        or settings.output.markdown_dir,
+        &quot;html_dir&quot;: _resolve_path(settings.output.html_dir, root=root)
+        or settings.output.html_dir,
+    }
+)
+return settings.model_copy(update={&quot;mdweb&quot;: mdweb, &quot;output&quot;: output})
+</code></pre>
+<p><code>_resolve_path</code> is the interesting function:</p>
+<pre><code class="language-python">def _resolve_path(value: Path | str | None, *, root: Path) -&gt; Path | None:
+if value is None:
+    return None
+path = Path(value).expanduser()
+if path.is_absolute():
+    return path
+# Prefer PATH-style bare command names (e.g. &quot;mdweb&quot;) without resolving.
+if path.parent == Path(&quot;.&quot;) and path.suffix == &quot;&quot; and &quot;/&quot; not in str(value) and &quot;\\&quot; not in str(value):
+    return path
+return (root / path).resolve()
+</code></pre>
+<p>Four cases:</p>
+<ol>
+<li><strong><code>None</code></strong> stays <code>None</code> (optional theme).</li>
+<li><strong>Absolute paths</strong> stay absolute. They may exist at runtime
+after a previous resolve, or an operator may have put one in
+gitignored <code>local.yaml</code>. They must not appear in committed
+files.</li>
+<li><strong>Bare names</strong> such as <code>mdweb</code> stay unresolved so
+<code>shutil.which</code> can search PATH. If the loader eagerly did
+<code>(root / &quot;mdweb&quot;).resolve()</code>, it would look for a file named
+<code>mdweb</code> inside the repo and fail on machines that installed the
+CLI globally.</li>
+<li><strong>Relative paths with a slash</strong>, such as <code>../MDWeb/.../mdweb</code>,
+resolve against the project root, not against the process
+working directory. You can invoke the CLI from any cwd.</li>
+</ol>
+<p><code>expanduser()</code> means <code>~/tools/mdweb</code> works in local YAML. Home
+shortcuts are for private files. Do not put them in
+<code>default.yaml</code>.</p>
+<p><code>tests/test_config_loader.py</code> checks the relative MDWeb example
+end to end on a machine that has <code>local.yaml</code>:</p>
+<pre><code class="language-python">def test_load_settings_merges_local_relative_mdweb(repo_root: Path) -&gt; None:
+settings = load_settings()
+assert project_root() == repo_root
+cli = Path(settings.mdweb.cli_path)
+assert cli.is_absolute()
+assert cli.name == &quot;mdweb&quot;
+assert &quot;MDWeb&quot; in cli.parts
+assert settings.llm.local.model != &quot;local-model&quot;
+</code></pre>
+<p>After resolution the path is absolute and still named <code>mdweb</code>.
+The model id is no longer the placeholder. This test is
+environment-sensitive: a fresh clone without <code>local.yaml</code> would
+keep <code>cli_path</code> as <code>mdweb</code> and <code>model</code> as <code>local-model</code>. The test
+assumes the author’s machine layout. That is a real tension in
+config tests. You may later split “example file is relative” from
+“my laptop’s local.yaml resolves.” The example-file test already
+stands alone:</p>
+<pre><code class="language-python">def test_local_yaml_example_is_relative(repo_root: Path) -&gt; None:
+text = (repo_root / &quot;config&quot; / &quot;local.yaml.example&quot;).read_text(encoding=&quot;utf-8&quot;)
+assert &quot;/Users/&quot; not in text
+assert &quot;../MDWeb/&quot; in text
+</code></pre>
+<p>That test is portable. Guard examples with portable tests. Guard
+laptops with optional tests or skips.</p>
+<hr />
+<h2 id="d.20-environment-overlays-dotenv-and-ci">5d.20 Environment overlays, dotenv, and CI</h2>
+<p><code>_apply_env_overrides</code> copies a small allowlist from <code>os.environ</code>
+into the merged dict:</p>
+<pre><code class="language-python">if os.environ.get(&quot;LIGHTDOCBOT_LLM_BASE_URL&quot;):
+    local[&quot;base_url&quot;] = os.environ[&quot;LIGHTDOCBOT_LLM_BASE_URL&quot;]
+if os.environ.get(&quot;LIGHTDOCBOT_LLM_MODEL&quot;):
+    local[&quot;model&quot;] = os.environ[&quot;LIGHTDOCBOT_LLM_MODEL&quot;]
+if os.environ.get(&quot;LIGHTDOCBOT_MDWEB_CLI&quot;):
+    mdweb[&quot;cli_path&quot;] = os.environ[&quot;LIGHTDOCBOT_MDWEB_CLI&quot;]
+if os.environ.get(&quot;LIGHTDOCBOT_MDWEB_THEME&quot;):
+    mdweb[&quot;theme_path&quot;] = os.environ[&quot;LIGHTDOCBOT_MDWEB_THEME&quot;]
+</code></pre>
+<p>It is not <code>dict(os.environ)</code>. A stray <code>MODEL=hello</code> in the shell
+does not silently retarget the agent. Allowlists are part of
+privacy: you do not ingest every secret in the process environment
+into a settings object that might later be logged.</p>
+<p>Empty-string keys in YAML are scrubbed:</p>
+<pre><code class="language-python">for endpoint in (local, cloud):
+if endpoint.get(&quot;api_key&quot;) in (&quot;&quot;, &quot;null&quot;, &quot;None&quot;):
+    endpoint[&quot;api_key&quot;] = None
+</code></pre>
+<p>YAML <code>null</code>, the string <code>&quot;null&quot;</code>, and <code>&quot;&quot;</code> all become Python
+<code>None</code> so Pydantic and the LLM provider treat them as “look at
+<code>api_key_env</code>.”</p>
+<p><code>.env.example</code> documents the same names, mostly commented:</p>
+<pre><code># LIGHTDOCBOT_LLM_BASE_URL=http://127.0.0.1:8080/v1
+# LIGHTDOCBOT_LLM_MODEL=local-model
+# LIGHTDOCBOT_MDWEB_CLI=../MDWeb/src/MDWeb.Cli/bin/Debug/net10.0/mdweb
+# LIGHTDOCBOT_MDWEB_THEME=../MDWeb/themes/default
+</code></pre>
+<p><code>load_dotenv(root / &quot;.env&quot;, override=False)</code> runs first. Already
+exported shell variables win over <code>.env</code>. CI that injects
+<code>LIGHTDOCBOT_MDWEB_CLI</code> should not be clobbered by a developer’s
+file accidentally copied onto a runner. <code>override=False</code> is the
+correct default for production-like runs.</p>
+<p>Exercise for the sticky note: predict the merged <code>llm.local.model</code>
+after default <code>local-model</code>, a <code>--config</code> file with
+<code>model: experiment</code>, <code>local.yaml</code> with <code>model: mine</code>, and env
+<code>LIGHTDOCBOT_LLM_MODEL=from-ci</code>. Check against the loader. The
+env overlay wins. Local would have won among files.</p>
+<hr />
+<h2 id="d.21-privacy-convention-gitignore-and-tests">5d.21 Privacy: convention, gitignore, and tests</h2>
+<p>Privacy rules in this chapter are not a legal appendix. They are
+engineering constraints on what may enter the repository.</p>
+<p><strong>Do not commit absolute home-directory paths.</strong> They leak user
+names, folder layouts, and sometimes company names. They also
+break every other machine.</p>
+<p><strong>Do not commit real API keys.</strong> Keep <code>api_key: null</code> and name
+<code>api_key_env</code>. Prefer <code>.env</code> over YAML even for dummy local keys,
+because YAML is what people screenshot.</p>
+<p><strong>Do not commit <code>local.yaml</code> or <code>.env</code>.</strong> <code>.gitignore</code> already
+lists them:</p>
+<pre><code># Secrets &amp; machine-local config (never commit)
+.env
+.env.*
+!.env.example
+config/local.yaml
+config/*.local.yaml
+</code></pre>
+<p>The negation <code>!.env.example</code> is easy to drop in a careless copy of
+someone else’s gitignore. Without it, the example file itself would
+be ignored and newcomers would have no template.</p>
+<p><strong>Do not commit <code>docs_out/</code>.</strong> Generated Markdown can contain
+internal API names from a private tree you scanned. HTML can too.
+The ignore rule is <code># Generated docs</code> / <code>docs_out/</code>.</p>
+<p><strong>Absolute paths may exist after runtime resolution.</strong> The process
+must open real files. Memory may hold resolved absolute paths at runtime.
+Git must not. The distinction is the whole policy.</p>
+<p>Tests enforce the committed side:</p>
+<pre><code class="language-python">def test_default_config_has_no_absolute_user_paths(repo_root: Path) -&gt; None:
+text = (repo_root / &quot;config&quot; / &quot;default.yaml&quot;).read_text(encoding=&quot;utf-8&quot;)
+assert &quot;/Users/&quot; not in text
+assert &quot;Desktop/&quot; not in text
+assert &quot;api_key: local-unused&quot; not in text
+assert &quot;9931&quot; not in text
+</code></pre>
+<p>Those last two assertions are fossils of a real incident: a
+placeholder key and a port that once leaked into a committed file.
+Leaving the assertions is cheaper than writing a blog post about
+the incident. When you add privacy tests, keep a comment or a
+weird string that documents the scar.</p>
+<p>The Markdown validator’s “link escapes site root” check is the
+runtime cousin of this policy. Config privacy keeps secrets out of
+git. Link sandboxing keeps the writer inside the site. Neither
+replaces the other.</p>
+<p>If you log <code>AppSettings</code>, redact keys. If you print MDWeb argv at
+INFO, that is acceptable because it contains paths the operator
+already configured, not cloud secrets. If you ever add an
+authorization header to MDWeb, do not log it. Review log lines the
+way you review YAML.</p>
+<hr />
+<h2 id="d.22-what-the-cli-and-http-surfaces-pass-through">5d.22 What the CLI and HTTP surfaces pass through</h2>
+<p>Typer <code>generate</code> lets a human override output directories and
+skip flags without editing YAML:</p>
+<pre><code class="language-python">markdown_dir: Optional[Path] = typer.Option(
+    None, &quot;--markdown-dir&quot;, &quot;-m&quot;, help=&quot;Output directory for Markdown&quot;
+)
+html_dir: Optional[Path] = typer.Option(
+    None, &quot;--html-dir&quot;, &quot;-o&quot;, help=&quot;Output directory for HTML&quot;
+)
+skip_html: bool = typer.Option(False, &quot;--skip-html&quot;, help=&quot;Only write Markdown&quot;)
+config: Optional[Path] = typer.Option(
+    None, &quot;--config&quot;, &quot;-c&quot;, help=&quot;Path to YAML config (default: config/default.yaml)&quot;
+)
+</code></pre>
+<p><code>--title</code> becomes <code>site_title</code> on the request, which the planner
+and the HTML renderer both consult. <code>--config</code> rebuilds the
+container. Request-level <code>markdown_dir</code> does not rewrite
+<code>settings.output</code>; the write node chooses
+<code>request.markdown_dir or self._settings.output.markdown_dir</code>.
+Layering again: settings are defaults, the request is the per-job
+overlay. That overlay is <em>not</em> implemented inside <code>load_settings</code>.
+It is implemented in nodes. Keep those two overlay systems
+straight. One is process configuration. One is job parameters.</p>
+<p>FastAPI’s <code>GenerateRequest</code> mirrors the same fields as strings.
+HTTP clients send JSON paths. The API layer resolves them. The
+orchestrator still sees <code>DocJobRequest</code>. Chapter 3 taught that
+translation. This chapter only needs you to notice that MDWeb
+title and skip flags are job-scoped, while <code>cli_path</code> is
+process-scoped. You do not pass a different MDWeb binary per HTTP
+request in v1. If you need that, you have a new product.</p>
+<hr />
+<h2 id="d.23-common-mistakes-and-the-files-that-contradict-them">5d.23 Common mistakes (and the files that contradict them)</h2>
+<p><strong>Mistake: emit HTML in the writer.</strong> Contradicted by
+<code>ISiteGenerator</code> and <code>MdWebCliAdapter</code>. The writer speaks Markdown.</p>
+<p><strong>Mistake: let the model invent file names.</strong> Contradicted by
+<code>PagePlanner</code> plus validator “Missing planned page.” Extra files
+may currently slip through; planned files may not go missing.</p>
+<p><strong>Mistake: call <code>subprocess.run</code> in a graph node.</strong> Contradicted by
+<code>render_html</code>, which calls a port.</p>
+<p><strong>Mistake: commit <code>local.yaml</code> so onboarding is faster.</strong>
+Contradicted by <code>.gitignore</code> and <code>local.yaml.example</code>. Onboarding
+is a copy command, not a secret.</p>
+<p><strong>Mistake: put an absolute MDWeb binary path in <code>default.yaml</code>.</strong>
+Contradicted by <code>test_default_config_has_no_absolute_user_paths</code>.</p>
+<p><strong>Mistake: resolve the string <code>mdweb</code> against the repo root.</strong>
+Contradicted by <code>_resolve_path</code>’s bare-name special case and by
+<code>_resolve_cli</code>’s <code>shutil.which</code>.</p>
+<p><strong>Mistake: merge <code>local.yaml</code> before <code>--config</code>.</strong> Contradicted by
+the comment in <code>load_settings</code>. Shared experiments must not erase
+laptop paths.</p>
+<p><strong>Mistake: <code>timeout</code> omitted on <code>subprocess.run</code>.</strong> Contradicted by
+the 120 second budget and the <code>TimeoutExpired</code> handler.</p>
+<p><strong>Mistake: treat validator errors as model poetry critique.</strong> The
+validator does not grade prose. If it complains, a file is missing,
+empty, untitled, headingless, or badly linked.</p>
+<p><strong>Mistake: assume <code>--skip-html</code> is a failure.</strong> It is a successful
+Markdown job. <code>html_dir</code> is <code>None</code> on purpose.</p>
+<p><strong>Mistake: change <code>local.yaml</code> and expect a running <code>serve</code> to
+notice.</strong> <code>load_settings</code> runs at container build. Restart.</p>
+<p><strong>Mistake: log <code>.env</code> contents in verbose mode.</strong> Nothing in this
+chapter’s adapters does that. Do not be the commit that starts.</p>
+<hr />
+<h2 id="d.24-building-your-own-generator-adapter-from-scratch">5d.24 Building your own generator adapter from scratch</h2>
+<p>Suppose you do not want MDWeb. You want MkDocs, or a folder of
+plain HTML you write yourself. The invention order this book
+recommends does not change.</p>
+<ol>
+<li>Write the interchange contract: front matter keys, link shape,
+directory layout.</li>
+<li>Implement <code>IMarkdownEmitter</code> against that contract.</li>
+<li>Implement <code>IMarkdownValidator</code> against the same contract.</li>
+<li>Keep <code>ISiteGenerator.generate(source, output, title=...)</code>.</li>
+<li>Put argv, Docker, or an in-process renderer behind the adapter.</li>
+<li>Add settings fields for binary path and theme.</li>
+<li>Keep defaults portable; put machine paths in gitignored overlay.</li>
+<li>Give the subprocess a timeout.</li>
+<li>Make HTML skippable.</li>
+<li>Add a test that emits and validates without the generator, and
+an integration test that skips if the generator is missing.</li>
+</ol>
+<p>An invented adapter that still honors the port might look like
+this:</p>
+<pre><code class="language-python"># invented_mkdocs_adapter.py — teaching sketch, not in this repo
+class MkDocsAdapter(ISiteGenerator):
+    def __init__(self, settings: MdWebSettings) -&gt; None:
+        self._settings = settings
+
+    def generate(self, source_dir: Path, output_dir: Path, *, title: str | None = None) -&gt; Path:
+        output_dir.mkdir(parents=True, exist_ok=True)
+        command = [
+            &quot;mkdocs&quot;,
+            &quot;build&quot;,
+            &quot;--site-dir&quot;,
+            str(output_dir.resolve()),
+        ]
+        completed = subprocess.run(command, cwd=source_dir, timeout=120, capture_output=True, text=True)
+        if completed.returncode != 0:
+            raise RuntimeError(completed.stderr)
+        return output_dir.resolve()
+</code></pre>
+<p>You would still need a contract the emitter understands (MkDocs
+wants <code>mkdocs.yml</code> and a <code>docs/</code> folder). The sketch is here to
+show that <code>ISiteGenerator</code> does not secretly mean “MDWeb.” It means
+“turn this Markdown directory into HTML over there.” MDWeb is the
+classroom’s choice. The port is the lesson.</p>
+<hr />
+<h2 id="d.25-a-worked-operator-story">5d.25 A worked operator story</h2>
+<p>You clone LightDocBot. You copy the example config. You do not
+install MDWeb yet. You run:</p>
+<pre><code class="language-bash">cp config/local.yaml.example config/local.yaml
+# edit llm.local.model later; leave mdweb paths or comment them
+python -m lightdocbot generate samples/python_toy --skip-llm --skip-html
+</code></pre>
+<p><code>load_settings</code> merges defaults, then your local file. PATH may
+not contain <code>mdweb</code>. That is fine because you skipped HTML.
+<code>MarkdownSiteBuilder.emit_deterministic</code> writes <code>docs_out/markdown</code>
+(or your <code>--markdown-dir</code>). <code>MarkdownSiteValidator.validate</code>
+returns <code>[]</code>. <code>render_html</code> stores <code>html_dir=None</code>. The Rich table
+shows a succeeded job with an empty HTML field.</p>
+<p>You open <code>docs_out/markdown/index.md</code>. You see front matter, a
+languages list, and module links. You open the <code>Calculator</code> type
+page. You see <code>value</code>, <code>add</code>, <code>reset</code>. You have not used a model.
+You have not used MDWeb. You have used the interchange format.</p>
+<p>Next you install or build MDWeb. You set <code>mdweb.cli_path</code> to a
+repo-relative Debug binary as the example shows. You drop
+<code>--skip-html</code>. <code>MdWebCliAdapter._resolve_cli</code> finds the file
+because <code>Path.exists()</code> succeeds on the resolved absolute path.
+Argv includes <code>--source</code> and <code>--output</code> as absolutes. One hundred
+twenty seconds later you have <code>docs_out/html</code> and at least one
+<code>.html</code> file, which is what <code>test_mdweb_generate_html</code> asserts.</p>
+<p>If the binary is missing, you do not get a quiet Markdown-only
+success. You get <code>FileNotFoundError</code> mentioning <code>local.yaml</code> and
+<code>LIGHTDOCBOT_MDWEB_CLI</code>. That loudness is kindness. You then
+either install the tool or pass <code>--skip-html</code> on purpose.</p>
+<p>If you next enable the LLM, Chapter 5c’s adapter talks to
+llama.cpp. Compact enrichment may rewrite pages. Validation runs
+again. If the model drops front matter, repair re-emits. HTML
+render still sees a lawful folder, or the job fails with
+validation strings in <code>DocJobResult.errors</code>.</p>
+<p>That story is the chapter in operational order. Files you touched:
+example YAML, maybe <code>.env</code>, Markdown out, maybe HTML out, never
+<code>default.yaml</code> with a home path.</p>
+<hr />
+<h2 id="d.26-misconceptions-this-chapter-exists-to-retire">5d.26 Misconceptions this chapter exists to retire</h2>
+<p><strong>“Markdown is just for humans.”</strong> Here it is a machine contract
+with a regex and a planner.</p>
+<p><strong>“The model should pick the sitemap.”</strong> The planner picks it.
+The model fills prose inside planned files.</p>
+<p><strong>“Validation is optional if the model is strong.”</strong> Strong models
+still drop fences. Validation is cheap. Regeneration is cheaper
+than a broken site.</p>
+<p><strong>“Static generators belong in pip dependencies.”</strong> They can, but
+this product treats MDWeb as an operator-installed CLI so Python
+packaging does not swallow a .NET tool. The adapter pattern makes
+that choice reversible.</p>
+<p><strong>“Config is a startup detail, not architecture.”</strong> Merge order
+decides which machine wins. That is architecture. Ghost URLs are
+design bugs.</p>
+<p><strong>“gitignore is enough privacy.”</strong> gitignore plus tests plus
+allowlisted env overlays plus no keys in YAML. Defense in layers,
+like the rest of the agent.</p>
+<p><strong>“I should dump <code>os.environ</code> into settings.”</strong> You should not.
+Allowlist the names you document in <code>.env.example</code>.</p>
+<p><strong>“Relative links are a style choice.”</strong> They are how a folder of
+HTML works without a router. Absolute site URLs belong to
+publishers, not to the emitter.</p>
+<hr />
+<h2 id="exercises">Exercises</h2>
+<p>Exercise 5d-A. Open <code>samples/python_toy/calculator/ops.py</code> and
+write the relative path you expect for the <code>Calculator</code> type page
+using the planner rules in this chapter. Then run a deterministic
+generate (or read <code>test_markdown.py</code>) and check. If you missed
+<code>python/</code> or <code>types/</code>, reread section 5d.5.</p>
+<p>Exercise 5d-B. Copy a generated <code>index.md</code>, delete the front
+matter, and run <code>MarkdownSiteValidator().validate</code> in a tiny
+Python shell against the existing plan. Confirm the error string
+contains <code>Missing YAML front matter</code>. Restore the file.</p>
+<p>Exercise 5d-C. Predict argv for <code>MdWebCliAdapter.generate</code> when
+<code>theme_path</code> is <code>None</code>, footer is the default HTML snippet, and
+title is <code>&quot;Python Toy API&quot;</code>. Check against <code>cli_adapter.py</code>. You
+should see <code>--source</code>, <code>--output</code>, <code>--title</code>, <code>--footer</code>, and no
+<code>--theme</code>.</p>
+<p>Exercise 5d-D. On paper, merge default <code>cli_path: mdweb</code> with
+example <code>cli_path: ../MDWeb/.../mdweb</code>. Then apply
+<code>_resolve_path</code> with a fake <code>root=/repo</code>. What is the in-memory
+path? Why is it absolute when the YAML was relative?</p>
+<p>Exercise 5d-E. Explain in four sentences why <code>--config</code> merges
+before <code>local.yaml</code>. Give a failure story where the opposite order
+hurts.</p>
+<p>Exercise 5d-F. Add, in a sketch only, a validator check that
+rejects relative links to <code>.env</code>. Would the current escape check
+already catch <code>../../.env</code>? Would it catch <code>./.env</code> inside the
+site folder? Decide whether that file, if present, is a docs
+problem or a packaging problem.</p>
+<p>Exercise 5d-G. Sketch <code>FakeSiteGenerator</code> with <code>generate</code> writing
+<code>output_dir / &quot;marker.txt&quot;</code>. Where would you inject it? (Hint:
+<code>build_container</code> or a test constructor for <code>PipelineNodes</code>.)</p>
+<p>Exercise 5d-H. Find every <code>subprocess.run</code> in <code>src/</code>. There should
+be one production call in the MDWeb adapter. If you find another,
+ask whether it has a timeout.</p>
+<p>Exercise 5d-I. Read <code>_FRONT_MATTER_RE</code> and <code>_front_matter</code> side by
+side. Invent a front-matter variant the emitter could write that
+the regex would reject. Then decide whether to loosen the regex or
+tighten the emitter. Write one sentence defending the choice.</p>
+<p>Exercise 5d-J. Tell a rubber duck why <code>cli_path: mdweb</code> must not
+be resolved as <code>project_root / &quot;mdweb&quot;</code>. If the duck is convinced,
+you understand PATH versus repo-relative paths.</p>
+<hr />
+<h2 id="what-you-should-be-able-to-explain-now">What you should be able to explain now</h2>
+<p>You should be able to name the interchange format and list its
+laws: YAML <code>title</code>, a heading, planned relative paths, relative
+<code>.md</code> links that stay inside the site root.</p>
+<p>You should be able to point at <code>MarkdownSiteBuilder</code> and say which
+method is the baseline, which is the mutation primitive, and which
+is the empty-lot helper.</p>
+<p>You should be able to point at <code>MarkdownSiteValidator</code> and recite
+the error strings it can produce.</p>
+<p>You should be able to describe MDWeb as a subprocess with a
+timeout, a PATH lookup, and an optional skip.</p>
+<p>You should be able to write the merge order from memory:
+default → <code>--config</code> → local.yaml → env, then Pydantic, then path
+resolution with a bare-name exception.</p>
+<p>You should be able to explain why <code>local.yaml</code> is gitignored, why
+<code>local.yaml.example</code> exists, why tests forbid <code>/Users/</code> in
+defaults, and why absolute paths are legal in memory.</p>
+<p>You should be able to tell a teammate why Markdown is validated
+before HTML, why the CLI stays thin, and why a missing MDWeb
+binary is a loud error rather than a silent skip.</p>
+<p>When you can do that, you have finished Part 2. Part 3 returns to
+design: the pattern catalog, the parser mechanisms that feed
+<code>ApiModel</code>, and a full generation walkthrough on
+<code>samples/python_toy</code>. The interchange format you learned here is
+the artifact that walkthrough will open on disk.</p>
+<p>If you are building from scratch this week, do not start with a
+theme. Start with <code>_front_matter</code>, a validator regex, a
+gitignored overlay, and a subprocess timeout. Those four decisions
+survive every fashion in site generators. MDWeb is the classroom’s
+publisher. The contract is yours to keep.
+)</p>
+</div>
+          <footer class="doc-footer">
+            <p>Generated by MDWeb for LightDocBot ebook</p>
+          </footer>
+        </article>
+
+        
+                <aside class="toc" aria-label="On this page">
+                  <p class="toc-title">On this page</p>
+                  <ul>
+                    
+                        <li class="toc-h1">
+                          <a href="#chapter-5d-mdweb-markdown-site-building-and-safe-configuration">Chapter 5d — MDWeb, Markdown Site Building, and Safe Configuration</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#primer-what-a-static-documentation-site-actually-is">Primer — What a static documentation site actually is</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5d1-why-markdown-is-the-interchange-format">5d.1 Why Markdown is the interchange format</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5d2-the-mdweb-contract-the-agent-must-honor">5d.2 The MDWeb contract the agent must honor</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5d3-yaml-front-matter-as-product-law-not-cosmetics">5d.3 YAML front matter as product law, not cosmetics</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5d4-relative-links-anchors-and-the-site-root">5d.4 Relative links, anchors, and the site root</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5d5-directory-layout-is-the-street-map">5d.5 Directory layout:  is the street map</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5d6-three-ways-to-write-a-page">5d.6 : three ways to write a page</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#is-the-mutation-primitive"> is the mutation primitive</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#writes-empty-lots"> writes empty lots</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#is-the-star-method"> is the star method</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5d7-rendering-each">5d.7 Rendering each </a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#index-pages-list-languages-and-modules">Index pages list languages and modules</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#language-pages-list-that-languages-modules">Language pages list that language’s modules</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#module-pages-use">Module pages use </a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#type-pages-use">Type pages use </a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#function-bodies-are-tables-not-prose">Function bodies are tables, not prose</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5d8-the-law-after-the-writers">5d.8 : the law after the writers</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5d9-emit-validate-repair-a-closed-loop">5d.9 Emit, validate, repair: a closed loop</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5d10-how-writers-are-allowed-to-touch-markdown">5d.10 How writers are allowed to touch Markdown</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5d11-html-is-someone-elses-process">5d.11 : HTML is someone else’s process</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#resolving-the-binary">Resolving the binary</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#building-argv">Building argv</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#subprocess-reality">Subprocess reality</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5d12-is-a-product-feature">5d.12  is a product feature</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5d13-wiring-the-composition-root-names-the-adapters">5d.13 Wiring: the composition root names the adapters</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5d14-settings-shapes-yaml-must-fit-pydantic">5d.14 Settings shapes: YAML must fit Pydantic</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5d15-is-a-public-document">5d.15  is a public document</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5d16-is-the-skeleton-not-the-secret">5d.16  is the skeleton, not the secret</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5d17-merge-order-is-architecture">5d.17 : merge order is architecture</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5d18-deep-merge-is-why-nested-yaml-is-livable">5d.18 Deep merge is why nested YAML is livable</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5d19-path-resolution-and-the-special-case-of">5d.19 Path resolution and the special case of </a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5d20-environment-overlays-dotenv-and-ci">5d.20 Environment overlays, dotenv, and CI</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5d21-privacy-convention-gitignore-and-tests">5d.21 Privacy: convention, gitignore, and tests</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5d22-what-the-cli-and-http-surfaces-pass-through">5d.22 What the CLI and HTTP surfaces pass through</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5d23-common-mistakes-and-the-files-that-contradict-them">5d.23 Common mistakes (and the files that contradict them)</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5d24-building-your-own-generator-adapter-from-scratch">5d.24 Building your own generator adapter from scratch</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5d25-a-worked-operator-story">5d.25 A worked operator story</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5d26-misconceptions-this-chapter-exists-to-retire">5d.26 Misconceptions this chapter exists to retire</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#exercises">Exercises</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#what-you-should-be-able-to-explain-now">What you should be able to explain now</a>
+                        </li>
+                        
+                  </ul>
+                </aside>
+                
+      </main>
+    </div>
+  </div>
+  <script src="assets/vendor/mermaid.min.js"></script>
+  <script src="assets/vendor/highlight.min.js"></script>
+  <script src="assets/js/site.js"></script>
+</body>
+</html>

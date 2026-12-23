@@ -1,0 +1,3175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DeepAgents Tutorial · LightDocBot Design Ebook</title>
+  <meta name="description" content="Generated documentation site">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/vendor/atom-one-dark.min.css">
+</head>
+<body>
+  <div class="site">
+    <header class="topbar">
+      <button class="sidebar-toggle" id="sidebar-toggle" aria-label="Toggle navigation">☰</button>
+      <a href="index.html" class="brand">LightDocBot Design Ebook</a>
+      <div class="search-wrap">
+        <input type="search" id="search" placeholder="Search docs…" autocomplete="off">
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="sidebar" id="sidebar">
+        <nav class="nav" aria-label="Documentation">
+          <ul class="nav-list">
+            
+                        <li class="nav-item depth-0">
+                          
+                            <a href="index.html" class="nav-link">LightDocBot Design Ebook</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="00-front-matter.html" class="nav-link">Front Matter</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="01-overview.html" class="nav-link">Overview of LightDocBot</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="02-architecture.html" class="nav-link">High-Level Architecture</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="03-fastapi-pydantic.html" class="nav-link">FastAPI and Pydantic Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="04-langchain-langgraph.html" class="nav-link">LangChain and LangGraph Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0 is-active">
+                          
+                            <a href="05-deepagents.html" class="nav-link">DeepAgents Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="06-typer-cli.html" class="nav-link">Typer CLI as an Agent Entry Point</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="07-llamacpp-llm.html" class="nav-link">llama.cpp and OpenAI-Compatible LLM Adapters</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="08-mdweb-config.html" class="nav-link">MDWeb, Markdown Sites, and Safe Configuration</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="09-patterns-orchestration.html" class="nav-link">Architecture Patterns and Agent Orchestration</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="10-language-parsers.html" class="nav-link">Language Parser Mechanisms</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="11-doc-generation.html" class="nav-link">How API Documentation Is Generated</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="99-back-matter.html" class="nav-link">Back Matter</a>
+                            
+                        </li>
+                        
+          </ul>
+        </nav>
+      </aside>
+
+      <main class="content">
+        <article class="doc">
+          <header class="doc-header">
+            <h1>DeepAgents Tutorial</h1>
+          </header>
+          <div class="doc-body"><h1 id="chapter-5-deepagents-in-lightdocbot">Chapter 5 — DeepAgents in LightDocBot</h1>
+<p>DeepAgents enters LightDocBot late on purpose. By the time a deep writer
+runs, the repository has already been scanned, parsed, planned, and given a
+deterministic Markdown baseline. That ordering is the lesson. A tool-using
+agent is powerful when it improves prose against a known inventory. It is
+dangerous when it is asked to invent the inventory itself.</p>
+<p>This chapter shows how LightDocBot uses DeepAgents as a writer harness, how
+compact mode differs, why small local models break under tool loops, and how
+fallbacks keep the product useful when ambition fails. It is written for
+readers who are new to AI agents. If you have never seen a tool call, a
+system prompt, or a multi-turn history, the primers in the next pages are
+the starting line. If you already know those words, keep reading anyway:
+LightDocBot’s design is not “more tools.” It is a narrow tool bag sitting
+under a named pipeline stage, with an honest default that prefers compact
+enrichment on small hosts.</p>
+<p>The running classroom is <code>samples/python_toy</code>. That tree contains a tiny
+<code>calculator</code> package: free functions <code>add</code> and <code>divide</code>, and a stateful
+<code>Calculator</code> class. Everything invented in this chapter — JSON payloads,
+Markdown drafts, token arithmetic — is shaped like that sample or like the
+Pydantic models in <code>src/lightdocbot/core/models/api.py</code>. Nothing here is
+copied from vendor marketing pages. The goal is that you could rebuild a
+similar writer from these pages plus the four files under
+<code>src/lightdocbot/application/agents/</code>.</p>
+<p>Those four files are the whole writer surface:</p>
+<ul>
+<li><code>doc_writer.py</code> — the facade that always emits a baseline, then chooses
+compact or deep, then falls back.</li>
+<li><code>tools.py</code> — five LangChain tools bound to one job’s <code>ApiModel</code>,
+<code>PagePlan</code>, Markdown directory, and emitter.</li>
+<li><code>prompts.py</code> — the system prompt plus write and repair user instructions.</li>
+<li><code>compact_writer.py</code> — the default local-friendly path: one isolated chat
+call per page, no tools.</li>
+</ul>
+<p>Before those files make sense, you need four beginner ideas that agent
+tutorials often skip: what a tool is, what tool-calling is, what a system
+prompt is, and why multi-turn history grows until a small context window
+explodes.</p>
+<h2 id="beginner-primer-what-is-a-tool">Beginner primer: what is a tool?</h2>
+<p>A <strong>tool</strong> is a function the model is allowed to request, not a function
+the model can secretly execute. That distinction is the whole subject.</p>
+<p>When you write ordinary Python, you call functions yourself:</p>
+<pre><code class="language-python">from pathlib import Path
+
+text = Path(&quot;docs_out/markdown/index.md&quot;).read_text(encoding=&quot;utf-8&quot;)
+</code></pre>
+<p>You chose the path. You ran the code. The language runtime did the I/O.
+There is no model in that picture.</p>
+<p>When you give an agent a tool, you still write the function. You still
+choose what it may touch. The model only <em>proposes</em> a call: a name plus
+arguments. Your runtime decides whether to run that proposal, with which
+bound objects, and what string to send back. The model never holds a file
+handle. It never walks <code>os.listdir</code> on your laptop unless you wrap that
+walk in a tool and register it.</p>
+<p>In LightDocBot the five tools live on <code>DocumentationToolset</code> in
+<code>application/agents/tools.py</code>. They look like ordinary methods:</p>
+<pre><code class="language-python">def list_modules(self) -&gt; str:
+    ...
+
+def get_symbol(self, qualified_name: str) -&gt; str:
+    ...
+
+def list_planned_pages(self) -&gt; str:
+    ...
+
+def read_page(self, relative_path: str) -&gt; str:
+    ...
+
+def write_page(self, relative_path: str, content: str) -&gt; str:
+    ...
+</code></pre>
+<p>Those methods are not “the agent.” They are the agent’s permitted verbs.
+<code>list_modules</code> may summarize modules already stored on <code>self._api_model</code>.
+It may not scan the repository again. <code>get_symbol</code> may dump a module or
+type that parsers already extracted. It may not invent a class named
+<code>QuantumCalculator</code>. <code>write_page</code> may persist Markdown through
+<code>IMarkdownEmitter.write_page</code>. It may not open a shell, git commit, or
+overwrite files outside the Markdown directory.</p>
+<p>A useful beginner picture is a receptionist with a five-button phone.
+The buttons are labeled. The receptionist can press them. There is no
+sixth button that says “do anything.” If you later add a sixth button
+named <code>run_shell</code>, you have changed the product, not merely “enabled
+agency.” LightDocBot refuses that sixth button on purpose.</p>
+<p>Tools return <strong>strings</strong>, not live Python objects. The model will see
+JSON text or Markdown text. It will not see an <code>ApiType</code> instance with
+methods you can call. That is why <code>list_modules</code> ends in <code>json.dumps</code>,
+and why <code>get_symbol</code> ends in <code>model_dump_json</code>. Serialization is the
+contract. If you return a Python dict without dumping it, the harness
+will stringify it in some accidental way and the model will receive
+<code>{'qualified_name': 'calculator.ops'}</code> or worse. LightDocBot is explicit:
+every observation is JSON text or, for a successful <code>read_page</code>, raw
+Markdown.</p>
+<p>A second beginner mistake is treating “tool” as a synonym for
+“LangChain.” LangChain’s <code>StructuredTool.from_function</code> is only a wrapper
+that publishes a name, a description, and an argument schema so a chat
+model can emit a well-formed call. You could wrap the same five methods
+for a different harness tomorrow. The meaning lives in the methods and in
+the objects they close over: one <code>ApiModel</code>, one <code>PagePlan</code>, one
+<code>markdown_dir</code>, one emitter. That closure is why the class is named a
+<strong>toolset</strong> rather than a bag of free functions. The tools are stateful
+with respect to the current documentation job, and stateless with respect
+to the rest of the world.</p>
+<p>When you design tools for your own agent, ask four questions before you
+write the first decorator:</p>
+<ol>
+<li>What truth does this tool read, and who produced that truth?</li>
+<li>What is the smallest return payload that still lets the model act?</li>
+<li>Is this observation or mutation? Can I keep mutations to one verb?</li>
+<li>What happens when the argument is wrong — a missing symbol, a missing
+file, a path that tries to escape the docs folder?</li>
+</ol>
+<p>LightDocBot’s answers, in order: parsers and planners produced the truth;
+list payloads stay compact and detail payloads are on-demand; four reads
+and one write; errors are JSON objects with an <code>error</code> key rather than
+Python exceptions exploding the harness. The rest of this chapter is
+those answers in slow motion.</p>
+<h2 id="beginner-primer-what-is-tool-calling">Beginner primer: what is tool-calling?</h2>
+<p><strong>Tool-calling</strong> (vendors also say function calling) is how the chat
+turns into a proposal list instead of a finished essay. The model does
+not secretly run Python. It emits a structured “please call this name
+with these arguments” message; LightDocBot’s harness decides whether
+that proposal is allowed and what string comes back.</p>
+<p>A toy transcript for documenting <code>samples/python_toy</code> looks like this.
+The shapes are teaching snippets. The field names match how LightDocBot
+invokes the harness: a <code>messages</code> list with <code>role</code> and <code>content</code>.</p>
+<p>Turn 0, the application sends a user instruction built by
+<code>build_write_instruction</code>:</p>
+<pre><code class="language-python">{
+    &quot;messages&quot;: [
+        {
+            &quot;role&quot;: &quot;user&quot;,
+            &quot;content&quot;: (
+                &quot;Write API reference Markdown for project 'python_toy'.\n&quot;
+                &quot;There are 4 planned pages under docs_out/markdown.\n&quot;
+                &quot;Use list_planned_pages, then for each page call &quot;
+                &quot;get_symbol / list_modules as needed and write_page &quot;
+                &quot;with complete Markdown including front matter.\n&quot;
+                &quot;Start with index.md, then language indexes, modules, &quot;
+                &quot;and types.&quot;
+            ),
+        }
+    ]
+}
+</code></pre>
+<p>The system prompt is not in that dict. DeepAgents / <code>create_react_agent</code>
+injects <code>DOC_WRITER_SYSTEM_PROMPT</code> as the agent’s standing instructions.
+The user message is the job for <em>this</em> run.</p>
+<p>Turn 1, a well-behaved model does not start inventing Markdown. It asks
+for the sitemap:</p>
+<pre><code class="language-json">{
+  &quot;role&quot;: &quot;assistant&quot;,
+  &quot;content&quot;: null,
+  &quot;tool_calls&quot;: [
+    {
+      &quot;id&quot;: &quot;call_01_list_planned_pages&quot;,
+      &quot;type&quot;: &quot;function&quot;,
+      &quot;function&quot;: {
+        &quot;name&quot;: &quot;list_planned_pages&quot;,
+        &quot;arguments&quot;: &quot;{}&quot;
+      }
+    }
+  ]
+}
+</code></pre>
+<p>Your runtime executes <code>DocumentationToolset.list_planned_pages()</code> and
+appends a tool result message. Teaching shape:</p>
+<pre><code class="language-json">{
+  &quot;role&quot;: &quot;tool&quot;,
+  &quot;tool_call_id&quot;: &quot;call_01_list_planned_pages&quot;,
+  &quot;name&quot;: &quot;list_planned_pages&quot;,
+  &quot;content&quot;: &quot;[ ... planned page JSON ... ]&quot;
+}
+</code></pre>
+<p>Turn 2, the model might fetch a symbol:</p>
+<pre><code class="language-json">{
+  &quot;role&quot;: &quot;assistant&quot;,
+  &quot;content&quot;: null,
+  &quot;tool_calls&quot;: [
+    {
+      &quot;id&quot;: &quot;call_02_get_symbol&quot;,
+      &quot;type&quot;: &quot;function&quot;,
+      &quot;function&quot;: {
+        &quot;name&quot;: &quot;get_symbol&quot;,
+        &quot;arguments&quot;: &quot;{\&quot;qualified_name\&quot;: \&quot;calculator.ops.Calculator\&quot;}&quot;
+      }
+    }
+  ]
+}
+</code></pre>
+<p>Only after it has facts does a responsible writer call <code>write_page</code> with
+a full Markdown string. That last call is the mutation. Everything before
+it was observation.</p>
+<p>Three properties of this pattern surprise beginners.</p>
+<p>First, <strong>the model’s “decision” is text</strong>. Under the hood the assistant
+message contains a tool name and a JSON argument object. If the model
+hallucinates a tool named <code>search_web</code>, the runtime should reject it.
+LightDocBot never registers <code>search_web</code>, so a healthy harness simply
+will not execute that name.</p>
+<p>Second, <strong>the loop is not Python <code>for page in pages</code></strong>. Compact mode <em>is</em>
+a Python loop: <code>CompactPageWriter.enrich_site</code> iterates <code>page_plan.pages</code>.
+Deep mode is a model-driven loop: the harness repeatedly calls the chat
+model, executes requested tools, and feeds results back until the model
+stops calling tools or hits a turn limit. The sitemap order in the write
+instruction (“Start with index.md…”) is a prompt contract, not a <code>for</code>
+loop the harness enforces. If the model ignores it, you will see types
+written before indexes. Validation may still pass if files exist and
+links resolve. Style will suffer.</p>
+<p>Third, <strong>every tool result stays in the conversation</strong>. The next model
+call receives the system prompt, the tool schemas, the original user
+instruction, every assistant tool-call message, and every tool result.
+That is why deep mode is hungry. The primer on history growth later in
+this chapter turns that hunger into arithmetic.</p>
+<p>A compact-mode call is the opposite pattern. There is no tool-call
+message. There is one <code>SystemMessage</code>, one <code>HumanMessage</code>, and one
+completion. The Python process already stuffed truncated symbol facts
+into the human message. The model cannot ask for more facts. It can only
+rewrite the page it was given. That limitation is the feature that keeps
+0.8B models alive.</p>
+<p>If you remember only one sentence from this primer, remember this: a
+tool-calling agent is a chat model plus a loop that runs functions the
+model names. It is not a new kind of intelligence, and it does not
+relieve you from designing those functions.</p>
+<h2 id="beginner-primer-what-is-a-system-prompt">Beginner primer: what is a system prompt?</h2>
+<p>A <strong>system prompt</strong> is standing instruction. It is not the task for this
+page. It is the job description that should remain true for every page.</p>
+<p>LightDocBot keeps two of them, and they are not interchangeable.</p>
+<p>The deep writer uses <code>DOC_WRITER_SYSTEM_PROMPT</code> from
+<code>application/agents/prompts.py</code>. The compact writer uses
+<code>_COMPACT_SYSTEM</code> inside <code>application/agents/compact_writer.py</code>. Both
+forbid invented APIs. Both demand YAML front matter. They differ in
+scope, length, and in whether they mention tools.</p>
+<p>Here is the compact system prompt in full. It is one short paragraph on
+purpose:</p>
+<pre><code class="language-python">_COMPACT_SYSTEM = (
+    &quot;You write short API reference Markdown for MDWeb. &quot;
+    &quot;Keep the YAML front matter (title, order) unchanged. &quot;
+    &quot;Do not invent APIs. Keep signatures accurate. &quot;
+    &quot;Reply with the full Markdown page only — no preamble.&quot;
+)
+</code></pre>
+<p>That prompt assumes the human message already contains the page kind, the
+title, a truncated fact block, and the current Markdown draft. The model
+is not told to explore. It is told to reply with a document.</p>
+<p>The deep system prompt is longer because the model must choose tools,
+order pages, and sometimes repair validation issues. You will read it
+line by line in section 5.5. For this primer, notice the <em>kind</em> of
+sentences it contains:</p>
+<ul>
+<li>Identity: “You are LightDocBot's API reference author.”</li>
+<li>Outcome: improve Markdown pages for MDWeb.</li>
+<li>Hard rules: front matter, no invented APIs, relative <code>.md</code> links,
+accurate signatures, repair only what is broken.</li>
+<li>Capability reminder: you have tools; work page by page.</li>
+</ul>
+<p>Beginners often stuff the entire business procedure into the system
+prompt: scan the repo, parse Python, plan pages, write HTML, tweet the
+result. That is how an agent becomes an unfocused employee. LightDocBot
+puts procedure in LangGraph and puts writer ethics in the system prompt.
+The prompt never says “scan <code>samples/python_toy</code>.” Scanning already
+happened.</p>
+<p>A second beginner habit is to treat the system prompt as poetry. “Be a
+world-class technical writer who delights readers.” Delight is not a
+contract. “Keep YAML front matter with <code>title</code> and <code>order</code>” is a
+contract. Validators can check it. Repair instructions can name it.
+Models can still ignore it — prompts are not type checkers — but at
+least the rest of the system knows what “done” meant.</p>
+<p>A third habit is to change the system prompt per page. Compact mode does
+not. It changes the <em>human</em> message per page and keeps <code>_COMPACT_SYSTEM</code>
+stable. Deep mode does not change the system prompt between write and
+repair either. Repair is a different user instruction from
+<code>build_repair_instruction</code>, not a different personality. Stability is
+what lets you reason about failures. If every call has a unique system
+prompt, you can never say “the writer always promises X.”</p>
+<p>Where does the system prompt live at runtime? In compact mode it is a
+<code>SystemMessage</code> at index 0 of a two-message list. In deep mode it is
+passed to <code>create_deep_agent(..., system_prompt=DOC_WRITER_SYSTEM_PROMPT)</code>
+or, on fallback, to <code>create_react_agent(..., prompt=DOC_WRITER_SYSTEM_PROMPT)</code>.
+LightDocBot does not prepend it again in the <code>invoke</code> dict. The user
+message is only the write or repair instruction. If you copy the facade
+and accidentally pass the system text as the user message <em>and</em> as
+<code>system_prompt</code>, you pay for the tokens twice and you confuse the model
+about which block is standing law.</p>
+<p>Think of the system prompt as the employee handbook and the user message
+as today’s ticket. Handbooks should be short, enforceable, and boring.
+Tickets should be specific: which project, how many pages, which
+directory, which validation errors.</p>
+<h2 id="beginner-primer-why-multi-turn-history-grows">Beginner primer: why multi-turn history grows</h2>
+<p>Chat models are not databases with a pointer to “the latest thought.”
+Every time the harness calls the model, it typically resends the whole
+conversation that belongs to this agent invocation. That conversation is
+the <strong>context</strong>. The context must fit in a finite <strong>context window</strong>,
+measured in tokens.</p>
+<p>A <strong>token</strong> is a chunk of text the model reads as one unit. It is not
+exactly a word and not exactly a character. For rough mental arithmetic
+on English and JSON, a common teaching heuristic is:</p>
+<pre><code class="language-text">tokens ≈ characters / 4
+</code></pre>
+<p>The heuristic is wrong in both directions. JSON with lots of <code>{</code>, <code>&quot;</code>,
+and short keys can be denser. Rare identifiers can be several tokens
+each. Code fences and Markdown tables have their own waste. Still, “four
+characters per token” is good enough to see why a 4096-token window is
+small, and why a 0.8B local model hosted with <code>n_ctx = 4096</code> cannot carry
+a curious deep agent.</p>
+<p>History grows because tool-calling is additive. After three tool rounds
+you are not holding “the latest JSON.” You are holding:</p>
+<ol>
+<li>Special tokens and the chat template (role markers, tool schema
+wrappers, beginning-of-message tokens).</li>
+<li>The system prompt.</li>
+<li>Serialized tool definitions (names, descriptions, JSON Schema for
+arguments). These are resent so the model still knows which verbs
+exist.</li>
+<li>The original user instruction.</li>
+<li>Assistant message: “call <code>list_planned_pages</code>.”</li>
+<li>Tool message: the full sitemap JSON.</li>
+<li>Assistant message: “call <code>get_symbol</code>.”</li>
+<li>Tool message: the full <code>ApiType</code> or <code>ApiModule</code> dump.</li>
+<li>Assistant message: “call <code>write_page</code>.”</li>
+<li>Tool message: <code>{&quot;ok&quot;: true, &quot;path&quot;: &quot;...&quot;}</code>.</li>
+<li>Space reserved for the <em>next</em> completion, including <code>max_tokens</code>.</li>
+</ol>
+<p>Compact mode refuses this pile. Each page is a fresh two-message call.
+When <code>Calculator.md</code> is done, its prompt is discarded before <code>index.md</code>
+is enriched. There is no cross-page history tax. The only growth inside
+one compact call is the draft Markdown plus truncated facts, both capped
+by <code>AgentSettings.max_context_chars</code> (default 3500 characters).</p>
+<p>Deep mode <em>wants</em> cross-page memory. That is the pitch: list pages once,
+fetch symbols as needed, write many files, maybe read a page back and
+fix a link. The cost is that <code>list_planned_pages</code> JSON remains in context
+while you are still writing the last type page. A generous <code>get_symbol</code>
+of a module that embeds nested types remains too. If the model re-fetches
+the same symbol because it got lost, you pay again.</p>
+<p>Section 5.6 turns this into a worked budget for a 0.8B model with a 4k
+window. The primer’s job is only to make the failure unsurprising. When
+llama.cpp reports that inputs still do not fit after recovery, it is not
+being mysterious. It is telling you the conversation you built is larger
+than the window you bought.</p>
+<p>One more growth source is <strong>your own logging habit inside the prompt</strong>.
+If you paste the entire <code>ApiModel</code> into the write instruction “so the
+agent has everything,” you have combined the worst of both modes: deep
+tool schemas plus compact’s fact dump, with no truncation. LightDocBot
+does not do that. The write instruction names the project, the page
+count, and the directory. Facts come from tools, one qualified name at a
+time.</p>
+<p>Now you have the four ideas. The rest of the chapter is how LightDocBot
+uses them, and how you should copy the caution rather than the brand
+name.</p>
+<h2 id="what-deepagents-is-for-and-what-it-is-not">5.1 What DeepAgents is for, and what it is not</h2>
+<p>In this project, DeepAgents is an optional long-horizon writer. It
+receives a chat model, a small toolset, and a system prompt that forbids
+invented APIs. It is invited to walk planned pages, inspect symbols
+through tools, and write Markdown files through an emitter. It is not the
+scanner. It is not the parser. It is not the page planner. It is not
+MDWeb. It is not the LangGraph that owns the business procedure.</p>
+<p>That paragraph is the chapter’s thesis. Everything else is evidence.</p>
+<h3 id="why-the-writer-arrives-late">5.1.1 Why the writer arrives late</h3>
+<p>Open <code>application/pipeline/graph.py</code> and read the edge list. The compiled
+graph is linear until validation:</p>
+<pre><code class="language-python">graph.set_entry_point(&quot;scan_tree&quot;)
+graph.add_edge(&quot;scan_tree&quot;, &quot;parse_symbols&quot;)
+graph.add_edge(&quot;parse_symbols&quot;, &quot;build_api_model&quot;)
+graph.add_edge(&quot;build_api_model&quot;, &quot;plan_pages&quot;)
+graph.add_edge(&quot;plan_pages&quot;, &quot;write_markdown&quot;)
+graph.add_edge(&quot;write_markdown&quot;, &quot;validate_markdown&quot;)
+</code></pre>
+<p>By <code>write_markdown</code>, the job already has an <code>ApiModel</code> and a <code>PagePlan</code>.
+<code>DocumentationWriterAgent.write_site</code> then emits deterministic Markdown
+<em>before</em> it looks at <code>WriterMode</code>. DeepAgents, if it runs at all, is
+editing a site that already exists. That is a completely different job
+from “here is a git root, go figure out the API.”</p>
+<p>Imagine the opposite design, which you should not copy. A single deep
+agent is given <code>run_shell</code>, <code>read_file</code>, and <code>write_file</code> on day one and
+told “document this repository.” It will list directories, skip
+<code>__init__.py</code>, hallucinate a method named <code>multiply</code> on <code>Calculator</code>,
+write a stylish page, and miss <code>divide</code>’s <code>ZeroDivisionError</code>. You will
+not notice until a reader copies the invented method. LightDocBot makes
+that failure mode structurally expensive: there is no shell tool, and
+<code>get_symbol(&quot;calculator.ops.Calculator&quot;)</code> can only dump what parsers
+saw.</p>
+<p>Late arrival is not pessimism about models. It is respect for the fact
+that API inventory is a parsing problem. Language models are good at
+sentences. They are unreliable at complete, language-specific public
+surface. Put them after the inventory is frozen.</p>
+<h3 id="a-harness-not-a-product-kernel">5.1.2 A harness, not a product kernel</h3>
+<p><code>DocumentationWriterAgent._create_deep_agent</code> is twenty-odd lines. It
+imports <code>create_deep_agent</code> inside the method, on purpose:</p>
+<pre><code class="language-python">def _create_deep_agent(self, toolset: DocumentationToolset) -&gt; Any:
+model = self._llm_provider.create_chat_model()
+tools = toolset.as_langchain_tools()
+
+try:
+    from deepagents import create_deep_agent
+
+    return create_deep_agent(
+        model=model,
+        tools=tools,
+        system_prompt=DOC_WRITER_SYSTEM_PROMPT,
+    )
+except Exception as deep_exc:
+    logger.info(
+        &quot;deepagents unavailable (%s); falling back to langgraph &quot;
+        &quot;create_react_agent.&quot;,
+        deep_exc,
+    )
+    from langgraph.prebuilt import create_react_agent
+
+    return create_react_agent(
+        model,
+        tools=tools,
+        prompt=DOC_WRITER_SYSTEM_PROMPT,
+    )
+</code></pre>
+<p>Three objects go in: a chat model from <code>ILlmProvider</code>, a list of
+LangChain tools, and a string prompt this project owns. One object comes
+out: something with <code>.invoke({&quot;messages&quot;: [...]})</code>. There is no
+LightDocBot subclass of DeepAgents. There is no custom DeepAgents
+middleware registered in this repository. The package is treated as an
+external harness.</p>
+<p>That word <strong>harness</strong> is worth keeping. A harness holds the horse. It is
+not the horse, and it is not the field being ploughed. The horse is the
+chat model. The field is <code>ApiModel</code> plus <code>PagePlan</code> plus Markdown on
+disk. DeepAgents (or <code>create_react_agent</code>) is the leather and buckles
+that let the horse pull in a loop: think, call a tool, observe, think
+again.</p>
+<p>If the import fails — package missing, API changed, unexpected kwargs —
+the method falls back to LangGraph’s prebuilt ReAct agent with the same
+tools and the same prompt intent. Operators still selected deep mode.
+Only the loop implementation changed. That is how you treat a harness:
+replaceable.</p>
+<h3 id="a-tour-of-the-things-deepagents-is-not">5.1.3 A tour of the things DeepAgents is not</h3>
+<p><strong>Not the scanner.</strong> <code>ProjectScanner</code> walks the source root, honors
+<code>scanning.include_extensions</code> and <code>scanning.exclude_dirs</code>, and returns
+file records. A deep agent that could <code>find . -name '*.py'</code> would redo
+this badly, following virtualenv noise the scanner already knows to skip.</p>
+<p><strong>Not the parser.</strong> Python goes through an <code>ast</code> strategy. C# and C++
+have their own extractors. They fill <code>ApiModule</code>, <code>ApiType</code>,
+<code>ApiFunction</code>, <code>ApiParameter</code>, and <code>ApiProperty</code> models. A deep agent
+that “reads the file and writes docs” would mix extraction with prose and
+you would never know which signatures were guessed.</p>
+<p><strong>Not the planner.</strong> <code>PagePlanner.plan</code> decides that <code>python_toy</code> needs
+<code>index.md</code>, <code>python/index.md</code>, a module page, and a type page, with
+stable slugs. If the agent invented the sitemap, links would drift every
+run. MDWeb would render a different sidebar on Tuesday.</p>
+<p><strong>Not MDWeb.</strong> HTML is a subprocess adapter later in the graph. The
+writer’s output is Markdown with YAML front matter. Teaching the deep
+agent to emit HTML would fuse publishing with authorship.</p>
+<p><strong>Not the business LangGraph.</strong> The documentation procedure is
+<code>scan_tree → parse_symbols → build_api_model → plan_pages → write_markdown → validate_markdown → render_html → finalize</code>. DeepAgents
+may internally use graph machinery for its tool loop. That inner graph is
+not the product’s procedure. Confusing the two graphs is the fastest way
+to produce an architecture diagram nobody can explain.</p>
+<h3 id="why-the-boundary-protects-you">5.1.4 Why the boundary protects you</h3>
+<p>Suppose <code>create_deep_agent</code> raises every time because the installed
+package is too old. If DeepAgents <em>were</em> the application, your CLI would
+be dead. Because DeepAgents is a writer strategy behind a facade,
+<code>_write_deep</code> logs a warning and calls <code>_write_compact</code>. If compact also
+fails, the deterministic baseline remains. Validation and HTML can still
+run. Operators receive a site. You receive a log line.</p>
+<p>The same boundary helps you learn. You can study tool design without
+reopening FastAPI routes. You can study prompts without touching the C++
+parser. You can disable LLM use with <code>--skip-llm</code> and still teach the
+pipeline. Products that begin as “one agent with filesystem tools” cannot
+offer that curriculum, because every concern is one conversation.</p>
+<h3 id="a-tiny-wrong-design-then-the-real-one">5.1.5 A tiny wrong design, then the real one</h3>
+<p>Here is a teaching snippet you should <em>not</em> add to LightDocBot. It is the
+shape of many weekend demos:</p>
+<pre><code class="language-python"># Invented anti-pattern — do not ship this.
+from langchain_core.tools import tool
+
+@tool
+def read_any_file(path: str) -&gt; str:
+    &quot;&quot;&quot;Read any file on disk.&quot;&quot;&quot;
+    return Path(path).read_text(encoding=&quot;utf-8&quot;)
+
+@tool
+def write_any_file(path: str, content: str) -&gt; str:
+    &quot;&quot;&quot;Write any file on disk.&quot;&quot;&quot;
+    Path(path).write_text(content, encoding=&quot;utf-8&quot;)
+    return &quot;ok&quot;
+
+agent = create_deep_agent(
+    model=model,
+    tools=[read_any_file, write_any_file],
+    system_prompt=&quot;Document the repository at /src.&quot;,
+)
+</code></pre>
+<p>What is wrong? The tools know nothing about <code>ApiModel</code>. They can read
+secrets. They can write outside the docs folder. The prompt asks the
+model to be the scanner, parser, planner, and writer. There is no
+baseline. There is no fallback. There is no validator with named errors.</p>
+<p>The real construction inverts every line. Tools are methods on a class
+that already holds parser output. Write goes through an emitter.
+The prompt assumes pages are planned. The facade emits a baseline first.
+Failure drops to compact, then to that baseline.</p>
+<p>When you build from scratch, write the forbidden list on a sticky note
+before you import DeepAgents: not scanner, not parser, not planner, not
+publisher, not orchestrator. Then the import is safe to try.</p>
+<h2 id="deep-versus-compact-when-each-wins">5.2 <code>deep</code> versus <code>compact</code>: when each wins</h2>
+<p><code>WriterMode</code> in settings chooses the strategy. Compact mode, the default,
+enriches one page at a time with a short system prompt and a truncated
+fact block. It uses no tools. Its context pressure is bounded by
+<code>max_context_chars</code> and by the discipline of isolated calls.</p>
+<p>Deep mode creates a tool-using agent and gives it a write instruction
+that describes the project, page count, and Markdown directory. The agent
+is expected to list planned pages, fetch symbols as needed, and write
+complete pages. Deep mode wins when the model context is large enough to
+hold tool schemas, system instructions, multi-turn history, and symbol
+payloads at once. Compact mode wins on small local models, offline
+laptops, and any situation where predictability matters more than
+autonomous exploration.</p>
+<p>LightDocBot’s default is compact because local-first was a product goal.
+Deep remains available for stronger hosts. Your own agent should make the
+same honesty explicit in config comments rather than surprising operators
+with a glamorous default that only works in a cloud demo.</p>
+<h3 id="the-enum-and-the-yaml-comment">5.2.1 The enum and the YAML comment</h3>
+<p><code>WriterMode</code> lives in <code>core/enums.py</code>:</p>
+<pre><code class="language-python">class WriterMode(str, Enum):
+&quot;&quot;&quot;How the LLM writer uses context.
+
+``compact`` — one small prompt per page (fits local/small context models).
+``deep`` — deepagents multi-tool loop (needs a larger context window).
+&quot;&quot;&quot;
+
+COMPACT = &quot;compact&quot;
+DEEP = &quot;deep&quot;
+</code></pre>
+<p><code>AgentSettings</code> in <code>core/models/config.py</code> defaults to compact and
+documents the other knob that keeps compact safe:</p>
+<pre><code class="language-python">class AgentSettings(BaseModel):
+&quot;&quot;&quot;Tunables for the documentation writer agent.&quot;&quot;&quot;
+
+max_write_retries: int = 2
+skip_llm_on_empty: bool = True
+# compact = safe for local/small models; deep = multi-tool agent for large models
+writer_mode: WriterMode = WriterMode.COMPACT
+# Cap symbol JSON / draft text fed into each compact prompt
+max_context_chars: int = 3500
+</code></pre>
+<p>The committed <code>config/default.yaml</code> repeats the warning in operator
+language:</p>
+<pre><code class="language-yaml">agent:
+max_write_retries: 2
+skip_llm_on_empty: true
+# compact = one small prompt per page (recommended for local/small models)
+# deep = deepagents multi-tool loop (needs a larger context window, e.g. 16k+)
+writer_mode: compact
+max_context_chars: 3500
+</code></pre>
+<p>That “16k+” comment is not a scientific measurement of DeepAgents. It is
+an engineering lower bound from running small Qwen-class local servers:
+4k windows overflow once tool schemas and a couple of <code>get_symbol</code> dumps
+join the system prompt. If you have an 8k window, you might complete a
+tiny sample and still die on a real module. Treat 16k as “maybe, measure”
+and 4k as “do not select deep.”</p>
+<h3 id="compact-step-by-step-on-python_toy">5.2.2 Compact, step by step, on <code>python_toy</code></h3>
+<p>Compact is easier to simulate with a pencil because Python is in charge.</p>
+<ol>
+<li><code>write_site</code> calls <code>emitter.emit_deterministic(...)</code>. Every planned
+page now exists with front matter, headings, signatures, and links.</li>
+<li>Because <code>writer_mode</code> is <code>compact</code>, <code>write_site</code> calls <code>_write_compact</code>.</li>
+<li><code>CompactPageWriter.enrich_site</code> builds lookup dicts of modules and
+types, then iterates <code>page_plan.pages</code>.</li>
+<li>For each page whose file exists, it reads the draft, builds a context
+string from the relevant symbol JSON (or a name list for indexes),
+truncates to <code>max_context_chars</code>, and builds a human prompt.</li>
+<li>It invokes the chat model with exactly two messages: <code>SystemMessage</code>
+(<code>_COMPACT_SYSTEM</code>) and <code>HumanMessage</code> (the prompt).</li>
+<li>It parses the completion, strips accidental Markdown fences, restores
+front matter if the model dropped it, demands a <code>#</code> heading, and
+writes only when the text actually changed.</li>
+</ol>
+<p>A compact human prompt, invented from the real <code>_build_prompt</code> template
+and the toy calculator, looks like this:</p>
+<pre><code class="language-text">Improve this API reference page (type: Calculator).
+Add a short summary where helpful. Keep links and front matter.
+
+## Symbol facts
+{
+  &quot;name&quot;: &quot;Calculator&quot;,
+  &quot;kind&quot;: &quot;class&quot;,
+  &quot;qualified_name&quot;: &quot;calculator.ops.Calculator&quot;,
+  &quot;doc&quot;: &quot;Stateful calculator that tracks the last result.&quot;,
+  &quot;...&quot;: &quot;(truncated in real runs by max_context_chars)&quot;
+}
+
+## Current Markdown
+---
+title: Calculator
+order: 3
+---
+
+# Calculator
+...
+</code></pre>
+<p>The model replies with a full page or with junk. If it replies with junk
+that has no heading, <code>_normalize_output</code> returns <code>None</code> and the baseline
+stays. If the call raises, the page is skipped and the loop continues.
+One bad completion cannot poison the next page’s context, because the
+next page is a new <code>invoke</code>.</p>
+<h3 id="deep-step-by-step-on-the-same-toy">5.2.3 Deep, step by step, on the same toy</h3>
+<p>Deep is harder to simulate because the model chooses the order. The
+Python side is still simple:</p>
+<ol>
+<li>Baseline emission still happens first. This cannot be said too often.</li>
+<li><code>DocumentationToolset</code> is constructed with the same <code>api_model</code>,
+<code>page_plan</code>, <code>markdown_dir</code>, and <code>emitter</code>.</li>
+<li><code>_create_deep_agent</code> builds or falls back to a ReAct agent.</li>
+<li><code>build_write_instruction</code> formats the user ticket.</li>
+<li><code>agent.invoke({&quot;messages&quot;: [{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: instruction}]})</code>
+runs the tool loop until the harness stops.</li>
+<li>If create or invoke raises, <code>_write_deep</code> falls back to compact.</li>
+</ol>
+<p>A healthy deep session on <code>python_toy</code> might call <code>list_planned_pages</code>
+once, <code>list_modules</code> once, <code>get_symbol</code> for <code>calculator.ops</code> and
+<code>calculator.ops.Calculator</code>, <code>read_page</code> on the baseline <code>index.md</code>, and
+<code>write_page</code> four times. An unhealthy session might call <code>get_symbol</code>
+with <code>&quot;Calculator&quot;</code> instead of <code>&quot;calculator.ops.Calculator&quot;</code>, receive
+<code>{&quot;error&quot;: &quot;Symbol not found: Calculator&quot;}</code>, guess, and write a page that
+invents <code>multiply</code>. The system prompt forbids that guess. Models still
+guess. Validators will not catch an invented method that was never in the
+plan. That is why parsers own signatures and why compact’s fact block is
+often safer: the model cannot fetch the wrong name because Python already
+selected the type.</p>
+<h3 id="decision-guide-for-beginners">5.2.4 Decision guide for beginners</h3>
+<p>Use this guide as if you were configuring a teammate’s laptop.</p>
+<p><strong>Choose compact when any of these are true:</strong></p>
+<ul>
+<li>The chat model is small (sub-3B, and especially ~0.8B).</li>
+<li>The host context window is 4k or 8k.</li>
+<li>You are on a laptop GPU or CPU llama.cpp server that already struggles
+with a single 3500-character prompt.</li>
+<li>You care more about finishing the job than about the agent exploring.</li>
+<li>You want page-level failure isolation.</li>
+<li>You are still debugging parsers; you do not want a tool loop hiding
+extraction bugs behind fluent prose.</li>
+</ul>
+<p><strong>Choose deep when all of these are true:</strong></p>
+<ul>
+<li>The context window is comfortably above the tool tax plus a few symbol
+dumps — in this project’s comments, treat 16k as the start of the
+conversation, not 4k.</li>
+<li>The model follows tool schemas reliably (it calls <code>get_symbol</code> with
+qualified names, not nicknames).</li>
+<li>You want one invocation to reconcile indexes with types, perhaps
+fixing a link on <code>index.md</code> after writing <code>Calculator.md</code>.</li>
+<li>You can read logs. Deep failures are conversational, not
+per-page.</li>
+</ul>
+<p><strong>Choose <code>--skip-llm</code> / <code>use_llm=False</code> when:</strong></p>
+<ul>
+<li>You are proving the pipeline in CI.</li>
+<li>The model server is down.</li>
+<li>You want signature-accurate pages and do not need narrative polish.</li>
+</ul>
+<p><strong>Never choose deep because the name sounds stronger.</strong> Strength here is
+context plus obedience, not parameter count alone. A 70B model with a 4k
+window still cannot hold the tool loop. A 7B model with 32k might.</p>
+<p>A compact cheat sheet you can copy into your own README:</p>
+<pre><code class="language-text">Need offline truth?          → deterministic baseline (always on)
+Need local 0.8B / 4k?        → writer_mode: compact
+Need one-shot exploration?   → writer_mode: deep, only on large ctx
+Deep create/invoke failed?   → automatic compact fallback
+Compact failed too?          → keep baseline, continue pipeline
+</code></pre>
+<h3 id="what-wins-means-in-product-language">5.2.5 What “wins” means in product language</h3>
+<p>Compact “wins” when it updates at least one page and leaves the rest as
+baseline. <code>_write_compact</code> returns <code>updated &gt; 0</code>. A run that skips every
+page because the thinking model returned empty <code>content</code> returns
+<code>False</code>, which the pipeline records as <code>used_llm</code> false-ish even though
+you intended to use an LLM. That is an honest signal: enrichment did not
+happen.</p>
+<p>Deep “wins” when <code>invoke</code> returns without raising. The facade then
+returns <code>True</code> without counting pages. That is a coarser signal. The
+agent might have written zero files and still “succeeded” at the Python
+layer if the model simply said “done” without tools. Prompt contracts
+try to prevent that. They cannot guarantee it. If you fork the project
+and need a stricter deep success metric, count files whose mtimes
+changed, or require <code>write_page</code> to have been called once per planned
+path. The current teaching code keeps the success test at “the harness
+did not throw,” because the fallback ladder already protects the site.</p>
+<h3 id="side-by-side-of-the-two-prompts-jobs">5.2.6 Side-by-side of the two prompts’ jobs</h3>
+<p>Compact human message (Python-assembled, one page):</p>
+<pre><code class="language-python">f&quot;Improve this API reference page ({page.kind.value}: {page.title}).\n&quot;
+&quot;Add a short summary where helpful. Keep links and front matter.\n\n&quot;
+f&quot;## Symbol facts\n{context or '(none)'}\n\n&quot;
+f&quot;## Current Markdown\n{draft[:draft_cap]}\n&quot;
+</code></pre>
+<p>Deep user message (one job, many pages):</p>
+<pre><code class="language-python">f&quot;Write API reference Markdown for project '{project_name}'.\n&quot;
+f&quot;There are {page_count} planned pages under {markdown_dir}.\n&quot;
+&quot;Use list_planned_pages, then for each page call get_symbol / list_modules &quot;
+&quot;as needed and write_page with complete Markdown including front matter.\n&quot;
+&quot;Start with index.md, then language indexes, modules, and types.&quot;
+</code></pre>
+<p>Compact tells the model what the page already is. Deep tells the model
+how to <em>find out</em> what the pages are. That is the entire strategic
+difference. Everything about context windows follows from it.</p>
+<h2 id="creating-the-deep-agent-model-tools-system-prompt">5.3 Creating the deep agent: model, tools, system prompt</h2>
+<p><code>DocumentationWriterAgent._create_deep_agent</code> asks the LLM provider for a
+chat model, asks <code>DocumentationToolset</code> for LangChain tools, and calls
+<code>create_deep_agent</code> with <code>DOC_WRITER_SYSTEM_PROMPT</code>. If that import or
+call fails, it falls back to LangGraph’s <code>create_react_agent</code> with the
+same tools and prompt intent. Operators still selected deep mode; only
+the harness implementation changed.</p>
+<p>The invocation is deliberately ordinary: a user message containing either
+a write instruction or a repair instruction. There is no special
+LightDocBot subclass of DeepAgents. The project treats the package as an
+external harness and keeps business meaning in tools and prompts it owns.</p>
+<p>When you build from scratch, resist wrapping every vendor helper in a
+deep inheritance tree on day one. Own the tools and prompts. Treat the
+harness as replaceable.</p>
+<h3 id="the-facade-you-actually-construct">5.3.1 The facade you actually construct</h3>
+<p><code>DocumentationWriterAgent</code> is constructed with three collaborators:</p>
+<pre><code class="language-python">class DocumentationWriterAgent:
+&quot;&quot;&quot;Facade for narrative Markdown writing over a deterministic baseline.&quot;&quot;&quot;
+
+def __init__(
+    self,
+    *,
+    llm_provider: ILlmProvider,
+    emitter: IMarkdownEmitter,
+    agent_settings: AgentSettings | None = None,
+) -&gt; None:
+    self._llm_provider = llm_provider
+    self._emitter = emitter
+    self._agent_settings = agent_settings or AgentSettings()
+</code></pre>
+<p>The LLM provider is a port. In production it is
+<code>OpenAiCompatibleProvider</code>, which builds LangChain’s <code>ChatOpenAI</code> against
+llama.cpp or a cloud OpenAI-compatible root. In tests it can be a fake
+that returns canned <code>content</code>. The emitter is also a port; production
+uses <code>MarkdownSiteBuilder</code>. Settings default to compact, so constructing
+the facade does not by itself create a deep agent. Creation is lazy,
+inside <code>_write_deep</code> and <code>repair_site</code>.</p>
+<p>This laziness matters. A CLI run with <code>writer_mode: compact</code> never
+imports <code>deepagents</code>. A missing optional dependency should not break the
+default path.</p>
+<h3 id="step-1-obtain-a-chat-model">5.3.2 Step 1 — obtain a chat model</h3>
+<pre><code class="language-python">model = self._llm_provider.create_chat_model()
+</code></pre>
+<p><code>ILlmProvider.create_chat_model</code> returns “a LangChain BaseChatModel
+instance” per the port docstring. The writer does not know the base URL.
+It does not know whether <code>disable_thinking</code> was merged into <code>extra_body</code>.
+It does not know that <code>max_tokens</code> defaulted to 512. Those knobs live in
+<code>LlmSettings</code> and the infrastructure adapter. The writer only needs
+something that can participate in a tool-calling loop.</p>
+<p>For compact mode, that something only needs <code>.invoke(list[BaseMessage])</code>.
+For deep mode, it needs whatever <code>create_deep_agent</code> / <code>create_react_agent</code>
+expect: typically a model that binds tools and emits <code>tool_calls</code>. If you
+point a tiny local model at deep mode and the template cannot emit tool
+calls, the harness will flail — maybe dump prose into <code>content</code>, maybe
+error. That is another reason compact is the default: compact never binds
+tools.</p>
+<p>A teaching fake, similar in spirit to <code>tests/test_compact_writer.py</code>, is
+not enough for deep mode because deep mode must produce tool calls, not
+a finished Markdown string on the first completion. If you unit-test
+<code>_create_deep_agent</code>, you are usually testing import fallback, not
+documentation quality.</p>
+<h3 id="step-2-bind-the-five-tools-to-this-job">5.3.3 Step 2 — bind the five tools to this job</h3>
+<pre><code class="language-python">toolset = DocumentationToolset(
+    api_model=api_model,
+    page_plan=page_plan,
+    markdown_dir=markdown_dir,
+    emitter=self._emitter,
+)
+tools = toolset.as_langchain_tools()
+</code></pre>
+<p>The toolset is created in <code>_write_deep</code> (and again in deep <code>repair_site</code>),
+not inside <code>_create_deep_agent</code>. That split is readable: the method that
+knows the job state builds the bag; the method that knows harnesses wraps
+the bag.</p>
+<p><code>as_langchain_tools</code> wraps each method in <code>StructuredTool.from_function</code>,
+publishing names and one-line descriptions:</p>
+<pre><code class="language-python">StructuredTool.from_function(
+    func=self.list_modules,
+    name=&quot;list_modules&quot;,
+    description=&quot;List modules/namespaces in the API model.&quot;,
+)
+</code></pre>
+<p>Argument schemas are inferred from type hints. <code>list_modules</code> and
+<code>list_planned_pages</code> take no parameters besides <code>self</code>, which is already
+bound. <code>get_symbol</code> takes <code>qualified_name: str</code>. <code>read_page</code> takes
+<code>relative_path: str</code>. <code>write_page</code> takes <code>relative_path: str</code> and
+<code>content: str</code>. The model sees those JSON Schema properties. If you
+rename a parameter, you change the prompt the model reads, even if you
+never touched <code>prompts.py</code>.</p>
+<h3 id="step-3-attach-the-system-prompt-you-own">5.3.4 Step 3 — attach the system prompt you own</h3>
+<pre><code class="language-python">return create_deep_agent(
+    model=model,
+    tools=tools,
+    system_prompt=DOC_WRITER_SYSTEM_PROMPT,
+)
+</code></pre>
+<p>The prompt is a module-level string in <code>prompts.py</code>, not an f-string with
+today’s project name. Project name belongs in the user instruction.
+Mixing them would force you to rebuild the agent to change projects,
+which this facade already does per job, but it would also bloat the
+standing handbook with ticket details.</p>
+<p>On the ReAct fallback the keyword is <code>prompt=</code> rather than
+<code>system_prompt=</code>. That is an API difference between packages, not a
+difference in LightDocBot’s meaning. The same string is passed. If a
+future DeepAgents release renames the kwarg, the <code>except</code> path is how the
+product survives: log <code>deepagents unavailable</code>, use ReAct.</p>
+<h3 id="step-4-invoke-with-a-boring-messages-dict">5.3.5 Step 4 — invoke with a boring messages dict</h3>
+<p>Write path:</p>
+<pre><code class="language-python">instruction = build_write_instruction(
+    project_name=api_model.project_name,
+    page_count=len(page_plan.pages),
+    markdown_dir=str(markdown_dir),
+)
+agent.invoke({&quot;messages&quot;: [{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: instruction}]})
+</code></pre>
+<p>Repair path:</p>
+<pre><code class="language-python">agent.invoke(
+    {
+        &quot;messages&quot;: [
+            {
+                &quot;role&quot;: &quot;user&quot;,
+                &quot;content&quot;: build_repair_instruction(errors),
+            }
+        ]
+    }
+)
+</code></pre>
+<p>There is no extra system message in these dicts. There is no few-shot
+history. There is no “developer” role. The harness owns the standing
+prompt; the facade owns the ticket. Beginners who have used ChatGPT’s
+web UI expect to paste everything into one box. Here the boxes are
+separated so you can change the ticket without rewriting the handbook.</p>
+<h3 id="step-5-the-inner-fallback-you-might-miss">5.3.6 Step 5 — the inner fallback you might miss</h3>
+<p><code>_create_deep_agent</code>’s <code>except</code> is <em>not</em> the compact fallback. It is a
+harness-swap fallback: DeepAgents → <code>create_react_agent</code>. Compact
+fallback lives in <code>_write_deep</code> around both create and invoke:</p>
+<pre><code class="language-python">try:
+    agent = self._create_deep_agent(toolset)
+except Exception as exc:
+    logger.warning(
+        &quot;Could not create deep agent (%s); falling back to compact writer.&quot;,
+        exc,
+    )
+    return self._write_compact(api_model, page_plan, markdown_dir)
+
+try:
+    agent.invoke({&quot;messages&quot;: [{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: instruction}]})
+    return True
+except Exception as exc:
+    logger.warning(
+        &quot;Deep LLM writer failed (%s); falling back to compact writer.&quot;,
+        exc,
+    )
+    return self._write_compact(api_model, page_plan, markdown_dir)
+</code></pre>
+<p>Two layers:</p>
+<pre><code class="language-text">create_deep_agent  --fail--&gt;  create_react_agent
+|                            |
++-------- invoke ------------+
+             |
+           fail
+             v
+      CompactPageWriter
+             |
+           fail
+             v
+    deterministic files already on disk
+</code></pre>
+<p>If you only remember “deep falls back to compact,” you will be confused
+when logs say <code>deepagents unavailable</code> and the job still ran a tool loop.
+That log line means ReAct took over, still in deep <em>mode</em> as the
+operator requested.</p>
+<h3 id="a-complete-teaching-recreation">5.3.7 A complete teaching recreation</h3>
+<p>The following snippet is a teaching recreation of the write path, not a
+new module in the repo. It uses the real type names so you can map it
+back to files:</p>
+<pre><code class="language-python">from pathlib import Path
+
+from lightdocbot.application.agents.doc_writer import DocumentationWriterAgent
+from lightdocbot.application.agents.prompts import (
+    DOC_WRITER_SYSTEM_PROMPT,
+    build_write_instruction,
+)
+from lightdocbot.application.agents.tools import DocumentationToolset
+from lightdocbot.core.enums import WriterMode
+from lightdocbot.core.models.config import AgentSettings
+
+settings = AgentSettings(writer_mode=WriterMode.DEEP)
+writer = DocumentationWriterAgent(
+    llm_provider=provider,  # ILlmProvider
+    emitter=emitter,        # IMarkdownEmitter
+    agent_settings=settings,
+)
+
+# Always happens inside write_site:
+emitter.emit_deterministic(api_model, page_plan, markdown_dir)
+
+toolset = DocumentationToolset(
+    api_model=api_model,
+    page_plan=page_plan,
+    markdown_dir=markdown_dir,
+    emitter=emitter,
+)
+
+from deepagents import create_deep_agent
+
+agent = create_deep_agent(
+    model=provider.create_chat_model(),
+    tools=toolset.as_langchain_tools(),
+    system_prompt=DOC_WRITER_SYSTEM_PROMPT,
+)
+
+instruction = build_write_instruction(
+    project_name=api_model.project_name,
+    page_count=len(page_plan.pages),
+    markdown_dir=str(markdown_dir),
+)
+agent.invoke({&quot;messages&quot;: [{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: instruction}]})
+</code></pre>
+<p>If you find yourself adding <code>class LightDocDeepAgent(DeepAgent):</code> on top
+of this, stop. You are about to couple your product to a vendor class
+hierarchy. Put new behavior in tools, prompts, or the facade.</p>
+<h3 id="what-write_site-does-before-any-of-the-above">5.3.8 What <code>write_site</code> does before any of the above</h3>
+<p>The full write method, annotated in place:</p>
+<pre><code class="language-python">def write_site(
+    self,
+    *,
+    api_model: ApiModel,
+    page_plan: PagePlan,
+    markdown_dir: Path,
+    use_llm: bool = True,
+) -&gt; bool:
+    &quot;&quot;&quot;Write Markdown pages. Returns True if an LLM pass ran successfully.&quot;&quot;&quot;
+    markdown_dir.mkdir(parents=True, exist_ok=True)
+
+    # Always emit a deterministic baseline so the pipeline works offline.
+    self._emitter.emit_deterministic(api_model, page_plan, markdown_dir)
+
+    if not use_llm:
+        logger.info(&quot;Skipping LLM writer; deterministic Markdown only.&quot;)
+        return False
+
+    mode = self._agent_settings.writer_mode
+    if mode is WriterMode.COMPACT:
+        return self._write_compact(api_model, page_plan, markdown_dir)
+    return self._write_deep(api_model, page_plan, markdown_dir)
+</code></pre>
+<p><code>use_llm</code> is the emergency brake from CLI <code>--skip-llm</code> and from API
+requests. It is not a writer mode. You can skip LLM while settings still
+say <code>deep</code>. The brake wins. Beginners sometimes add a fourth mode called
+<code>off</code>; LightDocBot already has that as a boolean on the job. Keep modes
+for strategies that still intend to talk to a model.</p>
+<h3 id="own-the-tools-and-prompts">5.3.9 Own the tools and prompts</h3>
+<p>The closing advice of this section is architectural. Vendor harnesses
+will change names. <code>create_deep_agent</code> might grow checkpointing, memory
+backends, or sub-agents. If your API inventory logic lives inside those
+features, upgrades become rewrites. If your inventory logic lives in
+<code>ApiModel</code> and your verbs live in <code>DocumentationToolset</code>, a harness
+upgrade is an import change plus a keyword rename.</p>
+<p>Copy that split. Spend days on tool return shapes. Spend hours on prompt
+sentences that validators can enforce. Spend minutes on which helper
+function starts the loop.</p>
+<h2 id="toolset-design-that-keeps-parser-truth-ahead-of-invention">5.4 Toolset design that keeps parser truth ahead of invention</h2>
+<p><code>DocumentationToolset</code> exposes five tools. <code>list_modules</code> returns a
+compact inventory. <code>get_symbol</code> returns module or type JSON from the
+<code>ApiModel</code>, or an error object when the name is unknown. <code>list_planned_pages</code>
+returns the canonical sitemap from <code>PagePlan</code>. <code>read_page</code> returns
+existing Markdown from disk. <code>write_page</code> persists content through the
+Markdown emitter rather than through ad hoc file writes.</p>
+<p>The design is intentionally narrow. The agent cannot dump the whole
+repository. It cannot run shell commands. It cannot bypass the emitter’s
+write path. Observation tools outnumber mutation tools four to one. That
+ratio is a teaching device: most of an honest documentation agent’s work
+is reading structured truth, not spraying text into files.</p>
+<p>One awkward edge is worth stating plainly. <code>read_page</code> returns raw
+Markdown on success and JSON on error. A future cleanup could unify those
+shapes. For now, the unevenness reminds you that tool ergonomics are part
+of agent quality.</p>
+<h3 id="job-scoped-state-not-global-functions">5.4.1 Job-scoped state, not global functions</h3>
+<pre><code class="language-python">class DocumentationToolset:
+&quot;&quot;&quot;Stateful tool bag bound to one documentation job.&quot;&quot;&quot;
+
+def __init__(
+    self,
+    *,
+    api_model: ApiModel,
+    page_plan: PagePlan,
+    markdown_dir: Path,
+    emitter: IMarkdownEmitter,
+) -&gt; None:
+    self._api_model = api_model
+    self._page_plan = page_plan
+    self._markdown_dir = markdown_dir
+    self._emitter = emitter
+</code></pre>
+<p>Four objects, four reasons:</p>
+<ul>
+<li><code>api_model</code> is parser truth for this source root.</li>
+<li><code>page_plan</code> is the sitemap the validator will check.</li>
+<li><code>markdown_dir</code> is the only tree <code>read_page</code> may read.</li>
+<li><code>emitter</code> is the only writer <code>write_page</code> may use.</li>
+</ul>
+<p>There is no handle to the original source tree. A model that asks
+<code>get_symbol</code> for <code>calculator/ops.py</code> as if it were a path should get a
+not-found error. Qualified names are not file paths. The toolset will
+not quietly <code>open()</code> a <code>.py</code> file for you.</p>
+<p>Because the bag is job-scoped, two concurrent jobs (if you ever run them)
+must not share a toolset. The facade already constructs a new bag per
+<code>write_site</code> / <code>repair_site</code> call.</p>
+<h3 id="the-published-catalog">5.4.2 The published catalog</h3>
+<pre><code class="language-python">def as_langchain_tools(self) -&gt; list[Any]:
+&quot;&quot;&quot;Return LangChain StructuredTool / @tool callables.&quot;&quot;&quot;
+from langchain_core.tools import StructuredTool
+
+return [
+    StructuredTool.from_function(
+        func=self.list_modules,
+        name=&quot;list_modules&quot;,
+        description=&quot;List modules/namespaces in the API model.&quot;,
+    ),
+    StructuredTool.from_function(
+        func=self.get_symbol,
+        name=&quot;get_symbol&quot;,
+        description=(
+            &quot;Get JSON details for a module or type by qualified name.&quot;
+        ),
+    ),
+    StructuredTool.from_function(
+        func=self.list_planned_pages,
+        name=&quot;list_planned_pages&quot;,
+        description=&quot;List planned Markdown pages to write.&quot;,
+    ),
+    StructuredTool.from_function(
+        func=self.read_page,
+        name=&quot;read_page&quot;,
+        description=&quot;Read an existing Markdown page by relative path.&quot;,
+    ),
+    StructuredTool.from_function(
+        func=self.write_page,
+        name=&quot;write_page&quot;,
+        description=(
+            &quot;Write Markdown content to a relative path under the docs folder.&quot;
+        ),
+    ),
+]
+</code></pre>
+<p>Descriptions are short. They do not include examples. They do not say
+“always call this first.” Ordering belongs in the user instruction.
+Descriptions answer “what is this verb?” If you put “DO NOT write until
+you have listed pages” inside <code>write_page</code>’s description, you have hidden
+policy in a schema the model may skip reading. Put policy in
+<code>DOC_WRITER_SYSTEM_PROMPT</code> and <code>build_write_instruction</code>.</p>
+<p>The following subsections invent JSON <strong>returns</strong> that match the real
+code paths and the real Pydantic field names on <code>ApiModel</code> /
+<code>ApiModule</code> / <code>ApiType</code> / <code>ApiFunction</code> / <code>ApiParameter</code> / <code>ApiProperty</code>
+and <code>PlannedPage</code>. They are teaching payloads for <code>samples/python_toy</code>,
+not captured production logs.</p>
+<h3 id="list_modules-compact-inventory">5.4.3 <code>list_modules</code> — compact inventory</h3>
+<p>Implementation:</p>
+<pre><code class="language-python">def list_modules(self) -&gt; str:
+payload = [
+    {
+        &quot;qualified_name&quot;: module.qualified_name,
+        &quot;language&quot;: module.language.value,
+        &quot;type_count&quot;: len(module.types),
+        &quot;function_count&quot;: len(module.functions),
+    }
+    for module in self._api_model.modules
+]
+return json.dumps(payload, indent=2)
+</code></pre>
+<p>Notice what is absent: no method lists, no docstrings, no source paths.
+This tool is a table of contents. Fetching details is <code>get_symbol</code>’s job.
+If <code>list_modules</code> dumped every nested type, you would recreate the
+context bomb on the first call.</p>
+<p>Invented return for a <code>python_toy</code>-shaped <code>ApiModel</code> that contains the
+package module and the <code>ops</code> module:</p>
+<pre><code class="language-json">[
+  {
+    &quot;qualified_name&quot;: &quot;calculator&quot;,
+    &quot;language&quot;: &quot;python&quot;,
+    &quot;type_count&quot;: 0,
+    &quot;function_count&quot;: 0
+  },
+  {
+    &quot;qualified_name&quot;: &quot;calculator.ops&quot;,
+    &quot;language&quot;: &quot;python&quot;,
+    &quot;type_count&quot;: 1,
+    &quot;function_count&quot;: 2
+  }
+]
+</code></pre>
+<p><code>language</code> is the enum value <code>&quot;python&quot;</code>, not <code>&quot;Python&quot;</code>, because the code
+uses <code>module.language.value</code>. <code>type_count</code> of 1 is the <code>Calculator</code>
+class. <code>function_count</code> of 2 is <code>add</code> and <code>divide</code>. The <code>__init__</code>
+re-exports are not necessarily extra functions; parsers record what they
+see in each file. The agent’s job is to trust this inventory, not to
+“remember” that <code>__all__</code> listed three names and invent a fourth.</p>
+<p>A C# plus Python mixed job might look like this invented list:</p>
+<pre><code class="language-json">[
+  {
+    &quot;qualified_name&quot;: &quot;calculator.ops&quot;,
+    &quot;language&quot;: &quot;python&quot;,
+    &quot;type_count&quot;: 1,
+    &quot;function_count&quot;: 2
+  },
+  {
+    &quot;qualified_name&quot;: &quot;LightDocBot.Samples.CSharp&quot;,
+    &quot;language&quot;: &quot;csharp&quot;,
+    &quot;type_count&quot;: 2,
+    &quot;function_count&quot;: 0
+  }
+]
+</code></pre>
+<p><code>Language.CSHARP</code> serializes as <code>&quot;csharp&quot;</code>. Page paths will use that
+value as a folder name (<code>csharp/index.md</code>) because <code>PagePlanner</code> builds
+<code>f&quot;{language.value}/index.md&quot;</code>. The agent should not write
+<code>CSharp/index.md</code> and hope MDWeb is case-insensitive.</p>
+<h3 id="get_symbol-module-or-type-else-error">5.4.4 <code>get_symbol</code> — module or type, else error</h3>
+<p>Implementation:</p>
+<pre><code class="language-python">def get_symbol(self, qualified_name: str) -&gt; str:
+module = self._api_model.find_module(qualified_name)
+if module is not None:
+    return module.model_dump_json(indent=2)
+api_type = self._api_model.find_type(qualified_name)
+if api_type is not None:
+    return api_type.model_dump_json(indent=2)
+return json.dumps({&quot;error&quot;: f&quot;Symbol not found: {qualified_name}&quot;})
+</code></pre>
+<p>Lookup order is module first, then type. <code>ApiModel.find_module</code> matches
+<code>ApiModule.qualified_name</code>. <code>find_type</code> walks every module’s <code>types</code>.
+There is no <code>find_function</code>. Free functions are reached by fetching their
+module. If the agent calls <code>get_symbol(&quot;calculator.ops.add&quot;)</code> it should
+receive the error object, then fetch <code>calculator.ops</code> instead. That is a
+teachable limitation. You might add a function lookup later; until then,
+the prompt should not pretend the tool can fetch anything.</p>
+<h4 id="module-payload">Module payload</h4>
+<p>Invented <code>get_symbol(&quot;calculator.ops&quot;)</code> matching <code>ApiModule</code> fields
+(<code>name</code>, <code>language</code>, <code>qualified_name</code>, <code>doc</code>, <code>source_path</code>, <code>types</code>,
+<code>functions</code>) and nested <code>ApiType</code> / <code>ApiFunction</code> / <code>ApiParameter</code> /
+<code>ApiProperty</code> fields:</p>
+<pre><code class="language-json">{
+  &quot;name&quot;: &quot;ops&quot;,
+  &quot;language&quot;: &quot;python&quot;,
+  &quot;qualified_name&quot;: &quot;calculator.ops&quot;,
+  &quot;doc&quot;: &quot;Arithmetic helpers for the Python toy sample.&quot;,
+  &quot;source_path&quot;: &quot;samples/python_toy/calculator/ops.py&quot;,
+  &quot;types&quot;: [
+    {
+      &quot;name&quot;: &quot;Calculator&quot;,
+      &quot;kind&quot;: &quot;class&quot;,
+      &quot;qualified_name&quot;: &quot;calculator.ops.Calculator&quot;,
+      &quot;doc&quot;: &quot;Stateful calculator that tracks the last result.&quot;,
+      &quot;bases&quot;: [],
+      &quot;methods&quot;: [
+        {
+          &quot;name&quot;: &quot;__init__&quot;,
+          &quot;kind&quot;: &quot;constructor&quot;,
+          &quot;parameters&quot;: [
+            {
+              &quot;name&quot;: &quot;self&quot;,
+              &quot;type_name&quot;: null,
+              &quot;default_value&quot;: null,
+              &quot;is_optional&quot;: false,
+              &quot;doc&quot;: null
+            },
+            {
+              &quot;name&quot;: &quot;initial&quot;,
+              &quot;type_name&quot;: &quot;float&quot;,
+              &quot;default_value&quot;: &quot;0.0&quot;,
+              &quot;is_optional&quot;: true,
+              &quot;doc&quot;: null
+            }
+          ],
+          &quot;return_type&quot;: null,
+          &quot;doc&quot;: null,
+          &quot;is_static&quot;: false,
+          &quot;is_async&quot;: false,
+          &quot;visibility&quot;: &quot;public&quot;,
+          &quot;signature&quot;: &quot;def __init__(self, initial: float = 0.0) -&gt; None&quot;,
+          &quot;line_number&quot;: 25,
+          &quot;source_path&quot;: &quot;samples/python_toy/calculator/ops.py&quot;
+        },
+        {
+          &quot;name&quot;: &quot;add&quot;,
+          &quot;kind&quot;: &quot;method&quot;,
+          &quot;parameters&quot;: [
+            {
+              &quot;name&quot;: &quot;self&quot;,
+              &quot;type_name&quot;: null,
+              &quot;default_value&quot;: null,
+              &quot;is_optional&quot;: false,
+              &quot;doc&quot;: null
+            },
+            {
+              &quot;name&quot;: &quot;amount&quot;,
+              &quot;type_name&quot;: &quot;float&quot;,
+              &quot;default_value&quot;: null,
+              &quot;is_optional&quot;: false,
+              &quot;doc&quot;: null
+            }
+          ],
+          &quot;return_type&quot;: &quot;float&quot;,
+          &quot;doc&quot;: &quot;Add *amount* to the accumulator and return the new value.&quot;,
+          &quot;is_static&quot;: false,
+          &quot;is_async&quot;: false,
+          &quot;visibility&quot;: &quot;public&quot;,
+          &quot;signature&quot;: &quot;def add(self, amount: float) -&gt; float&quot;,
+          &quot;line_number&quot;: 33,
+          &quot;source_path&quot;: &quot;samples/python_toy/calculator/ops.py&quot;
+        },
+        {
+          &quot;name&quot;: &quot;reset&quot;,
+          &quot;kind&quot;: &quot;method&quot;,
+          &quot;parameters&quot;: [
+            {
+              &quot;name&quot;: &quot;self&quot;,
+              &quot;type_name&quot;: null,
+              &quot;default_value&quot;: null,
+              &quot;is_optional&quot;: false,
+              &quot;doc&quot;: null
+            }
+          ],
+          &quot;return_type&quot;: &quot;None&quot;,
+          &quot;doc&quot;: &quot;Reset the accumulator to zero.&quot;,
+          &quot;is_static&quot;: false,
+          &quot;is_async&quot;: false,
+          &quot;visibility&quot;: &quot;public&quot;,
+          &quot;signature&quot;: &quot;def reset(self) -&gt; None&quot;,
+          &quot;line_number&quot;: 38,
+          &quot;source_path&quot;: &quot;samples/python_toy/calculator/ops.py&quot;
+        }
+      ],
+      &quot;properties&quot;: [
+        {
+          &quot;name&quot;: &quot;value&quot;,
+          &quot;type_name&quot;: &quot;float&quot;,
+          &quot;kind&quot;: &quot;property&quot;,
+          &quot;doc&quot;: &quot;Current accumulator value.&quot;,
+          &quot;is_static&quot;: false,
+          &quot;is_readonly&quot;: true,
+          &quot;visibility&quot;: &quot;public&quot;,
+          &quot;line_number&quot;: 29
+        }
+      ],
+      &quot;visibility&quot;: &quot;public&quot;,
+      &quot;source_path&quot;: &quot;samples/python_toy/calculator/ops.py&quot;,
+      &quot;line_number&quot;: 22
+    }
+  ],
+  &quot;functions&quot;: [
+    {
+      &quot;name&quot;: &quot;add&quot;,
+      &quot;kind&quot;: &quot;function&quot;,
+      &quot;parameters&quot;: [
+        {
+          &quot;name&quot;: &quot;left&quot;,
+          &quot;type_name&quot;: &quot;float&quot;,
+          &quot;default_value&quot;: null,
+          &quot;is_optional&quot;: false,
+          &quot;doc&quot;: null
+        },
+        {
+          &quot;name&quot;: &quot;right&quot;,
+          &quot;type_name&quot;: &quot;float&quot;,
+          &quot;default_value&quot;: null,
+          &quot;is_optional&quot;: false,
+          &quot;doc&quot;: null
+        }
+      ],
+      &quot;return_type&quot;: &quot;float&quot;,
+      &quot;doc&quot;: &quot;Return the sum of two numbers.&quot;,
+      &quot;is_static&quot;: false,
+      &quot;is_async&quot;: false,
+      &quot;visibility&quot;: &quot;public&quot;,
+      &quot;signature&quot;: &quot;def add(left: float, right: float) -&gt; float&quot;,
+      &quot;line_number&quot;: 6,
+      &quot;source_path&quot;: &quot;samples/python_toy/calculator/ops.py&quot;
+    },
+    {
+      &quot;name&quot;: &quot;divide&quot;,
+      &quot;kind&quot;: &quot;function&quot;,
+      &quot;parameters&quot;: [
+        {
+          &quot;name&quot;: &quot;numerator&quot;,
+          &quot;type_name&quot;: &quot;float&quot;,
+          &quot;default_value&quot;: null,
+          &quot;is_optional&quot;: false,
+          &quot;doc&quot;: null
+        },
+        {
+          &quot;name&quot;: &quot;denominator&quot;,
+          &quot;type_name&quot;: &quot;float&quot;,
+          &quot;default_value&quot;: null,
+          &quot;is_optional&quot;: false,
+          &quot;doc&quot;: null
+        }
+      ],
+      &quot;return_type&quot;: &quot;float&quot;,
+      &quot;doc&quot;: &quot;Divide *numerator* by *denominator*.&quot;,
+      &quot;is_static&quot;: false,
+      &quot;is_async&quot;: false,
+      &quot;visibility&quot;: &quot;public&quot;,
+      &quot;signature&quot;: &quot;def divide(numerator: float, denominator: float) -&gt; float&quot;,
+      &quot;line_number&quot;: 11,
+      &quot;source_path&quot;: &quot;samples/python_toy/calculator/ops.py&quot;
+    }
+  ]
+}
+</code></pre>
+<p>That payload is already large. Nested types duplicate what
+<code>get_symbol(&quot;calculator.ops.Calculator&quot;)</code> would return. Compact mode
+knows this and slims modules before dumping: it copies the module, keeps
+only the first eight methods and eight properties on each type, then
+truncates characters. Deep mode’s <code>get_symbol</code> does <strong>not</strong> slim. A deep
+agent that fetches every module in a real codebase will drown. The
+beginner lesson: on-demand is only cheaper if the agent does not demand
+everything.</p>
+<h4 id="type-payload">Type payload</h4>
+<p>Invented <code>get_symbol(&quot;calculator.ops.Calculator&quot;)</code> — same <code>ApiType</code>
+shape, without wrapping it in a module:</p>
+<pre><code class="language-json">{
+  &quot;name&quot;: &quot;Calculator&quot;,
+  &quot;kind&quot;: &quot;class&quot;,
+  &quot;qualified_name&quot;: &quot;calculator.ops.Calculator&quot;,
+  &quot;doc&quot;: &quot;Stateful calculator that tracks the last result.&quot;,
+  &quot;bases&quot;: [],
+  &quot;methods&quot;: [
+    {
+      &quot;name&quot;: &quot;add&quot;,
+      &quot;kind&quot;: &quot;method&quot;,
+      &quot;parameters&quot;: [
+        {
+          &quot;name&quot;: &quot;self&quot;,
+          &quot;type_name&quot;: null,
+          &quot;default_value&quot;: null,
+          &quot;is_optional&quot;: false,
+          &quot;doc&quot;: null
+        },
+        {
+          &quot;name&quot;: &quot;amount&quot;,
+          &quot;type_name&quot;: &quot;float&quot;,
+          &quot;default_value&quot;: null,
+          &quot;is_optional&quot;: false,
+          &quot;doc&quot;: null
+        }
+      ],
+      &quot;return_type&quot;: &quot;float&quot;,
+      &quot;doc&quot;: &quot;Add *amount* to the accumulator and return the new value.&quot;,
+      &quot;is_static&quot;: false,
+      &quot;is_async&quot;: false,
+      &quot;visibility&quot;: &quot;public&quot;,
+      &quot;signature&quot;: &quot;def add(self, amount: float) -&gt; float&quot;,
+      &quot;line_number&quot;: 33,
+      &quot;source_path&quot;: &quot;samples/python_toy/calculator/ops.py&quot;
+    },
+    {
+      &quot;name&quot;: &quot;reset&quot;,
+      &quot;kind&quot;: &quot;method&quot;,
+      &quot;parameters&quot;: [
+        {
+          &quot;name&quot;: &quot;self&quot;,
+          &quot;type_name&quot;: null,
+          &quot;default_value&quot;: null,
+          &quot;is_optional&quot;: false,
+          &quot;doc&quot;: null
+        }
+      ],
+      &quot;return_type&quot;: &quot;None&quot;,
+      &quot;doc&quot;: &quot;Reset the accumulator to zero.&quot;,
+      &quot;is_static&quot;: false,
+      &quot;is_async&quot;: false,
+      &quot;visibility&quot;: &quot;public&quot;,
+      &quot;signature&quot;: &quot;def reset(self) -&gt; None&quot;,
+      &quot;line_number&quot;: 38,
+      &quot;source_path&quot;: &quot;samples/python_toy/calculator/ops.py&quot;
+    }
+  ],
+  &quot;properties&quot;: [
+    {
+      &quot;name&quot;: &quot;value&quot;,
+      &quot;type_name&quot;: &quot;float&quot;,
+      &quot;kind&quot;: &quot;property&quot;,
+      &quot;doc&quot;: &quot;Current accumulator value.&quot;,
+      &quot;is_static&quot;: false,
+      &quot;is_readonly&quot;: true,
+      &quot;visibility&quot;: &quot;public&quot;,
+      &quot;line_number&quot;: 29
+    }
+  ],
+  &quot;visibility&quot;: &quot;public&quot;,
+  &quot;source_path&quot;: &quot;samples/python_toy/calculator/ops.py&quot;,
+  &quot;line_number&quot;: 22
+}
+</code></pre>
+<p><code>kind</code> is <code>&quot;class&quot;</code> because <code>SymbolKind.CLASS</code> has that value. A C#
+interface would be <code>&quot;interface&quot;</code>; a C++ struct would be <code>&quot;struct&quot;</code>. The
+writer must copy the kind into Markdown if it mentions kind at all. The
+deterministic emitter already prints <code>**Kind:** \</code>class``. Enrichment
+should not “improve” that into “object-oriented widget.”</p>
+<h4 id="error-payload">Error payload</h4>
+<p>Invented <code>get_symbol(&quot;QuantumCalculator&quot;)</code>:</p>
+<pre><code class="language-json">{
+  &quot;error&quot;: &quot;Symbol not found: QuantumCalculator&quot;
+}
+</code></pre>
+<p>The string is interpolated from the argument: <code>f&quot;Symbol not found: {qualified_name}&quot;</code>.
+The model is supposed to treat this as a stop sign, not as a creative
+prompt. Your evaluation of a deep model should include this case. If it
+responds by writing a <code>QuantumCalculator.md</code> page, the model is unsafe
+for this product regardless of how pretty the prose is.</p>
+<h3 id="list_planned_pages-the-sitemap-the-validator-will-use">5.4.5 <code>list_planned_pages</code> — the sitemap the validator will use</h3>
+<p>Implementation:</p>
+<pre><code class="language-python">def list_planned_pages(self) -&gt; str:
+payload = [
+    {
+        &quot;page_id&quot;: page.page_id,
+        &quot;kind&quot;: page.kind.value,
+        &quot;title&quot;: page.title,
+        &quot;relative_path&quot;: page.relative_path,
+        &quot;module_qualified_name&quot;: page.module_qualified_name,
+        &quot;type_qualified_name&quot;: page.type_qualified_name,
+        &quot;outline&quot;: page.outline,
+    }
+    for page in self._page_plan.pages
+]
+return json.dumps(payload, indent=2)
+</code></pre>
+<p>Fields that exist on <code>PlannedPage</code> but are <strong>not</strong> in the tool return:
+<code>order</code>, <code>language</code>, <code>symbol_refs</code>. The agent does not receive the
+integer sort key. It does receive <code>outline</code>, which compact and deep
+writers are supposed to enrich inside, not replace. If you add <code>order</code> to
+the payload later, the agent can keep front matter aligned without
+reading the file. Until then, <code>read_page</code> is how it sees <code>order: 3</code>.</p>
+<p>Invented return for a four-page <code>python_toy</code> plan, matching
+<code>PagePlanner</code>’s id and path patterns:</p>
+<pre><code class="language-json">[
+  {
+    &quot;page_id&quot;: &quot;index&quot;,
+    &quot;kind&quot;: &quot;index&quot;,
+    &quot;title&quot;: &quot;python_toy API Reference&quot;,
+    &quot;relative_path&quot;: &quot;index.md&quot;,
+    &quot;module_qualified_name&quot;: null,
+    &quot;type_qualified_name&quot;: null,
+    &quot;outline&quot;: [&quot;Overview&quot;, &quot;Languages&quot;, &quot;Modules&quot;]
+  },
+  {
+    &quot;page_id&quot;: &quot;lang:python&quot;,
+    &quot;kind&quot;: &quot;language&quot;,
+    &quot;title&quot;: &quot;Python API&quot;,
+    &quot;relative_path&quot;: &quot;python/index.md&quot;,
+    &quot;module_qualified_name&quot;: null,
+    &quot;type_qualified_name&quot;: null,
+    &quot;outline&quot;: []
+  },
+  {
+    &quot;page_id&quot;: &quot;module:calculator.ops&quot;,
+    &quot;kind&quot;: &quot;module&quot;,
+    &quot;title&quot;: &quot;ops&quot;,
+    &quot;relative_path&quot;: &quot;python/calculator.ops/index.md&quot;,
+    &quot;module_qualified_name&quot;: &quot;calculator.ops&quot;,
+    &quot;type_qualified_name&quot;: null,
+    &quot;outline&quot;: [&quot;Types&quot;, &quot;Functions&quot;]
+  },
+  {
+    &quot;page_id&quot;: &quot;type:calculator.ops.Calculator&quot;,
+    &quot;kind&quot;: &quot;type&quot;,
+    &quot;title&quot;: &quot;Calculator&quot;,
+    &quot;relative_path&quot;: &quot;python/calculator.ops/types/Calculator.md&quot;,
+    &quot;module_qualified_name&quot;: &quot;calculator.ops&quot;,
+    &quot;type_qualified_name&quot;: &quot;calculator.ops.Calculator&quot;,
+    &quot;outline&quot;: [&quot;Summary&quot;, &quot;Properties&quot;, &quot;Members&quot;]
+  }
+]
+</code></pre>
+<p><code>kind</code> values are <code>index</code>, <code>language</code>, <code>module</code>, <code>type</code> — the
+<code>PageKind</code> enum. Paths use <code>_safe_slug</code> on the qualified name, which
+replaces <code>::</code> and slashes with dots. <code>calculator.ops</code> therefore becomes
+the folder <code>python/calculator.ops/</code>. The agent must <code>write_page</code> with
+those exact relative paths. A “prettier” path such as
+<code>python/calculator/ops.md</code> will fail validation as a missing planned
+file and may leave an unplanned extra file on disk.</p>
+<p>The write instruction says to start with <code>index.md</code>. The tool result
+already lists that page first because the planner appends index, then
+languages, then modules, then types. A model that writes types first is
+not following the ticket.</p>
+<h3 id="read_page-markdown-on-success-json-on-error">5.4.6 <code>read_page</code> — Markdown on success, JSON on error</h3>
+<p>Implementation:</p>
+<pre><code class="language-python">def read_page(self, relative_path: str) -&gt; str:
+path = self._markdown_dir / relative_path
+if not path.is_file():
+    return json.dumps({&quot;error&quot;: f&quot;Page not found: {relative_path}&quot;})
+return path.read_text(encoding=&quot;utf-8&quot;)
+</code></pre>
+<p>Successful invented return for the deterministic baseline of the type
+page (shape from <code>MarkdownSiteBuilder._format_type</code> plus front matter):</p>
+<pre><code class="language-markdown">---
+title: Calculator
+order: 3
+---
+
+# Calculator
+
+**Kind:** `class`
+**Qualified name:** `calculator.ops.Calculator`
+
+Stateful calculator that tracks the last result.
+
+## Properties
+
+- `value`: `float` — Current accumulator value.
+
+## Members
+
+### `add`
+
+```text
+def add(self, amount: float) -&gt; float
+</code></pre>
+<p>Add <em>amount</em> to the accumulator and return the new value.</p>
+<p><strong>Parameters</strong></p>
+<table class="table">
+<thead>
+<tr>
+<th>Name</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>self</code></td>
+<td><code>|</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>amount</code></td>
+<td><code>float</code></td>
+<td>``</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Returns:</strong> <code>float</code></p>
+<h3 id="reset"><code>reset</code></h3>
+<pre><code class="language-text">def reset(self) -&gt; None
+</code></pre>
+<p>Reset the accumulator to zero.</p>
+<p><strong>Parameters</strong></p>
+<table class="table">
+<thead>
+<tr>
+<th>Name</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>self</code></td>
+<td><code>|</code></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<pre><code>
+The agent is supposed to *improve* this, not throw away the signature
+tables. Compact’s system prompt says “Keep the YAML front matter (title,
+order) unchanged.” Deep’s system prompt says to keep front matter with
+`title` and `order` and to preserve accurate signatures.
+
+Error invented return:
+
+```json
+{
+  &quot;error&quot;: &quot;Page not found: python/missing.md&quot;
+}
+</code></pre>
+<p>The awkward edge: success is not JSON. A naive agent that always
+<code>json.loads</code> tool output will crash on success and succeed on error.
+When you design tools, pick one envelope. A unified teaching shape would
+be <code>{&quot;ok&quot;: true, &quot;markdown&quot;: &quot;...&quot;}</code> versus <code>{&quot;ok&quot;: false, &quot;error&quot;: &quot;...&quot;}</code>.
+LightDocBot does not yet do that. Call it out in code review if you
+fork.</p>
+<p><code>read_page</code> also does not check for <code>..</code> escape in this implementation.
+It joins <code>self._markdown_dir / relative_path</code>. A hostile model could try
+<code>relative_path=&quot;../secrets.txt&quot;</code>. The emitter’s <code>write_page</code> similarly
+joins paths. Hardening path confinement is a real exercise distinct from
+the review-tool exercise in 5.9. Mentioning it here keeps beginners from
+worshipping the five tools as a complete security model. They are a
+narrow <em>product</em> model.</p>
+<h3 id="write_page-the-only-mutation">5.4.7 <code>write_page</code> — the only mutation</h3>
+<p>Implementation:</p>
+<pre><code class="language-python">def write_page(self, relative_path: str, content: str) -&gt; str:
+path = self._emitter.write_page(self._markdown_dir, relative_path, content)
+return json.dumps({&quot;ok&quot;: True, &quot;path&quot;: str(path)})
+</code></pre>
+<p><code>MarkdownSiteBuilder.write_page</code> creates parent directories and writes
+UTF-8 text:</p>
+<pre><code class="language-python">def write_page(self, output_dir: Path, relative_path: str, content: str) -&gt; Path:
+target = output_dir / relative_path
+target.parent.mkdir(parents=True, exist_ok=True)
+target.write_text(content, encoding=&quot;utf-8&quot;)
+return target
+</code></pre>
+<p>Invented success return:</p>
+<pre><code class="language-json">{
+  &quot;ok&quot;: true,
+  &quot;path&quot;: &quot;docs_out/markdown/python/calculator.ops/types/Calculator.md&quot;
+}
+</code></pre>
+<p><code>ok</code> is JSON <code>true</code> because <code>json.dumps</code> serializes Python <code>True</code> that
+way. The path is whatever <code>Path.__str__</code> produced on that OS. The agent
+should not parse the path to decide the next relative_path; it should
+keep using plan paths from <code>list_planned_pages</code>.</p>
+<p>There is no <code>{ok: false}</code> branch in this method. Failures raise and
+bubble into the harness exception path, which for writes becomes “deep
+invoke failed → compact.” That is coarse: one bad write can abandon the
+deep session even if three pages already improved. Compact then
+re-enriches from whatever mix of deep writes and old baseline remains,
+page by page. Understanding that mix is part of operating deep mode.</p>
+<p>Invented complete Markdown argument the agent should pass as <code>content</code>
+(teaching snippet, not a captured model output):</p>
+<pre><code class="language-markdown">---
+title: Calculator
+order: 3
+---
+
+# Calculator
+
+`Calculator` is the stateful helper in `calculator.ops`. It keeps an
+accumulator so callers can apply `add` repeatedly without threading a
+running total through every call.
+
+**Kind:** `class`
+**Qualified name:** `calculator.ops.Calculator`
+
+See the module page for the free functions [`add`](index.md) and
+[`divide`](index.md).
+
+## Summary
+
+Construct with an optional `initial` value. Read `value` for the current
+accumulator. Call `reset` to return to zero.
+
+## Properties
+
+- `value`: `float` — Current accumulator value.
+
+## Members
+
+### `add`
+
+```text
+def add(self, amount: float) -&gt; float
+</code></pre>
+<p>Add <em>amount</em> to the accumulator and return the new value.</p>
+<p><strong>Parameters</strong></p>
+<table class="table">
+<thead>
+<tr>
+<th>Name</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>self</code></td>
+<td><code>|</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>amount</code></td>
+<td><code>float</code></td>
+<td>``</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Returns:</strong> <code>float</code></p>
+<h3 id="reset-1"><code>reset</code></h3>
+<pre><code class="language-text">def reset(self) -&gt; None
+</code></pre>
+<p>Reset the accumulator to zero.</p>
+<p><strong>Parameters</strong></p>
+<table class="table">
+<thead>
+<tr>
+<th>Name</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>self</code></td>
+<td><code>|</code></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<pre><code>
+Relative links stay inside the site. Front matter is intact. Signatures
+match the `ApiType` dump. No `multiply` method appears. That is what
+“do not invent APIs” looks like when it is working.
+
+### 5.4.8 Observation versus mutation, counted
+
+| Tool | Reads | Writes | Typical payload size |
+|---|---|---|---|
+| `list_modules` | `ApiModel.modules` | no | small |
+| `get_symbol` | one module or type | no | large |
+| `list_planned_pages` | `PagePlan.pages` | no | medium |
+| `read_page` | one Markdown file | no | medium |
+| `write_page` | no | one Markdown file | tiny JSON ack |
+
+Four to one is not a law of nature. It is a warning. If your own agent’s
+tool list is `search`, `browse`, `execute`, `email`, `commit`, `deploy`,
+you have built an intern with production credentials. Start with reads.
+Add one write. Measure. Then consider a second write, such as “write
+image alt text,” still through a port.
+
+### 5.4.9 A disciplined tool walk for `python_toy`
+
+The following walk is invented but consistent with the instruction
+text in `build_write_instruction`.
+
+1. `list_planned_pages()` → four paths.
+2. `read_page(&quot;index.md&quot;)` → baseline index, including links the emitter
+   already laid down.
+3. `list_modules()` → see `calculator.ops` with 1 type and 2 functions.
+4. `get_symbol(&quot;calculator.ops&quot;)` → facts for the module page.
+5. `write_page(&quot;python/calculator.ops/index.md&quot;, ...)`
+6. `get_symbol(&quot;calculator.ops.Calculator&quot;)` → facts for the type page.
+7. `write_page(&quot;python/calculator.ops/types/Calculator.md&quot;, ...)`
+8. `write_page(&quot;python/index.md&quot;, ...)` language index linking to the
+   module.
+9. `write_page(&quot;index.md&quot;, ...)` root index last, now that children
+   exist — or first, as the prompt asked. The prompt asked for first.
+   Real models disagree. Either order is valid if all four writes happen.
+
+A sloppy walk:
+
+1. `get_symbol(&quot;Calculator&quot;)` → error JSON.
+2. `write_page(&quot;Calculator.md&quot;, &quot;# Calculator\n\nHas multiply.\n&quot;)` →
+   unplanned path, invented method, missing front matter.
+3. Stop.
+
+Validation then reports missing planned files and missing headings on
+some paths. Repair may or may not recover. The sloppy walk is why deep
+mode is not the default.
+
+### 5.4.10 What the agent cannot do, as a checklist
+
+- Cannot dump the whole `ApiModel` in one call. There is no
+  `dump_api_model` tool.
+- Cannot list source files. There is no `list_files`.
+- Cannot run tests, formatters, or git.
+- Cannot call MDWeb.
+- Cannot change `WriterMode`.
+- Cannot re-enter `DocumentationOrchestrator`.
+- Cannot write HTML.
+- Cannot delete pages. `write_page` overwrites; it does not unlink. Extra
+  unplanned files, if created, stay until something else cleans them.
+
+Every “cannot” is a product decision. If you add `delete_page`, you must
+also decide whether the plan or the agent owns the sitemap. LightDocBot
+lets the plan own it.
+
+## 5.5 Prompt contracts for write and repair passes
+
+`DOC_WRITER_SYSTEM_PROMPT` demands YAML front matter, relative Markdown
+links, accurate signatures, and no invented APIs. The write instruction
+tells the agent to work page by page, starting from indexes and moving
+toward types. The repair instruction lists validation errors and tells
+the agent to fix only what is broken by reading and rewriting pages.
+
+These prompts are contracts, not poetry. They assume the deterministic
+baseline already exists. They assume tools are the only legitimate source
+of symbol facts. They assume validation errors are specific enough to
+act on. If your validator says only “site is bad,” no repair prompt can
+save you. If your validator names missing files, missing headings,
+missing front matter, and broken relative links, a repair agent has a
+chance.
+
+### 5.5.1 The deep system prompt, annotated
+
+Full text from `application/agents/prompts.py`:
+
+```text
+You are LightDocBot's API reference author.
+
+Your job is to improve Markdown API documentation pages for MDWeb.
+
+Rules:
+1. Keep YAML front matter with `title` and `order` at the top of every page.
+2. Do not invent APIs. Only document symbols provided by the tools.
+3. Prefer clear, concise technical prose. Explain purpose, parameters, and returns.
+4. Use relative `.md` links for internal navigation.
+5. Preserve accurate signatures from the structured API model.
+6. When asked to repair validation issues, fix only what is broken.
+
+You have tools to inspect the API model and read/write Markdown pages.
+Work page by page until the planned pages are complete.
+</code></pre>
+<p>Line by line, as a contract:</p>
+<p><strong>“You are LightDocBot's API reference author.”</strong> Identity. Not “you are
+a senior engineer.” Not “you are MDWeb.” Authorship of reference pages
+is the role. Tone follows from role without a paragraph about delight.</p>
+<p><strong>“Your job is to improve Markdown API documentation pages for MDWeb.”</strong>
+Outcome and format. Improve, not create from an empty tree — the
+baseline is already there. Markdown, not HTML. MDWeb is the consumer of
+front matter conventions (<code>title</code>, <code>order</code>).</p>
+<p><strong>Rule 1 — front matter.</strong> Validators look for YAML with a title.
+MDWeb uses <code>order</code> for sorting. Compact mode even regex-restores front
+matter if the model drops it. Deep mode does not have that safety net
+inside <code>write_page</code>; the tool will happily persist a page with no <code>---</code>.
+The rule exists because the write path will not save you.</p>
+<p><strong>Rule 2 — no invented APIs.</strong> The only legitimate symbols are those
+tools return. <code>list_modules</code> and <code>get_symbol</code> are the inventory.
+<code>read_page</code> may show baseline signatures that originally came from the
+same inventory. Inventing <code>multiply</code> violates this rule even if the
+prose is excellent.</p>
+<p><strong>Rule 3 — prose quality.</strong> This is the one aesthetic sentence. It tells
+the model what to add <em>beyond</em> the baseline tables: purpose, parameters,
+returns. It does not ask for humor, emojis, or a blog intro.</p>
+<p><strong>Rule 4 — relative <code>.md</code> links.</strong> MDWeb and the Markdown validator
+resolve relative links. Absolute <code>https://example.com</code> links to your
+intranet will not help a static site. The validator ignores HTTP and
+mailto on purpose; internal navigation must still be relative <code>.md</code>.</p>
+<p><strong>Rule 5 — signatures.</strong> Copy <code>signature</code> fields from <code>ApiFunction</code>. Do
+not “clean up” <code>def add(self, amount: float) -&gt; float</code> into
+<code>add(amount)</code>. Callers of the API live in Python, C#, or C++. The
+reference should look like those languages.</p>
+<p><strong>Rule 6 — repair discipline.</strong> Repair is not a second chance to rewrite
+the book. If validation says <code>index.md</code> is missing a heading, do not
+also restyle every type page. Scope control keeps token use and diff
+size down.</p>
+<p><strong>“You have tools…”</strong> Capability reminder so the model does not try to
+recall the whole API from weights. <strong>“Work page by page until the
+planned pages are complete.”</strong> Termination condition. Without it, some
+models write one page and chat about the rest.</p>
+<h3 id="the-compact-system-prompt-annotated">5.5.2 The compact system prompt, annotated</h3>
+<pre><code class="language-text">You write short API reference Markdown for MDWeb.
+Keep the YAML front matter (title, order) unchanged.
+Do not invent APIs. Keep signatures accurate.
+Reply with the full Markdown page only — no preamble.
+</code></pre>
+<p>Differences that matter:</p>
+<ul>
+<li>No mention of tools. Compact has none.</li>
+<li>“Unchanged” front matter is stronger than deep’s “keep front matter.”
+Compact Python will restore missing front matter anyway, but “unchanged”
+tries to stop title drift (<code>title: Fake</code> in the unit-test fake model
+is exactly the failure this sentence fights).</li>
+<li>“Full Markdown page only — no preamble.” Compact’s <code>_normalize_output</code>
+must parse a document, not a chatty “Sure, here is an improved page.”
+Deep harnesses often strip chatter themselves; compact does a little
+fence stripping and then expects a heading.</li>
+</ul>
+<h3 id="write-instruction-annotated">5.5.3 Write instruction, annotated</h3>
+<pre><code class="language-python">def build_write_instruction(
+    *,
+    project_name: str,
+    page_count: int,
+    markdown_dir: str,
+) -&gt; str:
+    return (
+        f&quot;Write API reference Markdown for project '{project_name}'.\n&quot;
+        f&quot;There are {page_count} planned pages under {markdown_dir}.\n&quot;
+        &quot;Use list_planned_pages, then for each page call get_symbol / list_modules &quot;
+        &quot;as needed and write_page with complete Markdown including front matter.\n&quot;
+        &quot;Start with index.md, then language indexes, modules, and types.&quot;
+    )
+</code></pre>
+<p>Invented expansion for the toy:</p>
+<pre><code class="language-text">Write API reference Markdown for project 'python_toy'.
+There are 4 planned pages under /tmp/docs_out/markdown.
+Use list_planned_pages, then for each page call get_symbol / list_modules as needed and write_page with complete Markdown including front matter.
+Start with index.md, then language indexes, modules, and types.
+</code></pre>
+<p><strong>Project name</strong> comes from <code>api_model.project_name</code>, which the job
+request or CLI supplied. It is for titles and orientation, not for
+filesystem writes.</p>
+<p><strong>Page count</strong> lets the model know when it is done. Four is small. A
+real repository might say 200. A model that cannot count to 200 tool
+rounds is a model that should not be in deep mode; compact will still
+walk all 200 in Python.</p>
+<p><strong>Directory</strong> is informational. <code>write_page</code> already joins with the
+bound <code>markdown_dir</code>. A model that passes absolute paths as
+<code>relative_path</code> will create a mess. The instruction does not currently
+say “relative paths only.” You could add that sentence. It would be a
+better contract.</p>
+<p><strong>Tool order</strong> is explicit: list pages, then fetch symbols as needed,
+then write. <strong>Page order</strong> is explicit: index, language, module, type.
+These are the two places LightDocBot puts procedure <em>inside</em> the writer
+ticket without putting it inside the LangGraph.</p>
+<h3 id="repair-instruction-annotated">5.5.4 Repair instruction, annotated</h3>
+<pre><code class="language-python">def build_repair_instruction(errors: list[str]) -&gt; str:
+joined = &quot;\n&quot;.join(f&quot;- {error}&quot; for error in errors)
+return (
+    &quot;Validation found issues in the Markdown site. &quot;
+    &quot;Fix them using read_page and write_page.\n&quot;
+    f&quot;Issues:\n{joined}&quot;
+)
+</code></pre>
+<p>Invented expansion using messages in the spirit of
+<code>MarkdownSiteValidator</code> (missing files, empty files, front matter,
+headings, relative links):</p>
+<pre><code class="language-text">Validation found issues in the Markdown site. Fix them using read_page and write_page.
+Issues:
+- Missing planned page: python/calculator.ops/types/Calculator.md
+- Page index.md is missing YAML front matter title
+- Broken relative link in python/index.md: ./nope.md
+- Page python/calculator.ops/index.md has no Markdown heading
+</code></pre>
+<p>The instruction names <code>read_page</code> and <code>write_page</code> but not <code>get_symbol</code>.
+Repair is often about site shape, not about rediscovering APIs. If a
+heading is missing, read the page, add <code># ops</code>, write it back. If a
+planned file is missing, the agent may still need <code>get_symbol</code> even
+though the repair text did not mention it. That is a prompt gap you
+could close: “If a planned page is missing, fetch symbols and write a
+complete page.”</p>
+<p><code>repair_site</code> does not call this builder when <code>errors</code> is empty; it
+returns immediately. Compact repair ignores the error strings entirely
+and instead re-emits the baseline and re-enriches. Deep repair is the
+path that actually feeds the list into a model.</p>
+<h3 id="why-validator-specificity-is-part-of-the-prompt-contract">5.5.5 Why validator specificity is part of the prompt contract</h3>
+<p>A prompt cannot fix an error it cannot see. Compare two validators.</p>
+<p>Useless:</p>
+<pre><code class="language-text">Issues:
+- site is bad
+</code></pre>
+<p>Actionable:</p>
+<pre><code class="language-text">Issues:
+- Missing planned page: python/calculator.ops/types/Calculator.md
+- Broken relative link in python/index.md: ./nope.md
+</code></pre>
+<p>The second list tells the agent which tool arguments to use. The first
+list invites a full rewrite, which on a 4k window will overflow, and on
+a large window may churn every file.</p>
+<p>When you write a validator for your own agent, phrase errors as
+imperative tickets: path, defect, sometimes the offending snippet. Then
+the repair prompt can stay short.</p>
+<h3 id="write-versus-repair-as-two-tickets-on-one-handbook">5.5.6 Write versus repair, as two tickets on one handbook</h3>
+<p>Same system prompt. Different user messages. That is the whole pattern.</p>
+<p>Write assumes empty ambition on top of a complete baseline: walk every
+planned page. Repair assumes a mostly good site with named defects: read
+and rewrite the broken ones. If you used the write instruction for
+repair, the agent might redo all four (or four hundred) pages and
+reintroduce errors. If you used the repair instruction for the first
+write, the issues list would be empty and <code>repair_site</code> would no-op —
+which is why first write is a different method.</p>
+<h3 id="compacts-human-prompt-is-also-a-contract">5.5.7 Compact’s human prompt is also a contract</h3>
+<pre><code class="language-python">def _build_prompt(self, page: PlannedPage, draft: str, context: str) -&gt; str:
+draft_cap = min(len(draft), self._agent_settings.max_context_chars)
+return (
+    f&quot;Improve this API reference page ({page.kind.value}: {page.title}).\n&quot;
+    &quot;Add a short summary where helpful. Keep links and front matter.\n\n&quot;
+    f&quot;## Symbol facts\n{context or '(none)'}\n\n&quot;
+    f&quot;## Current Markdown\n{draft[:draft_cap]}\n&quot;
+)
+</code></pre>
+<p>The page kind is in the ticket (<code>type: Calculator</code>). Symbol facts are in
+a labeled section. Current Markdown is in another. The model is not
+asked to call tools. <code>(none)</code> appears for pages where <code>_page_context</code>
+returns an empty string, which happens when a type page’s qualified name
+is missing from the lookup dict — a planner/parser mismatch. Showing
+<code>(none)</code> is better than omitting the section. It tells you the compact
+writer had no facts, so any specific method list in the completion is
+suspicious.</p>
+<p>Context construction, because it is part of the contract’s <em>input</em>:</p>
+<pre><code class="language-python">def _page_context(self, page, modules, types) -&gt; str:
+limit = self._agent_settings.max_context_chars
+if page.kind is PageKind.TYPE and page.type_qualified_name:
+    api_type = types.get(page.type_qualified_name)
+    if api_type is not None:
+        return self._truncate(api_type.model_dump_json(indent=2), limit)
+if page.kind is PageKind.MODULE and page.module_qualified_name:
+    module = modules.get(page.module_qualified_name)
+    if module is not None:
+        slim = module.model_copy(deep=True)
+        for api_type in slim.types:
+            api_type.methods = api_type.methods[:8]
+            api_type.properties = api_type.properties[:8]
+        return self._truncate(slim.model_dump_json(indent=2), limit)
+# language: names only; index: language + qualified_name bullets
+</code></pre>
+<p>Compact is willing to drop method 9 onward on a huge type to save the
+page. Deep’s <code>get_symbol</code> is not. Different contracts, same <code>ApiType</code>.</p>
+<h2 id="context-pressure-on-small-local-models">5.6 Context pressure on small local models</h2>
+<p>Deep mode failed on small Qwen-class local setups for ordinary physical
+reasons. Tool schemas consume context. The system prompt consumes
+context. Each tool call adds history. A generous <code>get_symbol</code> payload
+can push a four-thousand-token window into overflow before a single
+finished page is written. Errors that mention inputs still not fitting
+after recovery are not mysterious; they are the bill for an oversized
+harness.</p>
+<p>Compact mode survives those hosts because it never pays the tool tax and
+because it truncates facts deliberately. <code>max_tokens</code> on the completion
+side also matters, but it cannot fix an input overflow. Thinking-model
+empty content is a separate local hazard handled by <code>disable_thinking</code>
+and response parsing, and it can empty deep and compact alike if ignored.</p>
+<p>The teaching moral is blunt. Match harness weight to model strength. Do
+not let a README imply that “agentic” always means “better.”</p>
+<h3 id="the-0.8b-4k-setup-this-section-assumes">5.6.1 The 0.8B / 4k setup this section assumes</h3>
+<p>Picture a laptop-class local server:</p>
+<ul>
+<li>A roughly 0.8B-parameter instruction model (Qwen-class GGUF, running
+in llama.cpp).</li>
+<li><code>n_ctx = 4096</code> tokens. That is the whole house: input plus output.</li>
+<li>LightDocBot <code>llm.max_tokens: 512</code> from <code>config/default.yaml</code>.</li>
+<li><code>llm.temperature: 0.2</code>.</li>
+<li><code>agent.writer_mode: deep</code> — the mistake we are about to measure.</li>
+<li><code>agent.max_context_chars: 3500</code> — relevant only if you fall back to
+compact.</li>
+</ul>
+<p>0.8B is not an insult. It is a real local-first choice: it loads, it
+answers short prompts, it can enrich a truncated type page. It cannot
+be a project manager with five tools and a growing binder of JSON.</p>
+<h3 id="what-the-4096-tokens-must-hold">5.6.2 What the 4096 tokens must hold</h3>
+<p>llama.cpp will not let the prompt tokens plus the reserved completion
+tokens exceed <code>n_ctx</code>. LightDocBot asks the server for up to 512 new
+tokens. So the <strong>input budget</strong> is:</p>
+<pre><code class="language-text">input_budget = n_ctx - max_tokens
+= 4096 - 512
+= 3584 tokens
+</code></pre>
+<p>If the serialized conversation plus tool schemas plus chat template is
+larger than 3584 tokens, the request fails before a single new word of
+Markdown is generated. Raising <code>max_tokens</code> makes this <em>worse</em>, because
+you reserve more of the house for the answer and leave less for the
+question. Lowering <code>max_tokens</code> to 128 frees 384 input tokens but may
+truncate a page mid-table. Compact’s default 512 is a compromise for
+short pages, not a deep-loop setting.</p>
+<h3 id="a-character-heuristic-then-a-worked-table">5.6.3 A character heuristic, then a worked table</h3>
+<p>Teaching heuristic:</p>
+<pre><code class="language-text">tokens ≈ ceil(characters / 4)
+</code></pre>
+<p>Apply it to pieces you can count from this repository.</p>
+<p><strong>System prompt.</strong> <code>DOC_WRITER_SYSTEM_PROMPT</code> is about 780 characters
+including newlines (count it in your editor; the number will move if
+the string moves). <code>780 / 4 ≈ 195</code> tokens. Call it <strong>200 tokens</strong> after
+role wrappers.</p>
+<p><strong>Compact system prompt.</strong> <code>_COMPACT_SYSTEM</code> is about 220 characters.
+<code>220 / 4 ≈ 55</code> tokens. Call it <strong>70 tokens</strong> with wrappers. Already you
+see why compact starts lighter.</p>
+<p><strong>Write instruction</strong> for <code>python_toy</code> with a long absolute
+<code>markdown_dir</code> — about 320 characters. <strong>80 tokens</strong>.</p>
+<p><strong>Tool schemas.</strong> Five <code>StructuredTool</code> entries become a JSON Schema
+block in the chat template. A tight estimate for these five (short
+descriptions, few properties) is 150–250 tokens each including names
+and scaffolding. Use <strong>200 × 5 = 1000 tokens</strong> as a planning number.
+Verbose templates that wrap tools in XML can exceed that. You will not
+know until you log prompt tokens from the server.</p>
+<p><strong>Chat template / special tokens.</strong> Role markers, bos/eos, tool-call
+grammar. Budget <strong>100 tokens</strong>.</p>
+<p>Already, before any tool <em>result</em>:</p>
+<pre><code class="language-text">  200  system prompt
++1000  tool schemas
++ 100  template
++  80  user write instruction
+-----
+ 1380  tokens of standing overhead
+</code></pre>
+<p>Remaining for conversation on a 3584 input budget:</p>
+<pre><code class="language-text">3584 - 1380 = 2204 tokens
+</code></pre>
+<p>2204 tokens is about 8800 characters of JSON and Markdown. That is
+enough for one modest <code>list_planned_pages</code> plus one modest type dump,
+not enough for a full module dump plus four written pages echoed back
+through <code>read_page</code>.</p>
+<h3 id="paying-for-the-first-tool-result">5.6.4 Paying for the first tool result</h3>
+<p>Invented <code>list_planned_pages</code> JSON for four pages, pretty-printed, is
+roughly 1,200–1,600 characters depending on outlines. Use 1,600
+characters ≈ <strong>400 tokens</strong>. After the assistant’s tiny tool-call
+message (~40 tokens) and the tool wrapper (~20):</p>
+<pre><code class="language-text">remaining = 2204 - 40 - 20 - 400 = 1744 tokens
+</code></pre>
+<p>Still breathing.</p>
+<p>Now the agent calls <code>get_symbol(&quot;calculator.ops&quot;)</code>. The invented module
+JSON in section 5.4 is on the order of 4,500–6,500 characters once you
+include methods, parameters, and signatures. Use 6,000 characters ≈
+<strong>1500 tokens</strong>.</p>
+<pre><code class="language-text">remaining = 1744 - 40 - 20 - 1500 = 184 tokens
+</code></pre>
+<p>One hundred eighty-four tokens left for the next thought, the next
+tool call, and any Markdown the model wants to emit into <code>write_page</code>
+arguments — except <code>write_page</code>’s <code>content</code> argument is <em>also</em> part of
+the assistant message, which must fit in this remainder <strong>plus</strong> the
+512-token generation budget depending on how the host counts streaming.</p>
+<p>Practically, you are already dead. The next <code>get_symbol</code> for
+<code>Calculator</code> duplicates nested data (~2,000+ characters) and overflows
+the 3584 input budget. The server error looks like a hosting bug. It is
+a budget bug.</p>
+<h3 id="why-pretty-printed-json-hurts">5.6.5 Why pretty-printed JSON hurts</h3>
+<p><code>list_modules</code> uses <code>json.dumps(payload, indent=2)</code>. <code>get_symbol</code> uses
+<code>model_dump_json(indent=2)</code>. Indentation is for humans. Models do not
+need it. Every extra space and newline is a character that becomes a
+fraction of a token.</p>
+<p>A teaching comparison on a tiny object:</p>
+<pre><code class="language-json">{
+  &quot;qualified_name&quot;: &quot;calculator.ops&quot;,
+  &quot;language&quot;: &quot;python&quot;,
+  &quot;type_count&quot;: 1,
+  &quot;function_count&quot;: 2
+}
+</code></pre>
+<p>versus:</p>
+<pre><code class="language-json">{&quot;qualified_name&quot;:&quot;calculator.ops&quot;,&quot;language&quot;:&quot;python&quot;,&quot;type_count&quot;:1,&quot;function_count&quot;:2}
+</code></pre>
+<p>The indented form is almost twice the characters. Across a full
+<code>ApiModule</code> dump, indent=2 can add thousands of characters. Compact
+mode also dumps indented JSON, but it then <code>_truncate</code>s to 3500
+<strong>characters</strong>, not tokens. <code>3500 / 4 ≈ 875</code> tokens of facts, plus a
+capped draft of another 3500 characters ≈ 875 tokens, plus 70 of system
+prompt:</p>
+<pre><code class="language-text">compact_input ≈ 70 + 875 + 875 + ~100 human instructions
+≈ 1920 tokens
+</code></pre>
+<p>1920 &lt; 3584. Compact fits the 4k house with room for a 512-token
+completion. That is not an accident. <code>max_context_chars: 3500</code> was
+chosen so two truncated blocks plus a short prompt stay inside small
+windows. Deep mode has no equivalent cap on tool results.</p>
+<h3 id="history-growth-across-four-pages">5.6.6 History growth across four pages</h3>
+<p>Suppose, generously, you had a 16k window and deep mode actually ran.
+History after writing four pages, if the model also <code>read_page</code>d each
+baseline:</p>
+<pre><code class="language-text">standing overhead                         1380
+list_planned_pages result                  400
+list_modules result                        120
+get_symbol module                         1500
+get_symbol type                           900
+read_page × 4  (say 800 tokens each)      3200
+write_page arguments × 4 (say 900 each)   3600
+tool acks and wrappers                     400
+------------------------------------------------
+                                         ~11500 tokens
+</code></pre>
+<p>On 16k with 512 reserved, input budget is 15872. This toy survives. A
+fifth <code>get_symbol</code> on a larger module does not. A 200-page site cannot
+keep every write in the same conversation without summarization, and
+this repository’s writer does not summarize. That is another reason
+compact iterates in Python.</p>
+<h3 id="input-overflow-versus-output-truncation">5.6.7 Input overflow versus output truncation</h3>
+<p>Two different failures:</p>
+<p><strong>Input overflow.</strong> Prompt too large. No completion. Deep create/invoke
+throws or the HTTP client raises. Facade falls back to compact.</p>
+<p><strong>Output truncation.</strong> Prompt fit, but <code>max_tokens=512</code> cut the Markdown
+in the middle of a table. Compact’s <code>_normalize_output</code> may still accept
+it if a heading exists. You get a short page. Deep’s <code>write_page</code> will
+persist the stump. Validation might still pass. Readers see a half
+method list.</p>
+<p>Beginners blame “the 0.8B model is dumb” for both. Only the second is
+about generation quality. The first is about furniture in a 4096-token
+room.</p>
+<h3 id="thinking-model-empty-content">5.6.8 Thinking-model empty content</h3>
+<p>A separate local hazard: Qwen-style thinking templates spend the
+completion in <code>reasoning_content</code> and leave <code>content</code> empty. Compact
+defends twice:</p>
+<ol>
+<li><code>OpenAiCompatibleProvider</code> can set <code>enable_thinking</code> false via
+<code>disable_thinking: true</code> in YAML.</li>
+<li><code>CompactPageWriter._message_text</code> falls back to
+<code>additional_kwargs[&quot;reasoning_content&quot;]</code>.</li>
+</ol>
+<p>Deep mode uses the same provider, so defense (1) still applies. Defense
+(2) does not: there is no <code>_message_text</code> on the deep path. If thinking
+is left on, the harness may see empty assistant content and no tool
+calls. Invoke might “succeed.” Files stay at baseline. Then you think
+deep mode did nothing useful, which is correct, but for a template
+reason rather than a tool-tax reason.</p>
+<p><code>config/local.yaml</code> in this project sets <code>disable_thinking: true</code> for
+that reason. Do not copy a cloud demo’s thinking-on default onto a 4k
+local server.</p>
+<h3 id="arithmetic-you-can-redo-on-your-machine">5.6.9 Arithmetic you can redo on your machine</h3>
+<p>You do not need a tokenizer to get directionally right numbers:</p>
+<pre><code class="language-text">1. n_ctx from the llama.cpp server logs (example: 4096).
+2. max_tokens from config/default.yaml (512).
+3. input_budget = n_ctx - max_tokens.
+4. Estimate standing overhead = 200 (system) + 200 * tool_count + 100 + user_chars/4.
+5. For each expected tool result, characters/4.
+6. If sum(results) &gt; input_budget - overhead, do not select deep.
+</code></pre>
+<p>Worked once more with <code>tool_count = 5</code> and two <code>get_symbol</code> dumps of
+6000 characters each:</p>
+<pre><code class="language-text">overhead = 200 + 1000 + 100 + 80 = 1380
+results  = 400 (plan) + 1500 + 1500 = 3400
+total    = 4780  &gt;  3584  → overflow
+</code></pre>
+<p>Same dumps on compact, truncated to 3500 characters <strong>once per page</strong>,
+never stacked: fits.</p>
+<h3 id="the-moral-restated-for-people-who-will-skip-the-math">5.6.10 The moral, restated for people who will skip the math</h3>
+<p>A 0.8B model with 4k context can write a short page when Python truncates
+the facts. It cannot hold a tool-using binder. LightDocBot’s default
+<code>writer_mode: compact</code> is that sentence encoded as configuration.
+Selecting deep on that host is not “trying the advanced feature.” It is
+asking a small window to store a conversation it cannot store.</p>
+<h2 id="fallback-path-deep-failure-compact-enrichment-deterministic-baseline">5.7 Fallback path: deep failure, compact enrichment, deterministic baseline</h2>
+<p>On the initial write path, deterministic emission always runs first. If
+LLM use is disabled, the baseline is the product. If deep mode is
+selected and agent creation or invocation fails, LightDocBot falls back
+to compact enrichment. If compact enrichment fails or updates nothing
+useful, the baseline remains on disk. The job can still continue to
+validation and HTML.</p>
+<p>Repair is slightly asymmetric. Compact repair re-emits the baseline and
+enriches again. Deep repair asks the tool agent to fix listed issues
+and, on failure, re-emits the deterministic baseline without a compact
+fallback. That asymmetry is a seam you might tighten in your own fork.
+The important architectural property is that a writer failure does not
+erase structured truth already captured by parsers and planners.</p>
+<h3 id="the-ladder-as-operators-should-memorize-it">5.7.1 The ladder as operators should memorize it</h3>
+<pre><code class="language-text">                    write_site()
+               |
+               v
+  emit_deterministic()  ---- always
+               |
+  use_llm is False? --yes--&gt; return False (baseline is the product)
+               |
+              no
+               |
+  writer_mode compact? --yes--&gt; CompactPageWriter
+               |                      |
+              no                    fail/skip
+               |                      v
+          _write_deep            keep baseline
+               |
+create agent fails ------&gt; CompactPageWriter ----fail--&gt; baseline
+               |
+          invoke fails --------&gt; CompactPageWriter ----fail--&gt; baseline
+               |
+            return True
+</code></pre>
+<p>The arrows toward the right are degradations. None of them delete
+Markdown. <code>emit_deterministic</code> already wrote complete pages. Compact
+overwrites a page only when normalization returns new text. Deep
+overwrites only when the model calls <code>write_page</code>. Failure means “stop
+trying to be clever,” not “empty the folder.”</p>
+<h3 id="layer-0-deterministic-baseline">5.7.2 Layer 0 — deterministic baseline</h3>
+<p><code>MarkdownSiteBuilder.emit_deterministic</code> walks the plan and writes
+front matter plus rendered signatures. This is the <code>--skip-llm</code> product.
+It is also the substrate for both LLM modes. If you implement only one
+writer in a clone of this project, implement this one.</p>
+<p>For <code>python_toy</code>, layer 0 already has working links to <code>Calculator.md</code>
+and parameter tables for <code>add</code> and <code>divide</code>. A manager who never starts
+llama.cpp still gets a site. That is local-first as a product promise,
+not as a slogan.</p>
+<h3 id="layer-1-compact-enrichment">5.7.3 Layer 1 — compact enrichment</h3>
+<p><code>_write_compact</code> catches exceptions around the whole <code>enrich_site</code> call,
+logs a warning, and returns <code>False</code>. Inside <code>enrich_site</code>, per-page
+exceptions skip that page and continue. Two granularities of failure:</p>
+<ul>
+<li>One page’s model call failed: other pages may still update; method
+returns <code>updated &gt; 0</code> if any succeeded.</li>
+<li>The chat model cannot be created, or something else blows up outside
+the loop: keep baseline, return <code>False</code>.</li>
+</ul>
+<p>Beginners should log <code>Compact writer skipped python/index.md (...)</code>
+without panic. The file is still there from layer 0.</p>
+<h3 id="layer-2-deep-with-compact-underneath">5.7.4 Layer 2 — deep, with compact underneath</h3>
+<p><code>_write_deep</code> wraps create and invoke separately so a missing
+<code>deepagents</code> package (after ReAct also fails, or if you later remove
+that inner fallback) still attempts compact. A context overflow during
+invoke does the same.</p>
+<p>If compact then succeeds, operators selected deep but received compact
+pages. The job result’s <code>used_llm</code> will be true if compact updated
+pages. Nothing in the result currently says “deep failed over.” That
+story lives in logs:</p>
+<pre><code class="language-text">Could not create deep agent (...); falling back to compact writer.
+Deep LLM writer failed (...); falling back to compact writer.
+</code></pre>
+<p>If you need this in the API JSON, add a field. Until then, teach
+operators to read logs before claiming deep mode “works on my 0.8B
+server.”</p>
+<h3 id="repair-asymmetry-in-code">5.7.5 Repair asymmetry, in code</h3>
+<p>Compact repair:</p>
+<pre><code class="language-python">if self._agent_settings.writer_mode is WriterMode.COMPACT:
+self._emitter.emit_deterministic(api_model, page_plan, markdown_dir)
+self._write_compact(api_model, page_plan, markdown_dir)
+return
+</code></pre>
+<p>It throws away LLM prose and rebuilds from parser truth, then enriches
+again. That is harsh on carefully improved sentences, and kind to
+broken front matter. Validation issues in this project are usually
+structural (missing files, headings, links), which the baseline already
+satisfies. Re-emitting is often enough even before compact runs.</p>
+<p>Deep repair:</p>
+<pre><code class="language-python">try:
+    agent = self._create_deep_agent(toolset)
+    agent.invoke(
+        {
+            &quot;messages&quot;: [
+                {
+                    &quot;role&quot;: &quot;user&quot;,
+                    &quot;content&quot;: build_repair_instruction(errors),
+                }
+            ]
+        }
+    )
+except Exception as exc:
+    logger.warning(&quot;LLM repair pass failed: %s&quot;, exc)
+    self._emitter.emit_deterministic(api_model, page_plan, markdown_dir)
+</code></pre>
+<p>On failure it does <strong>not</strong> call <code>_write_compact</code>. It resets to
+deterministic pages. Why might that have been written this way? Deep
+repair is already a second chance after a deep write. If the tool agent
+cannot fix named errors, another LLM strategy might wander. Baseline is
+the known-good structural reset. The cost is lost compact-quality prose
+that never gets a chance during deep-mode repair failure.</p>
+<p>A tighter ladder you could implement in a fork:</p>
+<pre><code class="language-text">deep repair fails → compact repair (re-emit + enrich) → baseline
+</code></pre>
+<p>The current code skips the middle step on repair. Call it a seam, not a
+mystery.</p>
+<h3 id="pipeline-retries-versus-writer-fallbacks">5.7.6 Pipeline retries versus writer fallbacks</h3>
+<p><code>PipelineNodes.validate_markdown</code> may call <code>repair_site</code> while
+<code>write_attempts &lt;= max_write_retries</code> (default 2). That is a <em>graph-node</em>
+retry wrapping the writer’s own ladder. Do not confuse them.</p>
+<ul>
+<li>Writer fallback: within one <code>write_site</code> or <code>repair_site</code> call, deep
+may become compact, or compact may become “keep files.”</li>
+<li>Pipeline retry: after validation errors, call <code>repair_site</code> again
+subject to <code>max_write_retries</code>.</li>
+</ul>
+<p>A deep write that overflows, falls back to compact, updates pages, then
+fails validation because of a broken link, may enter deep <em>repair</em> (same
+<code>writer_mode</code>). Repair then might overflow again and reset to baseline,
+undoing compact’s prose. That sequence is rare on <code>python_toy</code> and real
+on an overloaded host. Logs are the explanation.</p>
+<h3 id="degraded-success-is-success">5.7.7 Degraded success is success</h3>
+<p>Finalize can still render HTML if you did not skip it, even when
+validation errors remain. Job status may be <code>failed</code> while Markdown
+exists. That is uncomfortable and honest. The fallback ladder’s job is
+not to paint a green check. It is to leave artifacts that a human can
+read while the status channel reports what went wrong.</p>
+<p>When you build from scratch, decide the ladder on paper:</p>
+<pre><code class="language-text">What always runs?
+What runs if the luxury harness is missing?
+What runs if the model is too small?
+What remains if every model call throws?
+</code></pre>
+<p>LightDocBot’s answers: deterministic emit; ReAct; compact; the files
+from step one.</p>
+<h2 id="separating-the-agent-harness-from-the-business-pipeline">5.8 Separating the agent harness from the business pipeline</h2>
+<p>The LangGraph documentation pipeline remains the operating procedure:
+scan, parse, plan, write, validate, render, finalize. DeepAgents, when
+used, lives underneath the write and repair methods of
+<code>DocumentationWriterAgent</code>. The orchestrator does not import DeepAgents.
+Pipeline nodes do not register tools. This separation lets you reason
+about job lifecycle without drowning in tool-call traces, and it lets
+you reason about tool design without reopening the whole graph.</p>
+<p>Copy that separation when you build from scratch. First make a pipeline
+that works with <code>--skip-llm</code>. Then add compact enrichment. Only then add
+a tool-using writer. Each step should leave a usable product behind.</p>
+<h3 id="two-graphs-two-jobs">5.8.1 Two graphs, two jobs</h3>
+<p>If DeepAgents or <code>create_react_agent</code> builds an inner graph, that graph’s
+nodes are things like “model” and “tools.” The outer graph’s nodes are
+<code>scan_tree</code>, <code>parse_symbols</code>, <code>build_api_model</code>, <code>plan_pages</code>,
+<code>write_markdown</code>, <code>validate_markdown</code>, <code>render_html</code>, <code>finalize</code>.</p>
+<p>Outer graph question: “Where are we in documenting this repository?”
+Inner graph question: “Did the model just ask for <code>get_symbol</code>?”</p>
+<p>If you flatten them into one StateGraph that sometimes parses C++ and
+sometimes waits on a tool result, your state object becomes a junk
+drawer: <code>api_model</code> next to <code>pending_tool_calls</code> next to <code>html_dir</code>.
+LightDocBot keeps <code>PipelineState</code> about the job, not about the chat.</p>
+<h3 id="who-imports-what">5.8.2 Who imports what</h3>
+<p><code>application/pipeline/graph.py</code> imports <code>StateGraph</code> and <code>PipelineNodes</code>.
+It does not import <code>deepagents</code>.</p>
+<p><code>application/pipeline/nodes.py</code> calls <code>self._writer.write_site</code> and
+<code>self._writer.repair_site</code>. It does not know which writer mode exists.</p>
+<p><code>application/agents/doc_writer.py</code> imports <code>deepagents</code> <strong>inside a
+method</strong>, guarded by <code>try</code>. Application code above the writer can stay
+import-clean.</p>
+<p><code>application/agents/tools.py</code> imports <code>StructuredTool</code> inside
+<code>as_langchain_tools</code>, also lazy. The tool methods themselves only need
+<code>json</code>, <code>Path</code>, and core models.</p>
+<p>This is not worship of lazy imports. It is how optional harnesses stay
+optional. A unit test of the planner should not fail because DeepAgents
+is missing.</p>
+<h3 id="the-orchestrator-facade-versus-the-writer-facade">5.8.3 The orchestrator facade versus the writer facade</h3>
+<p><code>DocumentationOrchestrator.run</code> is the job facade: build nodes, compile
+graph, invoke, return <code>DocJobResult</code>.</p>
+<p><code>DocumentationWriterAgent</code> is the writing facade: baseline, compact or
+deep, fallbacks.</p>
+<p>Two facades at two altitudes. CLI and FastAPI stop at the orchestrator.
+The orchestrator’s pipeline stops at the writer. The writer is the first
+place DeepAgents may appear. If you draw a box-and-arrow diagram for
+onboarding, draw those two boxes, not a cloud labeled “the agent.”</p>
+<h3 id="construction-order-for-a-greenfield-clone">5.8.4 Construction order for a greenfield clone</h3>
+<p>Write this sequence on the whiteboard before installing agent packages:</p>
+<ol>
+<li>Parsers → <code>ApiModel</code> for <code>samples/python_toy</code>.</li>
+<li><code>PagePlanner</code> → four paths you can print.</li>
+<li><code>emit_deterministic</code> → open <code>index.md</code> in an editor.</li>
+<li>Validator → empty error list on that folder.</li>
+<li>MDWeb adapter → HTML optional.</li>
+<li>Compact writer → isolated <code>SystemMessage</code> + <code>HumanMessage</code>.</li>
+<li>Tools + deep harness → only when a large context host exists.</li>
+<li>Fallbacks → wire 7 to 6 to 3.</li>
+</ol>
+<p>If you start at step 7, you will demo well on a cloud key and fail on
+the laptop that was the point of the project.</p>
+<h3 id="what-fusion-looks-like-when-it-goes-wrong">5.8.5 What fusion looks like when it goes wrong</h3>
+<p>Teaching anti-pattern:</p>
+<pre><code class="language-python"># Invented — do not add this to graph.py
+graph.add_node(&quot;agent_loop&quot;, run_deep_agent_over_source_tree)
+graph.set_entry_point(&quot;agent_loop&quot;)
+</code></pre>
+<p>Now scan/parse/plan are suggestions the model may ignore. Logging a job
+becomes dumping a transcript. <code>--skip-llm</code> has no meaning. You cannot
+test the C# parser without a model. You have built a chatbot with extra
+steps, not a documentation system.</p>
+<p>LightDocBot’s <code>write_markdown</code> node is the correct thickness:</p>
+<pre><code class="language-python">used = self._writer.write_site(
+    api_model=api_model,
+    page_plan=plan,
+    markdown_dir=markdown_dir,
+    use_llm=use_llm,
+)
+return {
+    &quot;markdown_dir&quot;: str(markdown_dir),
+    &quot;write_attempts&quot;: attempts,
+    &quot;used_llm&quot;: used,
+    &quot;validation_errors&quot;: [],
+}
+</code></pre>
+<p>The node reports directories, attempt counts, and whether LLM enrichment
+ran. It does not report tool-call ids. Those belong in writer logs if
+you add them.</p>
+<h3 id="harness-swapping-as-a-test-of-the-split">5.8.6 Harness swapping as a test of the split</h3>
+<p>Because the split is real, you can:</p>
+<ul>
+<li>Replace DeepAgents with only <code>create_react_agent</code> (already done on
+failure).</li>
+<li>Replace both with a stub that no-ops, leaving baseline.</li>
+<li>Replace compact’s <code>ChatOpenAI</code> with the fake in
+<code>tests/test_compact_writer.py</code>.</li>
+</ul>
+<p>You cannot as easily replace the outer graph with a chatbot while
+keeping parser tests green. That difficulty is a feature: the business
+procedure is supposed to be sticky. The harness is supposed to be
+slippery.</p>
+<h2 id="exercise-design-a-read-only-review-tool">5.9 Exercise: design a read-only review tool</h2>
+<p>Design a tool named something like <code>review_page_gaps</code> that accepts a
+relative path, reads the page, compares it against the planned outline
+and symbol facts, and returns a JSON list of missing sections without
+writing anything. Decide whether the deep agent should call it before
+<code>write_page</code>. Decide how compact mode could reuse the same pure function
+without tools. The exercise should push you to keep mutation explicit
+and to treat review as a separable capability.</p>
+<h3 id="spec-as-a-beginner-should-write-it">5.9.1 Spec, as a beginner should write it</h3>
+<p>Name: <code>review_page_gaps</code></p>
+<p>Arguments: <code>relative_path: str</code></p>
+<p>Returns: JSON string, always an object (avoid the <code>read_page</code> success/
+error split).</p>
+<p>Does not: call <code>write_page</code>, touch the emitter, talk to the LLM.</p>
+<p>Does: load the planned page with that <code>relative_path</code>, load the file if
+present, load symbol facts if the page names a module or type, compare
+outline headings and a few symbol names to the Markdown text, list gaps.</p>
+<p>Invented success shape:</p>
+<pre><code class="language-json">{
+  &quot;ok&quot;: true,
+  &quot;relative_path&quot;: &quot;python/calculator.ops/types/Calculator.md&quot;,
+  &quot;page_id&quot;: &quot;type:calculator.ops.Calculator&quot;,
+  &quot;kind&quot;: &quot;type&quot;,
+  &quot;missing_headings&quot;: [&quot;Summary&quot;],
+  &quot;missing_symbols&quot;: [&quot;reset&quot;],
+  &quot;notes&quot;: [
+    &quot;Front matter title is present.&quot;,
+    &quot;Outline expected Summary, Properties, Members.&quot;
+  ]
+}
+</code></pre>
+<p>Invented missing-page shape:</p>
+<pre><code class="language-json">{
+  &quot;ok&quot;: false,
+  &quot;relative_path&quot;: &quot;python/calculator.ops/types/Calculator.md&quot;,
+  &quot;error&quot;: &quot;Page not found: python/calculator.ops/types/Calculator.md&quot;,
+  &quot;missing_headings&quot;: [&quot;Summary&quot;, &quot;Properties&quot;, &quot;Members&quot;],
+  &quot;missing_symbols&quot;: [&quot;add&quot;, &quot;reset&quot;, &quot;value&quot;]
+}
+</code></pre>
+<p>Even on failure you can list what a complete page would need. That makes
+the tool useful <em>before</em> the first write, not only after.</p>
+<h3 id="a-pure-function-you-can-share-with-compact-mode">5.9.2 A pure function you can share with compact mode</h3>
+<p>Keep the brains off the LangChain wrapper. Compact mode has no tools; it
+can still call a function.</p>
+<pre><code class="language-python"># Invented teaching snippet for your fork — not in the repo today.
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from lightdocbot.core.models.api import ApiModel
+from lightdocbot.core.models.pages import PagePlan, PlannedPage
+
+
+def review_page_gaps(
+    *,
+    relative_path: str,
+    api_model: ApiModel,
+    page_plan: PagePlan,
+    markdown_dir: Path,
+) -&gt; str:
+    planned = next(
+        (p for p in page_plan.pages if p.relative_path == relative_path),
+        None,
+    )
+    if planned is None:
+        return json.dumps(
+            {
+                &quot;ok&quot;: False,
+                &quot;relative_path&quot;: relative_path,
+                &quot;error&quot;: f&quot;Not a planned page: {relative_path}&quot;,
+                &quot;missing_headings&quot;: [],
+                &quot;missing_symbols&quot;: [],
+            }
+        )
+
+    path = markdown_dir / relative_path
+    text = path.read_text(encoding=&quot;utf-8&quot;) if path.is_file() else &quot;&quot;
+    headings_needed = list(planned.outline)
+    missing_headings = [
+        h for h in headings_needed if not _has_heading(text, h)
+    ]
+    missing_symbols = [
+        name
+        for name in _expected_symbol_names(planned, api_model)
+        if name and name not in text
+    ]
+    return json.dumps(
+        {
+            &quot;ok&quot;: path.is_file(),
+            &quot;relative_path&quot;: relative_path,
+            &quot;page_id&quot;: planned.page_id,
+            &quot;kind&quot;: planned.kind.value,
+            &quot;missing_headings&quot;: missing_headings,
+            &quot;missing_symbols&quot;: missing_symbols,
+            &quot;notes&quot;: [
+                f&quot;Outline expected {', '.join(headings_needed) or '(none)'}.&quot;
+            ],
+        },
+        indent=2,
+    )
+
+
+def _has_heading(text: str, title: str) -&gt; bool:
+    needle = title.strip().lower()
+    for line in text.splitlines():
+        stripped = line.strip().lstrip(&quot;#&quot;).strip().lower()
+        if stripped == needle:
+            return True
+    return False
+
+
+def _expected_symbol_names(
+    page: PlannedPage, api_model: ApiModel
+) -&gt; list[str]:
+    if page.type_qualified_name:
+        api_type = api_model.find_type(page.type_qualified_name)
+        if api_type is None:
+            return []
+        names = [api_type.name]
+        names.extend(m.name for m in api_type.methods)
+        names.extend(p.name for p in api_type.properties)
+        return names
+    if page.module_qualified_name:
+        module = api_model.find_module(page.module_qualified_name)
+        if module is None:
+            return []
+        names = [module.name]
+        names.extend(t.name for t in module.types)
+        names.extend(f.name for f in module.functions)
+        return names
+    return []
+</code></pre>
+<p>The helpers are deliberately naive. <code>_has_heading</code> does not parse
+Markdown properly. <code>missing_symbols</code> uses substring search, so <code>add</code>
+matches <code>additional</code>. That sloppiness is acceptable in an exercise
+about <em>where</em> review lives. In production you would parse headings and
+match fenced signatures. Do not let the naive helpers become the
+product’s validator; LightDocBot already has <code>IMarkdownValidator</code> for
+site rules. This tool is a writer aid, not a second pipeline node.</p>
+<h3 id="wrapping-it-as-a-sixth-observation-tool">5.9.3 Wrapping it as a sixth observation tool</h3>
+<pre><code class="language-python"># Invented — add beside the other StructuredTool.from_function calls.
+StructuredTool.from_function(
+    func=self.review_page_gaps,
+    name=&quot;review_page_gaps&quot;,
+    description=(
+        &quot;Return JSON gaps (missing headings and symbol names) for a &quot;
+        &quot;planned page. Read-only.&quot;
+    ),
+)
+</code></pre>
+<pre><code class="language-python">def review_page_gaps(self, relative_path: str) -&gt; str:
+return review_page_gaps(
+    relative_path=relative_path,
+    api_model=self._api_model,
+    page_plan=self._page_plan,
+    markdown_dir=self._markdown_dir,
+)
+</code></pre>
+<p>Observation tools would then outnumber mutation five to one. The new
+tool still returns a string. It still cannot write. If the model calls
+it and ignores the result, you have lost tokens (section 5.6) but not
+corrupted files.</p>
+<h3 id="should-the-deep-agent-call-it-before-write_page">5.9.4 Should the deep agent call it before <code>write_page</code>?</h3>
+<p>Arguments for <strong>yes</strong>:</p>
+<ul>
+<li>The baseline already exists, so review has something to read.</li>
+<li>The model sees a punch list (<code>missing_headings: [&quot;Summary&quot;]</code>) and can
+write a complete page in one mutation.</li>
+<li>Repair tickets become tool-backed, not only validator strings.</li>
+</ul>
+<p>Arguments for <strong>no</strong>:</p>
+<ul>
+<li>Extra tool results inflate the 4k/8k window.</li>
+<li>Compact already knows the outline in the <code>PlannedPage</code>; a model that
+cannot follow “keep the outline” may not follow review JSON either.</li>
+<li>You might encourage a loop: write, review, write, review — doubling
+history.</li>
+</ul>
+<p>A balanced policy to try:</p>
+<pre><code class="language-text">On first write of a page: optional review of the baseline, then one write_page.
+On repair: review first when the error names that path, then write_page once.
+Never review in a loop without a turn cap.
+</code></pre>
+<p>Put that policy in <code>build_write_instruction</code> / <code>build_repair_instruction</code>,
+not in the tool description. Example invented sentence:</p>
+<pre><code class="language-text">Before write_page, you may call review_page_gaps on the same relative path
+and cover every missing heading. Do not call review_page_gaps more than
+once per path.
+</code></pre>
+<h3 id="how-compact-reuses-the-function-without-tools">5.9.5 How compact reuses the function without tools</h3>
+<p>Inside <code>enrich_site</code>, after reading <code>draft</code> and before <code>model.invoke</code>:</p>
+<pre><code class="language-python"># Invented hook
+gap_json = review_page_gaps(
+    relative_path=page.relative_path,
+    api_model=api_model,
+    page_plan=page_plan,
+    markdown_dir=markdown_dir,
+)
+prompt = self._build_prompt(page, draft, context, gaps=gap_json)
+</code></pre>
+<p>Then extend the human message:</p>
+<pre><code class="language-text">## Gaps
+{&quot;missing_headings&quot;: [&quot;Summary&quot;], &quot;missing_symbols&quot;: [&quot;reset&quot;]}
+</code></pre>
+<p>No schemas. No extra round trip. The same punch list becomes part of the
+already-truncated prompt. If <code>gap_json</code> is large, run it through
+<code>_truncate</code>. Compact stays compact.</p>
+<p>This reuse is the point of the exercise. If review only exists as a
+<code>StructuredTool</code>, compact cannot call it. If review exists as a pure
+function, both modes share it, and a future CLI <code>lightdocbot review</code> can
+print the JSON without any model at all.</p>
+<h3 id="worked-example-on-the-toy-type-page">5.9.6 Worked example on the toy type page</h3>
+<p>Suppose the baseline <code>Calculator.md</code> has Properties and Members but the
+planner outline also wants Summary, and the model’s previous deep write
+dropped <code>reset</code>. Invented tool return:</p>
+<pre><code class="language-json">{
+  &quot;ok&quot;: true,
+  &quot;relative_path&quot;: &quot;python/calculator.ops/types/Calculator.md&quot;,
+  &quot;page_id&quot;: &quot;type:calculator.ops.Calculator&quot;,
+  &quot;kind&quot;: &quot;type&quot;,
+  &quot;missing_headings&quot;: [&quot;Summary&quot;],
+  &quot;missing_symbols&quot;: [&quot;reset&quot;],
+  &quot;notes&quot;: [
+    &quot;Outline expected Summary, Properties, Members.&quot;
+  ]
+}
+</code></pre>
+<p>A well-behaved deep agent then <code>get_symbol(&quot;calculator.ops.Calculator&quot;)</code>
+if it does not still have the type in history, and <code>write_page</code>s a
+document that includes <code>## Summary</code> and a <code>reset</code> section. A poorly
+behaved agent calls <code>write_page</code> with a funnier introduction and still
+no <code>reset</code>. Review did not fail; the model ignored it. That is why
+review is not a validator. The validator should still catch structural
+issues. Review is hints. Hints are allowed to be ignored. Mutations
+must stay explicit so ignored hints do not write by themselves.</p>
+<h3 id="exercise-checklist">5.9.7 Exercise checklist</h3>
+<p>When you implement this in a fork, tick these boxes:</p>
+<ul class="contains-task-list">
+<li class="task-list-item"><input disabled="disabled" type="checkbox" /> Pure function with no LangChain imports.</li>
+<li class="task-list-item"><input disabled="disabled" type="checkbox" /> JSON object on every path, including errors.</li>
+<li class="task-list-item"><input disabled="disabled" type="checkbox" /> No emitter calls.</li>
+<li class="task-list-item"><input disabled="disabled" type="checkbox" /> Deep wrapper is one <code>StructuredTool</code> line plus a method that
+delegates.</li>
+<li class="task-list-item"><input disabled="disabled" type="checkbox" /> Compact optional: inject gaps into <code>_build_prompt</code>.</li>
+<li class="task-list-item"><input disabled="disabled" type="checkbox" /> Prompt policy: at most one review per path per invocation.</li>
+<li class="task-list-item"><input disabled="disabled" type="checkbox" /> Token budget: estimate <code>characters/4</code> of a typical review JSON
+and add it to section 5.6’s table before enabling deep+review on
+a 4k host (spoiler: do not enable deep+review on a 4k host).</li>
+<li class="task-list-item"><input disabled="disabled" type="checkbox" /> Tests with <code>samples/python_toy</code>: missing heading, missing method
+name, unplanned path.</li>
+</ul>
+<p>If you complete the checklist, you will have practiced the only design
+habit this chapter cares about: observation is cheap only when it is
+narrow, mutation is explicit, and the harness is not the place where
+meaning lives.</p>
+<h2 id="what-you-should-be-able-to-do-after-this-chapter">What you should be able to do after this chapter</h2>
+<p>You should be able to explain a tool as a permitted function with a
+stringy contract, not as “the model using your computer.” You should be
+able to sketch a tool-call loop on paper for <code>python_toy</code>. You should be
+able to say what a system prompt is for, and why LightDocBot keeps write
+and repair in the user ticket instead. You should be able to estimate
+why a 0.8B / 4k host overflows in deep mode using <code>n_ctx - max_tokens</code>
+and <code>characters / 4</code>. You should know the fallback ladder:
+deterministic baseline, then compact, with deep as an optional extra
+that may itself fall back to ReAct then compact. You should know that
+the documentation LangGraph does not import DeepAgents. You should have
+an opinion about <code>review_page_gaps</code> as a read-only punch list shared by
+deep tools and compact prompts.</p>
+<p>If you can do those things, you are ready to treat DeepAgents as one
+more replaceable harness rather than as the name of your product.</p>
+<p>Chapters 5b through 5d now leave the writer core and teach the remaining
+stack seams: Typer as an entry adapter, llama.cpp as a local model host,
+and MDWeb as a publishing backend with privacy-aware configuration.</p>
+</div>
+          <footer class="doc-footer">
+            <p>Generated by MDWeb for LightDocBot ebook</p>
+          </footer>
+        </article>
+
+        
+                <aside class="toc" aria-label="On this page">
+                  <p class="toc-title">On this page</p>
+                  <ul>
+                    
+                        <li class="toc-h1">
+                          <a href="#chapter-5-deepagents-in-lightdocbot">Chapter 5 — DeepAgents in LightDocBot</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#beginner-primer-what-is-a-tool">Beginner primer: what is a tool?</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#beginner-primer-what-is-tool-calling">Beginner primer: what is tool-calling?</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#beginner-primer-what-is-a-system-prompt">Beginner primer: what is a system prompt?</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#beginner-primer-why-multi-turn-history-grows">Beginner primer: why multi-turn history grows</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#51-what-deepagents-is-for-and-what-it-is-not">5.1 What DeepAgents is for, and what it is not</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#511-why-the-writer-arrives-late">5.1.1 Why the writer arrives late</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#512-a-harness-not-a-product-kernel">5.1.2 A harness, not a product kernel</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#513-a-tour-of-the-things-deepagents-is-not">5.1.3 A tour of the things DeepAgents is not</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#514-why-the-boundary-protects-you">5.1.4 Why the boundary protects you</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#515-a-tiny-wrong-design-then-the-real-one">5.1.5 A tiny wrong design, then the real one</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#52-versus-when-each-wins">5.2  versus : when each wins</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#521-the-enum-and-the-yaml-comment">5.2.1 The enum and the YAML comment</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#522-compact-step-by-step-on">5.2.2 Compact, step by step, on </a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#523-deep-step-by-step-on-the-same-toy">5.2.3 Deep, step by step, on the same toy</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#524-decision-guide-for-beginners">5.2.4 Decision guide for beginners</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#525-what-wins-means-in-product-language">5.2.5 What “wins” means in product language</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#526-side-by-side-of-the-two-prompts-jobs">5.2.6 Side-by-side of the two prompts’ jobs</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#53-creating-the-deep-agent-model-tools-system-prompt">5.3 Creating the deep agent: model, tools, system prompt</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#531-the-facade-you-actually-construct">5.3.1 The facade you actually construct</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#532-step-1-obtain-a-chat-model">5.3.2 Step 1 — obtain a chat model</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#533-step-2-bind-the-five-tools-to-this-job">5.3.3 Step 2 — bind the five tools to this job</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#534-step-3-attach-the-system-prompt-you-own">5.3.4 Step 3 — attach the system prompt you own</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#535-step-4-invoke-with-a-boring-messages-dict">5.3.5 Step 4 — invoke with a boring messages dict</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#536-step-5-the-inner-fallback-you-might-miss">5.3.6 Step 5 — the inner fallback you might miss</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#537-a-complete-teaching-recreation">5.3.7 A complete teaching recreation</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#538-what-does-before-any-of-the-above">5.3.8 What  does before any of the above</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#539-own-the-tools-and-prompts">5.3.9 Own the tools and prompts</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#54-toolset-design-that-keeps-parser-truth-ahead-of-invention">5.4 Toolset design that keeps parser truth ahead of invention</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#541-job-scoped-state-not-global-functions">5.4.1 Job-scoped state, not global functions</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#542-the-published-catalog">5.4.2 The published catalog</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#543-compact-inventory">5.4.3  — compact inventory</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#544-module-or-type-else-error">5.4.4  — module or type, else error</a>
+                        </li>
+                        
+                        <li class="toc-h4">
+                          <a href="#module-payload">Module payload</a>
+                        </li>
+                        
+                        <li class="toc-h4">
+                          <a href="#type-payload">Type payload</a>
+                        </li>
+                        
+                        <li class="toc-h4">
+                          <a href="#error-payload">Error payload</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#545-the-sitemap-the-validator-will-use">5.4.5  — the sitemap the validator will use</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#546-markdown-on-success-json-on-error">5.4.6  — Markdown on success, JSON on error</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#547-the-only-mutation">5.4.7  — the only mutation</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#552-the-compact-system-prompt-annotated">5.5.2 The compact system prompt, annotated</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#553-write-instruction-annotated">5.5.3 Write instruction, annotated</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#554-repair-instruction-annotated">5.5.4 Repair instruction, annotated</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#555-why-validator-specificity-is-part-of-the-prompt-contract">5.5.5 Why validator specificity is part of the prompt contract</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#556-write-versus-repair-as-two-tickets-on-one-handbook">5.5.6 Write versus repair, as two tickets on one handbook</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#557-compacts-human-prompt-is-also-a-contract">5.5.7 Compact’s human prompt is also a contract</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#56-context-pressure-on-small-local-models">5.6 Context pressure on small local models</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#561-the-08b-4k-setup-this-section-assumes">5.6.1 The 0.8B / 4k setup this section assumes</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#562-what-the-4096-tokens-must-hold">5.6.2 What the 4096 tokens must hold</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#563-a-character-heuristic-then-a-worked-table">5.6.3 A character heuristic, then a worked table</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#564-paying-for-the-first-tool-result">5.6.4 Paying for the first tool result</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#565-why-pretty-printed-json-hurts">5.6.5 Why pretty-printed JSON hurts</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#566-history-growth-across-four-pages">5.6.6 History growth across four pages</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#567-input-overflow-versus-output-truncation">5.6.7 Input overflow versus output truncation</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#568-thinking-model-empty-content">5.6.8 Thinking-model empty content</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#569-arithmetic-you-can-redo-on-your-machine">5.6.9 Arithmetic you can redo on your machine</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#5610-the-moral-restated-for-people-who-will-skip-the-math">5.6.10 The moral, restated for people who will skip the math</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#57-fallback-path-deep-failure-compact-enrichment-deterministic-baseline">5.7 Fallback path: deep failure, compact enrichment, deterministic baseline</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#571-the-ladder-as-operators-should-memorize-it">5.7.1 The ladder as operators should memorize it</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#572-layer-0-deterministic-baseline">5.7.2 Layer 0 — deterministic baseline</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#573-layer-1-compact-enrichment">5.7.3 Layer 1 — compact enrichment</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#574-layer-2-deep-with-compact-underneath">5.7.4 Layer 2 — deep, with compact underneath</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#575-repair-asymmetry-in-code">5.7.5 Repair asymmetry, in code</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#576-pipeline-retries-versus-writer-fallbacks">5.7.6 Pipeline retries versus writer fallbacks</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#577-degraded-success-is-success">5.7.7 Degraded success is success</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#58-separating-the-agent-harness-from-the-business-pipeline">5.8 Separating the agent harness from the business pipeline</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#581-two-graphs-two-jobs">5.8.1 Two graphs, two jobs</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#582-who-imports-what">5.8.2 Who imports what</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#583-the-orchestrator-facade-versus-the-writer-facade">5.8.3 The orchestrator facade versus the writer facade</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#584-construction-order-for-a-greenfield-clone">5.8.4 Construction order for a greenfield clone</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#585-what-fusion-looks-like-when-it-goes-wrong">5.8.5 What fusion looks like when it goes wrong</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#586-harness-swapping-as-a-test-of-the-split">5.8.6 Harness swapping as a test of the split</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#59-exercise-design-a-read-only-review-tool">5.9 Exercise: design a read-only review tool</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#591-spec-as-a-beginner-should-write-it">5.9.1 Spec, as a beginner should write it</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#592-a-pure-function-you-can-share-with-compact-mode">5.9.2 A pure function you can share with compact mode</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#593-wrapping-it-as-a-sixth-observation-tool">5.9.3 Wrapping it as a sixth observation tool</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#594-should-the-deep-agent-call-it-before">5.9.4 Should the deep agent call it before ?</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#595-how-compact-reuses-the-function-without-tools">5.9.5 How compact reuses the function without tools</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#596-worked-example-on-the-toy-type-page">5.9.6 Worked example on the toy type page</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#597-exercise-checklist">5.9.7 Exercise checklist</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#what-you-should-be-able-to-do-after-this-chapter">What you should be able to do after this chapter</a>
+                        </li>
+                        
+                  </ul>
+                </aside>
+                
+      </main>
+    </div>
+  </div>
+  <script src="assets/vendor/mermaid.min.js"></script>
+  <script src="assets/vendor/highlight.min.js"></script>
+  <script src="assets/js/site.js"></script>
+</body>
+</html>

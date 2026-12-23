@@ -1,0 +1,1404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Architecture Patterns and Agent Orchestration · LightDocBot Design Ebook</title>
+  <meta name="description" content="Generated documentation site">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/vendor/atom-one-dark.min.css">
+</head>
+<body>
+  <div class="site">
+    <header class="topbar">
+      <button class="sidebar-toggle" id="sidebar-toggle" aria-label="Toggle navigation">☰</button>
+      <a href="index.html" class="brand">LightDocBot Design Ebook</a>
+      <div class="search-wrap">
+        <input type="search" id="search" placeholder="Search docs…" autocomplete="off">
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="sidebar" id="sidebar">
+        <nav class="nav" aria-label="Documentation">
+          <ul class="nav-list">
+            
+                        <li class="nav-item depth-0">
+                          
+                            <a href="index.html" class="nav-link">LightDocBot Design Ebook</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="00-front-matter.html" class="nav-link">Front Matter</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="01-overview.html" class="nav-link">Overview of LightDocBot</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="02-architecture.html" class="nav-link">High-Level Architecture</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="03-fastapi-pydantic.html" class="nav-link">FastAPI and Pydantic Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="04-langchain-langgraph.html" class="nav-link">LangChain and LangGraph Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="05-deepagents.html" class="nav-link">DeepAgents Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="06-typer-cli.html" class="nav-link">Typer CLI as an Agent Entry Point</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="07-llamacpp-llm.html" class="nav-link">llama.cpp and OpenAI-Compatible LLM Adapters</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="08-mdweb-config.html" class="nav-link">MDWeb, Markdown Sites, and Safe Configuration</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0 is-active">
+                          
+                            <a href="09-patterns-orchestration.html" class="nav-link">Architecture Patterns and Agent Orchestration</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="10-language-parsers.html" class="nav-link">Language Parser Mechanisms</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="11-doc-generation.html" class="nav-link">How API Documentation Is Generated</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="99-back-matter.html" class="nav-link">Back Matter</a>
+                            
+                        </li>
+                        
+          </ul>
+        </nav>
+      </aside>
+
+      <main class="content">
+        <article class="doc">
+          <header class="doc-header">
+            <h1>Architecture Patterns and Agent Orchestration</h1>
+          </header>
+          <div class="doc-body"><h1 id="chapter-6-architecture-patterns-and-agent-orchestration">Chapter 6 — Architecture Patterns and Agent Orchestration</h1>
+<p>Patterns are useful when they name a decision you already need to make. They are
+harmful when they become a scavenger hunt for every textbook label that can be
+forced onto a file. LightDocBot uses a small catalog that maps cleanly onto real
+modules. This chapter teaches that catalog so you can reproduce the same
+decisions when you build an agent from scratch, not so you can recite pattern
+names at interviews.</p>
+<p>If you are new to software design patterns, do not start by memorizing a
+twenty-item list. Start with a practical question: <em>which part of this program
+is allowed to change without rewriting the rest?</em> LightDocBot’s answer is
+visible in the package layout. Language extraction can change. The model host
+can change. The HTML generator can change. The documentation job itself — scan,
+parse, plan, write, validate, render, finalize — should stay a named procedure.
+Every pattern in this chapter exists to keep that procedure stable while the
+edges churn.</p>
+<p>Keep the repository open beside the book. The files this chapter names are
+short enough to read in one sitting. The educational move is to look at a real
+class, then ask which decision it encodes. If you cannot point at a file, you
+do not yet own the pattern.</p>
+<h2 id="what-a-pattern-is-in-beginner-language">6.1 What a pattern is, in beginner language</h2>
+<p>In this book, a “pattern” is not a badge you pin on a class to look
+experienced. It is a short name for a collaboration shape you keep
+rebuilding. Once the shape has a name, you can point teammates at a
+file instead of re-explaining thirty lines of wiring.</p>
+<p>When LightDocBot needs several answers to the same question — “what
+public API does this file declare?” — and each answer lives in its own
+class behind one interface, we call that Strategy. When several parsers
+share the same open-file / catch-error ceremony and only the extraction
+step differs, we call that Template Method. The names matter only
+because they map onto real modules under <code>src/lightdocbot/</code>.</p>
+<p>Beginners often treat patterns as decorations. They add a <code>Factory</code>
+class that only constructs one type. They add an <code>Adapter</code> that wraps
+nothing. They add a <code>Facade</code> that is just a longer name for the same
+function. LightDocBot tries to avoid that theater. Each pattern in this
+codebase has a second variant, a replaceable collaborator, or a seam
+that tests already use.</p>
+<p>A useful test for any pattern you introduce in your own agent is this:
+if you deleted the extra type and inlined the code, would a future
+change become harder? If the answer is no, you do not need the pattern
+yet. If the answer is yes — because a second language, a second model
+host, or a second delivery surface is already real — then name the seam
+and keep it thin.</p>
+<p>Another beginner habit is to draw UML before writing a port. LightDocBot
+reverses that. The ports in <code>src/lightdocbot/core/ports/</code> are the
+diagrams. <code>ILanguageParser</code>, <code>IParserRegistry</code>, <code>IProjectScanner</code>,
+<code>ILlmProvider</code>, <code>IMarkdownEmitter</code>, <code>IMarkdownValidator</code>, and
+<code>ISiteGenerator</code> are the vocabulary of replaceable work. Read those
+files first. They are small. They tell you what the rest of the system
+is allowed to depend on.</p>
+<h2 id="a-pattern-catalog-mapped-to-files">6.2 A pattern catalog mapped to files</h2>
+<p>The catalog below is the whole set this chapter will keep returning to. Learn
+the mapping, then we will unpack each item with original excerpts from this
+repository.</p>
+<p>Strategy appears as <code>ILanguageParser</code> with Python, C#, and C++ implementations
+under <code>infrastructure/parsing/</code>. Each strategy extracts public surface for one
+language family while returning the same module-shaped records. When a fourth
+language arrives, you add a strategy; you do not rewrite planners.</p>
+<p>Template Method appears in <code>BaseLanguageParser.parse_file</code>. The base class
+gates extensions, delegates to <code>_parse_source</code>, and catches per-file
+exceptions. Subclasses implement extraction only. Shared error policy is the
+whole point of the template.</p>
+<p>Factory appears wherever settings must become a concrete collaborator:
+<code>LlmProviderFactory</code>, <code>ParserRegistry.with_defaults</code>, and <code>create_app</code>.
+Factories keep construction knowledge out of business methods.</p>
+<p>Adapter appears wherever an external mechanism must look like a port.
+<code>OpenAiCompatibleProvider</code> adapts HTTP chat. <code>MdWebCliAdapter</code> adapts a
+subprocess. <code>ProjectScanner</code> adapts the filesystem. Adapters are allowed to be
+ugly; ports stay calm.</p>
+<p>Facade appears as <code>DocumentationOrchestrator</code> for jobs and as
+<code>DocumentationWriterAgent</code> for writing. Callers speak one verb.</p>
+<p>Builder appears as <code>PagePlanner</code> and <code>MarkdownSiteBuilder</code>, assembling plans
+and Markdown stepwise.</p>
+<p>Registry appears as <code>ParserRegistry</code>.</p>
+<p>Dependency injection appears as visible wiring in <code>build_container</code>.</p>
+<p>Pipeline and graph appear as LangGraph’s documentation procedure in
+<code>application/pipeline/graph.py</code> and <code>application/pipeline/nodes.py</code>.</p>
+<p>Introduce a pattern only when a second variant arrives. One parser does not
+need a registry. One model host does not need a factory. Premature pattern
+collections are how teaching codebases become unreadable.</p>
+<h2 id="ports-as-the-product-catalog">6.3 Ports as the product catalog</h2>
+<p>Before Strategy or Adapter mean anything, you need a port. A port is an
+abstract interface that describes a capability without describing a vendor.
+LightDocBot keeps ports in <code>core</code> so application code can depend on them
+without importing HTTP clients or subprocess helpers.</p>
+<p>Here is the language-parser port from <code>src/lightdocbot/core/ports/parser.py</code>.
+It asks two questions and nothing else:</p>
+<pre><code class="language-python">class ILanguageParser(ABC):
+&quot;&quot;&quot;Strategy interface for extracting API symbols from one language.&quot;&quot;&quot;
+
+@property
+@abstractmethod
+def language(self) -&gt; Language:
+    &quot;&quot;&quot;Language this parser handles.&quot;&quot;&quot;
+
+@abstractmethod
+def can_parse(self, path: Path) -&gt; bool:
+    &quot;&quot;&quot;Return True if this parser should handle *path*.&quot;&quot;&quot;
+
+@abstractmethod
+def parse_file(self, path: Path, source: str) -&gt; list[ApiModule]:
+    &quot;&quot;&quot;Parse *source* and return one or more modules/namespaces.&quot;&quot;&quot;
+</code></pre>
+<p>That is Strategy in its thinnest form. The application does not know whether
+the implementation uses Python’s <code>ast</code> module, a C# regular-expression scan,
+or a C++ header walk. It knows that a path plus source text yields a list of
+<code>ApiModule</code> objects.</p>
+<p>The registry port sits beside it in the same file:</p>
+<pre><code class="language-python">class IParserRegistry(ABC):
+&quot;&quot;&quot;Registry that maps source files to language parsers.&quot;&quot;&quot;
+
+@abstractmethod
+def register(self, parser: ILanguageParser) -&gt; None:
+    &quot;&quot;&quot;Register a language parser strategy.&quot;&quot;&quot;
+
+@abstractmethod
+def resolve(self, source_file: SourceFile) -&gt; ILanguageParser | None:
+    &quot;&quot;&quot;Find a parser for *source_file*, or None if unsupported.&quot;&quot;&quot;
+
+@abstractmethod
+def all_parsers(self) -&gt; list[ILanguageParser]:
+    &quot;&quot;&quot;Return all registered parsers.&quot;&quot;&quot;
+</code></pre>
+<p>Notice what is missing. There is no plugin loader. There is no entry-point
+discovery. There is no “auto-register every subclass in this package.” The
+port is a list plus a resolve method. Beginners should copy that restraint.
+Magic registration looks impressive in a blog post and becomes undebuggable
+the first time two parsers claim <code>.h</code>.</p>
+<p>The scanner port in <code>core/ports/scanner.py</code> is even smaller:</p>
+<pre><code class="language-python">class IProjectScanner(ABC):
+&quot;&quot;&quot;Walks a source root and returns an inventory of parseable files.&quot;&quot;&quot;
+
+@abstractmethod
+def scan(self, root: Path) -&gt; ProjectScanResult:
+    &quot;&quot;&quot;Scan *root* and return discovered source files.&quot;&quot;&quot;
+</code></pre>
+<p>The LLM port in <code>core/ports/llm.py</code> returns a chat model handle, not a
+completion string. That choice matters. Compact writing and deep writing both
+need a LangChain-compatible model object. The port therefore answers “give me
+a model configured for this deployment,” not “send this prompt.” If the port
+had been a <code>complete(prompt: str) -&gt; str</code> function, DeepAgents could not have
+been plugged in later without rewriting the port.</p>
+<p>Markdown ports split emission from validation. <code>IMarkdownEmitter</code> can scaffold
+placeholders, write a single page, or emit a deterministic site.
+<code>IMarkdownValidator</code> returns a list of error strings. Those two capabilities
+change for different reasons. Emission cares about templates and slugs.
+Validation cares about front matter, headings, and relative links. Keeping
+them as two ports is a beginner-friendly lesson: if two jobs have different
+failure modes, they are not one interface.</p>
+<p><code>ISiteGenerator</code> is the MDWeb seam. Application nodes call <code>generate</code> with a
+Markdown directory, an HTML directory, and a title. They never import
+<code>subprocess</code>. That is Adapter’s promise: the ugly mechanism lives in
+infrastructure; the verb lives on the port.</p>
+<p>When you build your own agent, write these port files before you write the
+adapters. If you cannot describe the capability without mentioning llama.cpp,
+Typer, or MDWeb, the port is still a vendor wrapper wearing an <code>I</code> prefix.</p>
+<h2 id="strategy-primer-three-parsers-one-shape">6.4 Strategy primer: three parsers, one shape</h2>
+<p>In LightDocBot, Strategy means one shared question with three private
+answer sheets. The question is always: what public API does this file
+declare? Python fills its sheet with <code>ast</code>. C# fills its sheet with a
+structural scan. C++ fills its sheet with a header-oriented scan. The
+caller only reads the finished sheet shape: <code>list[ApiModule]</code>.</p>
+<p><code>ParserRegistry.with_defaults</code> is where the strategies are collected:</p>
+<pre><code class="language-python">@classmethod
+def with_defaults(cls) -&gt; ParserRegistry:
+    return cls([PythonParser(), CSharpParser(), CppParser()])
+</code></pre>
+<p>Registration order is policy. <code>resolve</code> returns the first parser whose
+<code>can_parse</code> accepts the path:</p>
+<pre><code class="language-python">def resolve(self, source_file: SourceFile) -&gt; ILanguageParser | None:
+for parser in self._parsers:
+    if parser.can_parse(source_file.path):
+        return parser
+return None
+</code></pre>
+<p>Because Python, C#, and C++ use disjoint extensions in this project, order
+is currently a teaching device rather than a conflict resolver. If you
+later add a <code>.h</code> parser that is more precise than <code>CppParser</code>, you must
+insert it earlier in the list or <code>CppParser</code> will keep winning.</p>
+<p>A beginner exercise follows directly from this code. Suppose you wanted a
+JSON-schema “language” that extracts object names from <code>.schema.json</code> files.
+You would subclass <code>BaseLanguageParser</code>, claim <code>.json</code> or a more specific
+suffix, return <code>ApiModule</code> records, and call <code>register</code>. You would not touch
+<code>PagePlanner</code>. You would not touch <code>DocumentationOrchestrator.run</code>. That is
+what Strategy is for.</p>
+<p>The tests in <code>tests/test_parsers.py</code> treat each strategy as independently
+valuable. <code>test_python_parser_extracts_calculator</code> never constructs a
+registry. <code>test_csharp_parser_extracts_types</code> never mentions Python. That
+isolation is part of the pattern. A strategy that can only be tested through
+the whole pipeline is not a strategy; it is a private helper trapped in a
+god class.</p>
+<h2 id="template-method-primer-shared-parse-ceremony">6.5 Template Method primer: shared parse ceremony</h2>
+<p>Template Method, in this repository, means the outer parse ritual is shared
+and only the language-specific bite is replaceable. <code>BaseLanguageParser</code> in
+<code>infrastructure/parsing/base.py</code> owns that ritual, and it is short enough
+to quote in full:</p>
+<pre><code class="language-python">class BaseLanguageParser(ILanguageParser):
+&quot;&quot;&quot;Shared skeleton: extension gate + safe parse wrapper.&quot;&quot;&quot;
+
+def __init__(self, extensions: set[str]) -&gt; None:
+    self._extensions = {ext.lower() for ext in extensions}
+
+@property
+@abstractmethod
+def language(self) -&gt; Language:
+    raise NotImplementedError
+
+def can_parse(self, path: Path) -&gt; bool:
+    return path.suffix.lower() in self._extensions
+
+def parse_file(self, path: Path, source: str) -&gt; list[ApiModule]:
+    try:
+        return self._parse_source(path, source)
+    except Exception:
+        logger.exception(&quot;Failed to parse %s with %s&quot;, path, type(self).__name__)
+        return []
+
+@abstractmethod
+def _parse_source(self, path: Path, source: str) -&gt; list[ApiModule]:
+    &quot;&quot;&quot;Language-specific extraction implemented by subclasses.&quot;&quot;&quot;
+</code></pre>
+<p>Read this as a policy document. Extension gating is shared. Exception
+handling is shared. Logging is shared. The hook <code>_parse_source</code> is the only
+place a language is allowed to be clever. If Python’s <code>ast.parse</code> raises, the
+job continues with an empty module list for that file. If C#’s scanner
+throws, same story. Teams that skip this template end up with three slightly
+different definitions of “soft failure,” and then a single broken file aborts
+an entire documentation run in one language but not another.</p>
+<p>Beginners sometimes copy Template Method by adding six abstract hooks.
+Resist that. One hook is enough here because the varying work is one thing:
+turn source text into modules. If you later need a second hook — say,
+“post-process modules” — add it when two subclasses actually share a
+post-process need. Until then, keep the skeleton boring.</p>
+<p><code>PythonParser</code>, <code>CSharpParser</code>, and <code>CppParser</code> all inherit this base. Their
+constructors pass the extension set into <code>super().__init__</code>. Their
+<code>language</code> properties return <code>Language.PYTHON</code>, <code>Language.CSHARP</code>, or
+<code>Language.CPP</code>. Their <code>_parse_source</code> methods do the real work. Chapter 7
+walks those methods in depth. This chapter only needs you to see that the
+shared ceremony is not duplicated.</p>
+<h2 id="factory-primer-construction-is-a-separate-skill">6.6 Factory primer: construction is a separate skill</h2>
+<p>Factory, here, is a name for “construction lives in its own doorway.”
+LightDocBot opens that doorway wherever settings or mode flags must become
+live objects before a stage can run.</p>
+<p><code>LlmProviderFactory</code> is the smallest example:</p>
+<pre><code class="language-python">class LlmProviderFactory:
+&quot;&quot;&quot;Creates ``ILlmProvider`` instances from settings (Factory pattern).&quot;&quot;&quot;
+
+def __init__(self, settings: LlmSettings) -&gt; None:
+    self._settings = settings
+
+def create(self, mode: LlmMode | None = None) -&gt; ILlmProvider:
+    return LlmProviderFromSettings.build(self._settings, mode_override=mode)
+</code></pre>
+<p>The factory does not chat. It does not write Markdown. It maps <code>LlmMode</code> plus
+<code>LlmSettings</code> onto an <code>ILlmProvider</code>. <code>LlmProviderFromSettings.build</code> then
+picks the local or cloud endpoint and returns <code>OpenAiCompatibleProvider</code>.</p>
+<p>Why not call <code>OpenAiCompatibleProvider</code> from the orchestrator directly?
+Because the orchestrator’s job is to run a documentation procedure, not to
+know how llama.cpp URLs are normalized. When a second provider class appears
+— perhaps a provider that wraps a native llama.cpp binding instead of HTTP —
+the factory is the file that changes. <code>DocumentationOrchestrator.run</code> keeps
+saying <code>self._create_provider(mode)</code>.</p>
+<p><code>ParserRegistry.with_defaults</code> is a classmethod factory for the default
+strategy set. <code>create_app</code> in <code>api/app.py</code> is a factory for the FastAPI
+application: it optionally accepts an <code>AppContainer</code>, stores it, and closes
+routes over that container. Tests call <code>create_app(container)</code> with a
+container they built. Production <code>serve</code> builds a default container. That is
+the Factory Method habit applied to delivery: construction of the app is
+separate from definition of the routes.</p>
+<p>Beginners overuse factories when construction is trivial. If a class has one
+implementation and no settings, <code>MyThing()</code> in the composition root is
+enough. LightDocBot’s <code>PagePlanner()</code> is constructed inline in the
+orchestrator for that reason. There is only one planner. A <code>PagePlannerFactory</code>
+would be costume jewelry.</p>
+<h2 id="adapter-primer-making-the-outside-world-look-like-a-port">6.7 Adapter primer: making the outside world look like a port</h2>
+<p>Adapter, in LightDocBot, is the file that teaches a foreign mechanism to
+speak a port. llama.cpp’s HTTP server never heard of <code>ILlmProvider</code>.
+MDWeb’s CLI never heard of <code>ISiteGenerator</code>. The filesystem never heard of
+<code>IProjectScanner</code>. Each adapter is a translator sitting between those
+foreign dialects and the inward vocabulary.</p>
+<p><code>OpenAiCompatibleProvider.create_chat_model</code> shows the translation work:</p>
+<pre><code class="language-python">def create_chat_model(self) -&gt; Any:
+api_key = self._resolve_api_key()
+base_url = self._endpoint.base_url
+extra_body: dict = dict(self._endpoint.extra_body or {})
+if self._endpoint.disable_thinking:
+    template_kwargs = dict(extra_body.get(&quot;chat_template_kwargs&quot;) or {})
+    template_kwargs.setdefault(&quot;enable_thinking&quot;, False)
+    extra_body[&quot;chat_template_kwargs&quot;] = template_kwargs
+kwargs: dict = {
+    &quot;model&quot;: self._endpoint.model,
+    &quot;api_key&quot;: api_key,
+    &quot;base_url&quot;: base_url,
+    &quot;temperature&quot;: self._temperature,
+    &quot;max_tokens&quot;: self._max_tokens,
+}
+if extra_body:
+    kwargs[&quot;extra_body&quot;] = extra_body
+return ChatOpenAI(**kwargs)
+</code></pre>
+<p>The rest of LightDocBot never mentions <code>ChatOpenAI</code>, <code>extra_body</code>, or
+<code>enable_thinking</code>. Those names are adapter-private. If LangChain’s OpenAI
+wrapper changes its kwargs, this file absorbs the change.</p>
+<p><code>MdWebCliAdapter</code> is a subprocess adapter. It resolves a CLI path, builds an
+argument list, runs <code>subprocess.run</code> with a timeout, and turns non-zero exit
+codes into <code>RuntimeError</code>. <code>PipelineNodes.render_html</code> never sees the command
+vector. It calls <code>self._site_generator.generate(markdown_dir, html_dir, title=title)</code>.</p>
+<p><code>ProjectScanner</code> adapts <code>Path.rglob</code>. It applies include extensions, exclude
+directories, language mapping, and stable sort. The scan node in the pipeline
+calls <code>self._scanner.scan(request.source_root)</code> and stores a
+<code>ProjectScanResult</code>. If you later scan from a zip file or a git object
+database, you write a new adapter and leave the node alone.</p>
+<p>Adapters are allowed to be messy. <code>MdWebCliAdapter._resolve_cli</code> tries a
+configured path, then <code>shutil.which</code>, then raises a long <code>FileNotFoundError</code>
+that tells the operator about <code>config/local.yaml</code> and
+<code>LIGHTDOCBOT_MDWEB_CLI</code>. That message is user experience living in
+infrastructure, which is the right layer for it. Do not push those strings
+into <code>core</code>.</p>
+<p>A beginner mistake is to make the adapter smarter than the port. If
+<code>MdWebCliAdapter.generate</code> started planning pages, you would have fused two
+jobs. Keep adapters faithful to one mechanism.</p>
+<h2 id="facade-primer-one-verb-for-many-collaborators">6.8 Facade primer: one verb for many collaborators</h2>
+<p>Facade, here, means callers get one calm verb while many collaborators stay
+backstage. LightDocBot keeps two of those verbs especially public.</p>
+<p>The job facade is <code>DocumentationOrchestrator.run</code>. CLI and HTTP both stop
+there. The method resolves LLM mode, constructs a writer, builds
+<code>PipelineNodes</code>, compiles the graph, invokes it, and maps exceptions or
+missing results into <code>DocJobResult</code>. Callers do not assemble graphs.</p>
+<p>The writer facade is <code>DocumentationWriterAgent.write_site</code> (and
+<code>repair_site</code>). Pipeline nodes do not import <code>CompactPageWriter</code> or
+<code>create_deep_agent</code>. They ask the writer to write or repair. Behind that
+verb, compact and deep strategies compete.</p>
+<p>Facades stabilize verbs. The temptation, once a facade exists, is to grow
+helper methods for every internal knob: <code>run_scan_only</code>, <code>run_without_html</code>,
+<code>run_with_custom_writer</code>. LightDocBot instead puts knobs on <code>DocJobRequest</code>
+(<code>skip_llm</code>, <code>skip_html</code>, <code>llm_mode</code>) and on settings (<code>writer_mode</code>). The
+facade stays one method. That is a product choice as much as a pattern
+choice. If you expose five orchestrator helpers “for flexibility,” you are
+usually leaking stages that belong behind the facade.</p>
+<h2 id="builder-primer-assembling-a-site-in-steps">6.9 Builder primer: assembling a site in steps</h2>
+<p>Builder, in this book, means assemble a product in named steps and only then
+hand it over. Two assemblies sit on the documentation path.</p>
+<p><code>PagePlanner.plan</code> accepts an <code>ApiModel</code> and returns a <code>PagePlan</code>. It does
+not write files. It creates a root index, a language index for each language,
+a module page for each module, and a type page for each type. Paths and
+orders are assigned as it walks. The product is a list of <code>PlannedPage</code>
+objects plus a site title.</p>
+<p><code>MarkdownSiteBuilder.emit_deterministic</code> accepts an <code>ApiModel</code>, a
+<code>PagePlan</code>, and an output directory. It walks planned pages, renders each
+kind, prepends YAML front matter, and writes files. <code>write_page</code> is the
+atomic step. <code>emit_scaffold</code> is a lighter builder that writes placeholders.
+<code>emit_deterministic</code> is the builder you want in production.</p>
+<p>Builders are not factories. A factory returns a collaborator. A builder
+assembles a document or a plan from parts. Mixing the names is how design
+conversations become mush. When you say “the planner is a builder,” you mean
+it accumulates pages. When you say “the LLM factory is a factory,” you mean
+it constructs a provider. Keep those sentences separate.</p>
+<p>The slug helper is duplicated on purpose between planner and emitter:</p>
+<pre><code class="language-python">def _safe_slug(value: str) -&gt; str:
+return (
+    value.replace(&quot;::&quot;, &quot;.&quot;)
+    .replace(&quot;/&quot;, &quot;.&quot;)
+    .replace(&quot;\\&quot;, &quot;.&quot;)
+    .replace(&quot; &quot;, &quot;_&quot;)
+)
+</code></pre>
+<p>That duplication is a coupling that tests currently protect. If the planner
+encodes a path the emitter does not use, validators report missing files.
+Chapter 8 returns to this pairing. The pattern lesson is that two builders
+sharing a product language must share encoding rules.</p>
+<h2 id="registry-primer-ordered-lookup-not-plugin-magic">6.10 Registry primer: ordered lookup, not plugin magic</h2>
+<p>A registry is a collection you query by a key or a predicate. LightDocBot’s
+<code>ParserRegistry</code> is an ordered list of <code>ILanguageParser</code> instances.
+<code>register</code> appends. <code>resolve</code> scans. <code>all_parsers</code> copies the list.</p>
+<p>This is not a service locator for the whole application. Application code
+does not ask a global registry for “the emitter” or “the LLM.” Those
+collaborators are constructor arguments. The parser registry exists because
+the set of languages is open and the lookup key is a file, not a name the
+caller already knows.</p>
+<p>Beginners sometimes build a registry that maps strings to classes, then
+instantiate on lookup. LightDocBot instantiates parsers once in
+<code>with_defaults</code> and reuses them. Parsers are stateless with respect to a
+file: they receive path and source as arguments. Reuse is safe. If you write
+a parser that caches the last file on <code>self</code>, the registry’s reuse will
+surprise you. Keep strategies stateless.</p>
+<p>Avoid entry-point discovery on day one. An explicit list in <code>with_defaults</code>
+is auditable. You can open the file and see Python, C#, C++. You cannot open
+an entry-point map and be sure what a user’s environment will load. For a
+tool that reads private source, surprise parsers are a supply-chain story
+you do not need yet.</p>
+<h2 id="dependency-injection-primer-visible-wiring">6.11 Dependency injection primer: visible wiring</h2>
+<p>Dependency injection, in LightDocBot, is a boring habit: business methods
+receive their helpers; they do not build them mid-sentence. The habit is
+manual. There is no decorator container, no autowiring, no YAML bean file.
+<code>build_container</code> in <code>composition/container.py</code> is the wiring map:</p>
+<pre><code class="language-python">def build_container(config_path: Path | None = None) -&gt; AppContainer:
+settings = load_settings(config_path)
+scanner = ProjectScanner(settings.scanning)
+registry = ParserRegistry.with_defaults()
+emitter = MarkdownSiteBuilder()
+validator = MarkdownSiteValidator()
+site_generator = MdWebCliAdapter(settings.mdweb)
+llm_factory = LlmProviderFactory(settings.llm)
+
+orchestrator = DocumentationOrchestrator(
+    settings=settings,
+    scanner=scanner,
+    parser_registry=registry,
+    emitter=emitter,
+    validator=validator,
+    site_generator=site_generator,
+    llm_factory=llm_factory,
+)
+return AppContainer(settings=settings, orchestrator=orchestrator)
+</code></pre>
+<p>Read this function as architecture documentation. Settings load first.
+Adapters are constructed from slices of settings. The orchestrator receives
+ports (by type in its constructor) even though the values are concrete
+adapters. Tests call <code>build_container()</code> and then <code>orchestrator.run(...)</code>.
+The API can hold one <code>AppContainer</code> for process lifetime. The CLI builds a
+container per <code>generate</code> invocation.</p>
+<p><code>AppContainer</code> itself is a tiny dataclass:</p>
+<pre><code class="language-python">@dataclass
+class AppContainer:
+    &quot;&quot;&quot;Hold constructed application services.&quot;&quot;&quot;
+
+    settings: AppSettings
+    orchestrator: DocumentationOrchestrator
+</code></pre>
+<p>It is not a kitchen sink. Nodes, writers, and parsers are not hanging off
+the container for random import. If a test needs a narrower graph, it can
+construct <code>PipelineNodes</code> directly. The composition root is the default
+assembly, not the only assembly.</p>
+<p>When you copy this into your own agent, resist the urge to put a service
+locator in <code>core</code>. Injection is a composition concern. Core should not know
+that a container exists.</p>
+<h2 id="pipeline-and-graph-primer-named-stages-instead-of-a-script">6.12 Pipeline and graph primer: named stages instead of a script</h2>
+<p>A pipeline, for this job, is a named parade of stages that pass one shared
+order slip. A graph is that parade with permission to fork. LightDocBot uses
+LangGraph’s <code>StateGraph</code> so operators can say the stages out loud:
+<code>scan_tree</code>, <code>parse_symbols</code>, <code>build_api_model</code>, <code>plan_pages</code>,
+<code>write_markdown</code>, <code>validate_markdown</code>, <code>render_html</code>, <code>finalize</code>.</p>
+<p><code>build_documentation_graph</code> is the assembly:</p>
+<pre><code class="language-python">def build_documentation_graph(nodes: PipelineNodes) -&gt; Any:
+&quot;&quot;&quot;Create and compile the documentation StateGraph.&quot;&quot;&quot;
+graph: StateGraph = StateGraph(PipelineState)
+
+graph.add_node(&quot;scan_tree&quot;, nodes.scan_tree)
+graph.add_node(&quot;parse_symbols&quot;, nodes.parse_symbols)
+graph.add_node(&quot;build_api_model&quot;, nodes.build_api_model)
+graph.add_node(&quot;plan_pages&quot;, nodes.plan_pages)
+graph.add_node(&quot;write_markdown&quot;, nodes.write_markdown)
+graph.add_node(&quot;validate_markdown&quot;, nodes.validate_markdown)
+graph.add_node(&quot;render_html&quot;, nodes.render_html)
+graph.add_node(&quot;finalize&quot;, nodes.finalize)
+
+graph.set_entry_point(&quot;scan_tree&quot;)
+graph.add_edge(&quot;scan_tree&quot;, &quot;parse_symbols&quot;)
+graph.add_edge(&quot;parse_symbols&quot;, &quot;build_api_model&quot;)
+graph.add_edge(&quot;build_api_model&quot;, &quot;plan_pages&quot;)
+graph.add_edge(&quot;plan_pages&quot;, &quot;write_markdown&quot;)
+graph.add_edge(&quot;write_markdown&quot;, &quot;validate_markdown&quot;)
+graph.add_conditional_edges(
+    &quot;validate_markdown&quot;,
+    route_after_validate,
+    {
+        &quot;write_markdown&quot;: &quot;write_markdown&quot;,
+        &quot;render_html&quot;: &quot;render_html&quot;,
+    },
+)
+graph.add_edge(&quot;render_html&quot;, &quot;finalize&quot;)
+graph.add_edge(&quot;finalize&quot;, END)
+
+return graph.compile()
+</code></pre>
+<p>A linear script could do this work. The graph’s value is that branching
+policy has a name, <code>route_after_validate</code>, and that each node returns a
+partial state update instead of mutating a global. Beginners should notice
+<code>build_api_model</code>: the node returns <code>{}</code> because merge already happened
+inside <code>ApiModelBuilder</code>. The node exists for graph clarity. That is an
+honest comment in the source. Named no-ops are cheaper than hiding
+normalization inside the parse node where readers will not look for it.</p>
+<p><code>PipelineState</code> is a <code>TypedDict</code> with optional keys. It carries the request,
+scan, api model, page plan, directories, validation errors, write attempts,
+used-llm flag, result, accumulated errors, and an extras bag. Nodes return
+only the keys they own. LangGraph merges those updates into the shared
+state.</p>
+<h2 id="when-not-to-introduce-a-pattern">6.13 When not to introduce a pattern</h2>
+<p>Pattern catalogs become harmful when every file must wear a badge. This
+project leaves several things unpatterned on purpose.</p>
+<p><code>PagePlanner</code> is a single class with a <code>plan</code> method. There is no planner
+strategy hierarchy.</p>
+<p><code>ApiModelBuilder</code> is a single class. Merge rules live in <code>_merge_modules</code>.
+There is no <code>MergePolicy</code> interface.</p>
+<p><code>CompactPageWriter</code> is a concrete loop. It is not hidden behind a
+<code>IPageEnricher</code> port because the writer facade already branches on
+<code>WriterMode</code>.</p>
+<p>Enums in <code>core/enums.py</code> are just enums. They are not a State pattern
+machine.</p>
+<p>Logging is the standard library. There is no <code>ILogger</code> port.</p>
+<p>These omissions are as instructive as the patterns you do see. A pattern
+without a second variant is premature. Add the seam when the second variant
+is real, tested, and forced by a product need.</p>
+<p>If a teammate proposes “let’s add a visitor for ApiModel,” ask which
+operation currently requires double dispatch. Iteration today is ordinary
+Python <code>for</code> loops in the planner and emitter. A visitor would add types
+without adding flexibility.</p>
+<h2 id="the-orchestrator-as-facade-line-by-line">6.14 The orchestrator as facade, line by line</h2>
+<p>Open <code>src/lightdocbot/application/services/documentation_orchestrator.py</code>.
+The class docstring says it is a facade that runs a documentation job
+through the LangGraph pipeline. The constructor stores settings and ports.
+It does not run anything yet. That split — construct once, run many times —
+is why the API can hold an orchestrator on the container while the CLI
+builds a fresh container per command.</p>
+<p><code>run</code> begins by resolving LLM mode:</p>
+<pre><code class="language-python">def run(self, request: DocJobRequest) -&gt; DocJobResult:
+mode = request.llm_mode or self._settings.llm.mode
+request = request.model_copy(update={&quot;llm_mode&quot;: mode})
+</code></pre>
+<p>The request that entered may have <code>llm_mode=None</code>. After this copy, the
+pipeline state always sees an explicit mode. Downstream finalize can put
+that mode on <code>DocJobResult</code>. CLI and HTTP both benefit: an omitted flag
+means “use settings,” not “leave the field mysteriously empty.”</p>
+<p>Next, the orchestrator constructs per-job collaborators that depend on
+mode:</p>
+<pre><code class="language-python">llm_provider = self._create_provider(mode)
+writer = DocumentationWriterAgent(
+    llm_provider=llm_provider,
+    emitter=self._emitter,
+    agent_settings=self._settings.agent,
+)
+nodes = PipelineNodes(
+    settings=self._settings,
+    scanner=self._scanner,
+    api_model_builder=ApiModelBuilder(self._parser_registry),
+    page_planner=PagePlanner(),
+    writer=writer,
+    emitter=self._emitter,
+    validator=self._validator,
+    site_generator=self._site_generator,
+)
+graph = build_documentation_graph(nodes)
+</code></pre>
+<p>This is a mini composition root inside the facade. Scanner, registry,
+emitter, validator, and site generator were injected at orchestrator
+construction because they do not depend on the request’s LLM mode. Writer
+and nodes do, so they are built here. <code>ApiModelBuilder</code> is also built here
+because it is a cheap, stateless wrapper around the registry.</p>
+<p>Initial state is deliberately small:</p>
+<pre><code class="language-python">initial: PipelineState = {
+    &quot;request&quot;: request,
+    &quot;write_attempts&quot;: 0,
+    &quot;errors&quot;: [],
+    &quot;validation_errors&quot;: [],
+}
+</code></pre>
+<p>Everything else — scan, api model, plan, directories, result — is produced
+by nodes. Starting with empty lists for errors means finalize can always
+extend them without <code>None</code> checks exploding. <code>write_attempts</code> starts at
+zero so the write node’s increment becomes one on the first pass.</p>
+<p>The invoke is wrapped:</p>
+<pre><code class="language-python">try:
+    final_state: PipelineState = graph.invoke(initial)
+except Exception as exc:
+    logger.exception(&quot;Documentation job failed&quot;)
+    return DocJobResult(
+        status=JobStatus.FAILED,
+        source_root=request.source_root,
+        markdown_dir=request.markdown_dir,
+        html_dir=request.html_dir,
+        project_name=request.project_name,
+        message=str(exc),
+        errors=[str(exc)],
+        llm_mode=mode,
+    )
+</code></pre>
+<p>This is the last wall between a crashing pipeline and a process that must
+print a table or return JSON. Nodes already handle many soft failures.
+This <code>except</code> is for unexpected exceptions: a missing source root from the
+scanner, an MDWeb timeout that was not converted, a bug. The result still
+carries paths so operators know where artifacts might have landed.</p>
+<p>If the graph finishes without a <code>result</code> key, the facade synthesizes
+failure:</p>
+<pre><code class="language-python">result = final_state.get(&quot;result&quot;)
+if result is None:
+    return DocJobResult(
+        status=JobStatus.FAILED,
+        source_root=request.source_root,
+        message=&quot;Pipeline finished without a result&quot;,
+        errors=[&quot;Pipeline finished without a result&quot;],
+        llm_mode=mode,
+    )
+return result
+</code></pre>
+<p>That branch exists because <code>finalize</code> is the node that is supposed to write
+<code>result</code>. If someone compiles a graph that forgets <code>finalize</code>, the facade
+still returns a typed object instead of <code>None</code>.</p>
+<p><code>_create_provider</code> is a one-liner that keeps the factory behind the
+orchestrator:</p>
+<pre><code class="language-python">def _create_provider(self, mode: LlmMode) -&gt; ILlmProvider:
+return self._llm_factory.create(mode)
+</code></pre>
+<p>Facades stabilize verbs. Keep <code>run</code> boring. The boringness is the feature.</p>
+<h2 id="why-cli-and-api-both-stop-at-run">6.15 Why CLI and API both stop at <code>run</code></h2>
+<p><code>main.py</code>’s <code>generate_cmd</code> builds a <code>DocJobRequest</code> from Typer arguments
+and calls <code>container.orchestrator.run(request)</code>. It then prints a Rich
+table and, if status is not <code>SUCCEEDED</code>, raises <code>typer.Exit(code=1)</code>.</p>
+<p><code>api/app.py</code>’s <code>generate</code> route builds a <code>DocJobRequest</code> from
+<code>GenerateRequest</code> and calls the same <code>orchestrator.run</code>. It maps
+<code>DocJobResult</code> into <code>GenerateResponse</code>.</p>
+<p>Those two translators are allowed to differ. Typer resolves paths and has
+<code>--verbose</code>. FastAPI checks that <code>source_root</code> is a directory and raises
+HTTP 400. Neither is allowed to assemble a graph. If the graph gains a
+metrics node, neither Typer nor FastAPI needs to know.</p>
+<p>This is not laziness. This is how you prevent two subtly different
+documentation engines from evolving in parallel. Agent projects that skip
+the facade often grow a “CLI pipeline” and an “API pipeline” that share
+eighty percent of their bugs and none of their tests.</p>
+<p><code>tests/test_orchestrator.py</code> talks to the facade. So does
+<code>tests/test_api.py</code>, through HTTP. The skip-llm, skip-html job on
+<code>samples/python_toy</code> is the contract both surfaces must honor. When you
+change <code>run</code>, those tests are the ones that should fail first.</p>
+<h2 id="collaboration-without-circular-dependencies">6.16 Collaboration without circular dependencies</h2>
+<p>Draw the allowed arrows before you add a convenience import.</p>
+<p>Core models and ports depend on the standard library, Pydantic, and enums.
+They do not import FastAPI, Typer, LangGraph, or parser implementations.</p>
+<p>Application services depend on core and on ports. <code>ApiModelBuilder</code> depends
+on <code>IParserRegistry</code>. <code>DocumentationWriterAgent</code> depends on <code>ILlmProvider</code>
+and <code>IMarkdownEmitter</code>. <code>PipelineNodes</code> depend on application services and
+ports. <code>build_documentation_graph</code> depends on nodes and state.</p>
+<p>Infrastructure adapters depend on core models and ports, plus messy
+libraries: <code>ast</code>, <code>httpx</code> via LangChain, <code>subprocess</code>, the filesystem.
+Parsers must not import FastAPI. The MDWeb adapter must not import Typer.</p>
+<p>Composition depends on everyone because wiring is its job. That is the one
+place a cyclic feeling is allowed: it imports concrete adapters and the
+orchestrator. Nothing in core should import <code>composition</code>.</p>
+<p>Delivery mechanisms depend on composition and the facade. <code>main.py</code>
+imports <code>build_container</code> and <code>DocJobRequest</code>. <code>api/app.py</code> imports
+<code>build_container</code>, schemas, and <code>DocJobRequest</code>. Pipeline nodes must not
+import <code>api.schemas</code>.</p>
+<p>Forbidden edges are the real architecture diagram:</p>
+<ul>
+<li>Parsers must not import FastAPI.</li>
+<li>Writers must not import Typer.</li>
+<li>Core must not open sockets.</li>
+<li>DeepAgents tools must not re-enter the outer LangGraph module to “just
+rescan.”</li>
+<li>Compact writer must not import <code>create_deep_agent</code>.</li>
+<li><code>ILanguageParser</code> implementations must not construct an LLM client
+“because they might want to ask a question.”</li>
+</ul>
+<p>Cycles begin as conveniences and end as release blockers. When you feel a
+convenience import forming, ask which port is missing. Usually the answer
+is a narrow query method on an existing model, not a new cross-layer reach.
+<code>ApiModel.find_module</code> and <code>ApiModel.find_type</code> exist so tools.py does not
+reach into parser internals.</p>
+<p>A practical way to check yourself is to open a file and list its imports.
+<code>python_parser.py</code> imports <code>ast</code>, <code>Path</code>, enums, API models, and
+<code>BaseLanguageParser</code>. That is a healthy adapter. If it imported
+<code>DocumentationOrchestrator</code>, you would have inverted the system: extraction
+would know about jobs.</p>
+<p><code>tools.py</code> imports <code>json</code>, <code>Path</code>, <code>ApiModel</code>, <code>PagePlan</code>, and
+<code>IMarkdownEmitter</code>. It does not import <code>StateGraph</code>. The deep writer’s
+tools are a specialist’s bag, not a back door into the outer procedure.</p>
+<h2 id="nested-collaboration-procedure-outside-specialist-inside">6.17 Nested collaboration: procedure outside, specialist inside</h2>
+<p>Diagrams that show only the outer graph under-teach this nesting. Diagrams
+that show only the tool loop over-teach autonomy. Draw both.</p>
+<p>The outer procedure is LangGraph: scan, parse, plan, write, validate,
+render, finalize. It is a business checklist. Operators can follow it
+without knowing what DeepAgents is.</p>
+<p>The inner specialist is the writer. Compact mode iterates planned pages
+with isolated chat calls. Deep mode creates a tool-using harness and
+invites multi-turn exploration. Both paths live behind
+<code>DocumentationWriterAgent.write_site</code> and <code>repair_site</code>. Both assume
+deterministic emission already happened.</p>
+<p>Pipeline nodes call the facade and remain ignorant of DeepAgents imports.
+That ignorance is a gift when you disable deep mode, when the import fails,
+or when you replace DeepAgents with <code>create_react_agent</code>. The node still
+says <code>self._writer.write_site(...)</code>.</p>
+<p>If you are building from scratch, implement the outer procedure first with
+<code>--skip-llm</code> equivalent behavior. Only then add an inner writer. Teams that
+start with a tool-using agent and try to “add structure later” usually
+discover that the agent has become the architecture, which means there is
+no architecture.</p>
+<h2 id="compact-loops-and-deep-harnesses-behind-one-writer-facade">6.18 Compact loops and deep harnesses behind one writer facade</h2>
+<p>Open <code>application/agents/doc_writer.py</code>. <code>write_site</code> is the policy method:</p>
+<pre><code class="language-python">def write_site(
+    self,
+    *,
+    api_model: ApiModel,
+    page_plan: PagePlan,
+    markdown_dir: Path,
+    use_llm: bool = True,
+) -&gt; bool:
+    &quot;&quot;&quot;Write Markdown pages. Returns True if an LLM pass ran successfully.&quot;&quot;&quot;
+    markdown_dir.mkdir(parents=True, exist_ok=True)
+
+    # Always emit a deterministic baseline so the pipeline works offline.
+    self._emitter.emit_deterministic(api_model, page_plan, markdown_dir)
+
+    if not use_llm:
+        logger.info(&quot;Skipping LLM writer; deterministic Markdown only.&quot;)
+        return False
+
+    mode = self._agent_settings.writer_mode
+    if mode is WriterMode.COMPACT:
+        return self._write_compact(api_model, page_plan, markdown_dir)
+    return self._write_deep(api_model, page_plan, markdown_dir)
+</code></pre>
+<p>Three decisions are packed here, and you should copy all three.</p>
+<p>First: always emit a deterministic baseline. The site exists before any
+model is called. Offline demos work. Enrichment failures have a floor.</p>
+<p>Second: <code>use_llm</code> is a job flag, not a settings surprise. The pipeline node
+passes <code>use_llm = not request.skip_llm</code>. Operators can freeze the non-model
+half of the system.</p>
+<p>Third: writer mode chooses compact or deep <em>after</em> the baseline. Deep mode
+is not a different documentation product. It is a different enrichment
+strategy over the same pages.</p>
+<p>The return value is a boolean, <code>used_llm</code>, stored on pipeline state. It is
+not a status enum. Finalize does not currently fail the job just because
+enrichment skipped. Baseline success can still be <code>SUCCEEDED</code> if validation
+passes. That is a product choice: deterministic docs are real docs.</p>
+<h2 id="the-compact-writer-loop-in-orchestration-terms">6.19 The compact writer loop in orchestration terms</h2>
+<p><code>CompactPageWriter.enrich_site</code> is a for-loop over <code>page_plan.pages</code>. For
+each page it loads the baseline draft, builds a JSON or list fact block,
+invokes the chat model with <code>_COMPACT_SYSTEM</code> plus a human prompt, normalizes
+the output, and writes through the emitter only when content changed.</p>
+<p>Failures are local:</p>
+<pre><code class="language-python">except Exception as exc:
+logger.warning(
+    &quot;Compact writer skipped %s (%s)&quot;,
+    page.relative_path,
+    exc,
+)
+</code></pre>
+<p>One bad page does not abort the site. The baseline remains. That is how
+small local models remain viable: bounded context, no tool schemas, no
+multi-turn history tax, and a deterministic floor under every call.</p>
+<p>The compact system prompt is a contract, not a personality:</p>
+<pre><code class="language-python">_COMPACT_SYSTEM = (
+    &quot;You write short API reference Markdown for MDWeb. &quot;
+    &quot;Keep the YAML front matter (title, order) unchanged. &quot;
+    &quot;Do not invent APIs. Keep signatures accurate. &quot;
+    &quot;Reply with the full Markdown page only — no preamble.&quot;
+)
+</code></pre>
+<p>Orchestration lesson: the compact loop is an application strategy that
+still depends on ports (<code>ILlmProvider</code>, <code>IMarkdownEmitter</code>). It does not
+depend on LangGraph. You could call <code>enrich_site</code> from a test without
+compiling a graph, and <code>tests/test_compact_writer.py</code> does exactly that
+with a <code>_FakeProvider</code>.</p>
+<p><code>_write_compact</code> on the facade wraps the loop in one more try/except. If
+the whole enrich pass throws, the facade logs a warning and returns
+<code>False</code>. The baseline stays on disk. The outer graph continues to
+validation. Compact failure is not job failure unless validation later
+finds a broken site, which the baseline should not be.</p>
+<h2 id="the-deep-writer-loop-in-orchestration-terms">6.20 The deep writer loop in orchestration terms</h2>
+<p><code>_write_deep</code> builds a <code>DocumentationToolset</code>, creates a deep or react
+agent, and invokes a write instruction. On create failure it falls back to
+compact. On invoke failure it also falls back to compact. Operators still
+selected deep mode; only the harness implementation changed.</p>
+<pre><code class="language-python">try:
+    agent = self._create_deep_agent(toolset)
+except Exception as exc:
+    logger.warning(
+        &quot;Could not create deep agent (%s); falling back to compact writer.&quot;,
+        exc,
+    )
+    return self._write_compact(api_model, page_plan, markdown_dir)
+</code></pre>
+<p><code>_create_deep_agent</code> itself has a nested fallback: try <code>deepagents.create_deep_agent</code>,
+else <code>langgraph.prebuilt.create_react_agent</code>. The system prompt is
+<code>DOC_WRITER_SYSTEM_PROMPT</code> in both cases. Tools come from
+<code>toolset.as_langchain_tools()</code>.</p>
+<p>The toolset is a specialist’s bag bound to one job: one <code>ApiModel</code>, one
+<code>PagePlan</code>, one markdown directory, one emitter. <code>list_modules</code>,
+<code>get_symbol</code>, <code>list_planned_pages</code>, and <code>read_page</code> are observations.
+<code>write_page</code> is the only mutation, and it goes through <code>IMarkdownEmitter</code>,
+not through a raw <code>Path.write_text</code> from the model’s imagination of a
+filesystem.</p>
+<p>Orchestration lesson: the deep loop is nested inside the write node, not
+replacing the graph. Do not let a tool call <code>scan_tree</code>. Do not give the
+agent a shell. Observation tools outnumber mutation tools four to one in
+this repository, and that ratio is a teaching device.</p>
+<p>Context pressure is an orchestration constraint. Tool schemas, system
+prompt, history, and symbol JSON share one window. Compact mode exists
+because that window is often too small on local llama.cpp deployments.
+<code>AgentSettings.writer_mode</code> defaults to <code>compact</code> for that reason. Deep
+remains available for stronger hosts. Your own agent should make the same
+honesty explicit in config comments.</p>
+<h2 id="repair-as-a-second-verb-on-the-same-facade">6.21 Repair as a second verb on the same facade</h2>
+<p><code>repair_site</code> is not <code>write_site</code> with a different prompt only. Compact
+repair re-emits deterministic pages and re-runs compact enrichment. Deep
+repair invokes the tool-using agent with <code>build_repair_instruction(errors)</code>
+and, on failure, re-emits the deterministic baseline.</p>
+<pre><code class="language-python">def repair_site(
+    self,
+    *,
+    api_model: ApiModel,
+    page_plan: PagePlan,
+    markdown_dir: Path,
+    errors: list[str],
+) -&gt; None:
+    if not errors:
+        return
+    if self._agent_settings.writer_mode is WriterMode.COMPACT:
+        self._emitter.emit_deterministic(api_model, page_plan, markdown_dir)
+        self._write_compact(api_model, page_plan, markdown_dir)
+        return
+    # ... deep repair with fallback to emit_deterministic ...
+</code></pre>
+<p>Why re-emit on compact repair? The comment in source says validation
+usually needs front matter or headings which the deterministic baseline
+already satisfies after rewrite. Enrichment is invited again, but the
+structural floor is restored first. That ordering matches the product
+rule: structure first, prose second.</p>
+<p>Deep repair is more surgical in intent. The prompt lists validator error
+strings and tells the agent to fix only what is broken by reading and
+rewriting pages. That only works if validator messages are specific.
+“Missing planned page: python/calculator/index.md” is actionable.
+“Site is bad” is not.</p>
+<p>The facade returns <code>None</code> from repair. Success is defined by the next
+<code>validate</code> call in the node, not by the writer’s optimism.</p>
+<h2 id="state-retries-and-repair-policy">6.22 State, retries, and repair policy</h2>
+<p><code>PipelineState</code> carries <code>write_attempts</code> and <code>validation_errors</code>. The write
+node increments attempts and clears validation errors so a fresh write
+does not inherit stale complaints:</p>
+<pre><code class="language-python">def write_markdown(self, state: PipelineState) -&gt; PipelineState:
+# ...
+attempts = int(state.get(&quot;write_attempts&quot;) or 0) + 1
+use_llm = not request.skip_llm
+used = self._writer.write_site(...)
+return {
+    &quot;markdown_dir&quot;: str(markdown_dir),
+    &quot;write_attempts&quot;: attempts,
+    &quot;used_llm&quot;: used,
+    &quot;validation_errors&quot;: [],
+}
+</code></pre>
+<p><code>validate_markdown</code> may call <code>repair_site</code> while attempts remain within
+<code>max_write_retries</code>, then validate again:</p>
+<pre><code class="language-python">errors = self._validator.validate(markdown_dir, plan)
+if errors:
+    logger.warning(&quot;Markdown validation issues: %s&quot;, errors)
+    max_retries = self._settings.agent.max_write_retries
+    attempts = int(state.get(&quot;write_attempts&quot;) or 0)
+    if attempts &lt;= max_retries:
+        self._writer.repair_site(...)
+        errors = self._validator.validate(markdown_dir, plan)
+return {&quot;validation_errors&quot;: errors}
+</code></pre>
+<p>Default <code>max_write_retries</code> is 2 in <code>AgentSettings</code>. After a normal first
+write, <code>attempts</code> is 1, which is <code>&lt;= 2</code>, so one in-node repair can run.
+That is the real retry in typical jobs.</p>
+<p>A conditional edge can send control back to <code>write_markdown</code>:</p>
+<pre><code class="language-python">def route_after_validate(state: PipelineState) -&gt; str:
+&quot;&quot;&quot;Conditional edge: retry write or continue to HTML render.&quot;&quot;&quot;
+errors = state.get(&quot;validation_errors&quot;) or []
+attempts = int(state.get(&quot;write_attempts&quot;) or 0)
+# Nodes already attempted one repair inside validate; only loop for fresh rewrite.
+if errors and attempts &lt; 1:
+    return &quot;write_markdown&quot;
+return &quot;render_html&quot;
+</code></pre>
+<p>After a normal first write the attempt counter is at least 1, so this edge
+is usually inert. The comment in source is the documentation of split
+policy: in-node repair is real; graph-loop retry is a leftover latch for
+the case where write somehow did not increment attempts.</p>
+<p>Split-brain retry is the hazard. Pick an in-node repair policy or a
+graph-loop policy and document which one is real. LightDocBot documents
+both in comments and in this chapter so you do not “fix” the edge by
+making it loop forever. If you change <code>attempts &lt; 1</code> to
+<code>attempts &lt; max_retries</code>, you will re-run the entire <code>write_site</code>, which
+re-emits the baseline and re-enriches every page, in addition to the
+repair already attempted inside validate. That can be expensive and can
+fight itself.</p>
+<p>Accumulate typed errors as strings for now. Prefer degraded success with
+honest status over exceptions that erase partial artifacts operators still
+need. Finalize merges errors and marks <code>FAILED</code> when any remain, even if
+Markdown and HTML exist on disk:</p>
+<pre><code class="language-python">status = JobStatus.SUCCEEDED if not errors else JobStatus.FAILED
+</code></pre>
+<p>HTML generation still ran if <code>skip_html</code> was false and render did not
+throw. The job can therefore produce a browsable site that the result
+calls failed. That is strict and intentional. CLI exit code 1 and API
+<code>status: failed</code> keep quality visible. Operators should read <code>errors</code>
+before blaming the model.</p>
+<h2 id="how-finalize-turns-state-into-a-result">6.23 How <code>finalize</code> turns state into a result</h2>
+<p><code>finalize</code> is the anti-facade inside the graph: it is allowed to know
+every state field it needs to report.</p>
+<pre><code class="language-python">def finalize(self, state: PipelineState) -&gt; PipelineState:
+request = state[&quot;request&quot;]
+api_model = state.get(&quot;api_model&quot;)
+plan = state.get(&quot;page_plan&quot;)
+errors = list(state.get(&quot;errors&quot;) or [])
+validation = list(state.get(&quot;validation_errors&quot;) or [])
+if validation:
+    errors.extend(validation)
+
+status = JobStatus.SUCCEEDED if not errors else JobStatus.FAILED
+result = DocJobResult(
+    status=status,
+    source_root=request.source_root,
+    markdown_dir=Path(state[&quot;markdown_dir&quot;]) if state.get(&quot;markdown_dir&quot;) else None,
+    html_dir=Path(state[&quot;html_dir&quot;]) if state.get(&quot;html_dir&quot;) else None,
+    project_name=api_model.project_name if api_model else request.project_name,
+    languages=[lang.value for lang in (api_model.languages if api_model else [])],
+    module_count=len(api_model.modules) if api_model else 0,
+    type_count=len(api_model.iter_types()) if api_model else 0,
+    page_count=len(plan.pages) if plan else 0,
+    message=&quot;Documentation generated&quot; if status is JobStatus.SUCCEEDED else &quot;Completed with errors&quot;,
+    errors=errors,
+    llm_mode=request.llm_mode,
+)
+return {&quot;result&quot;: result}
+</code></pre>
+<p>Notice the defensive <code>get</code> calls. If the pipeline failed before plan, page
+count is zero rather than an exception. The orchestrator’s outer <code>except</code>
+still exists for true crashes; finalize handles partial state.</p>
+<p><code>html_dir</code> can be <code>None</code> when <code>skip_html</code> is set, because <code>render_html</code>
+returns <code>{&quot;html_dir&quot;: None}</code>. The result model accepts optional paths.
+CLI prints an empty HTML cell. API serializes <code>null</code>. Both are honest.</p>
+<p><code>job_id</code> is not set here. <code>DocJobResult</code> defaults it with <code>uuid4</code>. Each
+run gets an id even when the facade synthesizes failure before finalize.
+That is why the Rich table always has a job_id row.</p>
+<h2 id="extensibility-playbook">6.24 Extensibility playbook</h2>
+<p>The playbook’s spirit outranks the checklist. Extend at seams. Keep
+offline demos green. Refuse features that make the language model the
+only authority for structure. If a requested feature cannot survive
+<code>--skip-llm</code> in some degraded form, ask whether it belongs in this agent
+at all.</p>
+<h3 id="new-language">New language</h3>
+<p>Subclass <code>BaseLanguageParser</code>. Implement <code>language</code>, pass extensions to
+<code>super().__init__</code>, and write <code>_parse_source</code>. Register the instance in
+<code>ParserRegistry.with_defaults</code> or via <code>register</code>. Add
+<code>samples/&lt;lang&gt;_toy</code> with a tiny public API. Add a test in
+<code>test_parsers.py</code> that asserts recognizable symbols. Run a generate with
+<code>--skip-llm</code> on that toy. Confirm <code>PagePlanner</code> emitted a language index
+and module pages without any planner change.</p>
+<p>Do not teach the compact writer a new prompt per language. Symbol JSON is
+language-agnostic. Do not teach MDWeb about languages. HTML is a
+projection of Markdown.</p>
+<h3 id="new-writer-mode">New writer mode</h3>
+<p>Branch in <code>DocumentationWriterAgent.write_site</code>. Add a value to
+<code>WriterMode</code>. Add settings. Keep baseline-first semantics. Add a test
+that uses a fake provider if the mode is prompt-shaped, or a fake toolset
+if it is tool-shaped. Do not add a third code path in <code>PipelineNodes</code>.
+The node already does not know compact from deep.</p>
+<h3 id="new-llm-host">New LLM host</h3>
+<p>Extend endpoint settings if the host is still OpenAI-compatible. If it is
+not, write a new <code>ILlmProvider</code> and teach <code>LlmProviderFactory</code> /
+<code>LlmProviderFromSettings</code> how to choose it. Keep <code>disable_thinking</code> as an
+endpoint flag rather than a writer flag; it is a host quirk.</p>
+<h3 id="new-http-field">New HTTP field</h3>
+<p>Update <code>GenerateRequest</code> and map it into <code>DocJobRequest</code> in <code>create_app</code>.
+If the CLI needs the same knob, add a Typer option that sets the same
+domain field. Do not let FastAPI schemas leak into pipeline nodes.</p>
+<h3 id="new-html-theme">New HTML theme</h3>
+<p>Change MDWeb settings (<code>theme_path</code>, <code>footer</code>, <code>site_title</code>), not prompts.
+If the theme file is missing, the adapter already skips <code>--theme</code>. Do not
+fail the Markdown job because a theme path was stale.</p>
+<h3 id="new-validation-rule">New validation rule</h3>
+<p>Add it to <code>MarkdownSiteValidator.validate</code> so both compact and deep
+output are judged the same way. Write the error string as if a repair
+agent will read it: include the relative path and the missing piece.</p>
+<h3 id="new-graph-node">New graph node</h3>
+<p>Add a method on <code>PipelineNodes</code>, <code>add_node</code> in
+<code>build_documentation_graph</code>, and edges. If the node is observational
+(metrics), it should not be required for <code>--skip-llm</code> success. Put
+metrics on <code>DocJobResult</code> only after you decide they are part of the
+facade’s contract.</p>
+<h2 id="a-worked-collaboration-walk-on-python_toy">6.25 A worked collaboration walk on <code>python_toy</code></h2>
+<p>This is the same vertical slice Chapter 8 will expand. Here we care about
+who talks to whom.</p>
+<p>The operator runs generate with <code>--skip-llm --skip-html</code> on
+<code>samples/python_toy</code>. Typer builds <code>DocJobRequest</code> with
+<code>source_root</code> pointing at the toy, <code>skip_llm=True</code>, <code>skip_html=True</code>.
+<code>build_container()</code> wires adapters. <code>orchestrator.run</code> sets llm mode from
+settings (unused for writing because skip is set), constructs a writer
+anyway, builds nodes, compiles the graph, invokes.</p>
+<p><code>scan_tree</code> asks <code>ProjectScanner</code> to walk the toy. Exclude dirs do not
+swallow <code>calculator/</code>. <code>ops.py</code> and <code>__init__.py</code> appear as <code>SourceFile</code>
+rows with <code>Language.PYTHON</code>.</p>
+<p><code>parse_symbols</code> asks <code>ApiModelBuilder</code> to resolve parsers. Both files go
+to <code>PythonParser</code>. Modules merge by language plus qualified name.</p>
+<p><code>build_api_model</code> is a named no-op.</p>
+<p><code>plan_pages</code> asks <code>PagePlanner</code> for an index, a python language index, a
+module page, and a type page for <code>Calculator</code>.</p>
+<p><code>write_markdown</code> asks <code>DocumentationWriterAgent.write_site</code> with
+<code>use_llm=False</code>. Deterministic Markdown is emitted. Compact and deep are
+not entered.</p>
+<p><code>validate_markdown</code> asks <code>MarkdownSiteValidator</code>. Front matter, headings,
+and relative links should pass. Repair is not needed.</p>
+<p><code>route_after_validate</code> returns <code>render_html</code>.</p>
+<p><code>render_html</code> sees <code>skip_html</code> and returns <code>html_dir=None</code> without
+touching MDWeb.</p>
+<p><code>finalize</code> builds a succeeded <code>DocJobResult</code> with page_count &gt; 0.
+The orchestrator returns it. Typer prints the table.</p>
+<p>No pattern in the catalog was optional in that walk. Strategy chose
+Python. Template Method kept parse failures local. Factory was idle for
+LLM but present. Adapter scanned the filesystem. Facade hid the graph.
+Builder planned and emitted. Registry resolved <code>.py</code>. Injection wired it.
+The graph named the stages. That is the catalog earning its keep on the
+smallest demo.</p>
+<h2 id="beginner-pattern-drills-you-can-do-in-this-repo">6.26 Beginner pattern drills you can do in this repo</h2>
+<p>These drills are small on purpose. Each one maps to a file you have now
+seen.</p>
+<p>Drill 1. Add a debug log in <code>ParserRegistry.resolve</code> that prints the
+winning parser’s class name. Run the python_toy generate. Confirm
+<code>PythonParser</code> wins for <code>ops.py</code>. You just observed Strategy plus
+Registry.</p>
+<p>Drill 2. Temporarily raise in <code>PythonParser._parse_source</code> for
+<code>__init__.py</code> only. Run generate with skip flags. Confirm the job still
+finishes and <code>ops.py</code> symbols remain. You just observed Template Method’s
+soft-failure policy. Revert the raise.</p>
+<p>Drill 3. Point <code>create_app</code> at a container you built in a tiny script and
+POST <code>/generate</code> with <code>skip_llm</code> true. You just observed Factory plus
+Facade. <code>tests/test_api.py</code> is the finished version of this drill.</p>
+<p>Drill 4. Read <code>route_after_validate</code> and write on paper what happens when
+<code>write_attempts</code> is 0 versus 1 versus 2, with and without validation
+errors. Then read <code>validate_markdown</code> again. If your paper and the code
+disagree, believe the code and update your paper. That is the retry
+lesson.</p>
+<p>Drill 5. Count the tools in <code>DocumentationToolset.as_langchain_tools</code>.
+Write one sentence explaining why <code>write_page</code> goes through the emitter.
+If your sentence mentions “the model might invent paths,” you are in the
+right neighborhood.</p>
+<p>Do not start a fourth language until Drill 2 is comfortable. Extensibility
+without a feel for soft failure produces parsers that abort jobs.</p>
+<h2 id="pattern-names-versus-file-names">6.27 Pattern names versus file names</h2>
+<p>Here is a compact map you can photocopy onto a whiteboard. The left column
+is the pattern. The right column is the file (or files) in this
+repository.</p>
+<ul>
+<li>Strategy: <code>core/ports/parser.py</code>, <code>infrastructure/parsing/*_parser.py</code></li>
+<li>Template Method: <code>infrastructure/parsing/base.py</code></li>
+<li>Factory: <code>infrastructure/llm/provider_factory.py</code>,
+<code>ParserRegistry.with_defaults</code>, <code>api/app.py</code> <code>create_app</code></li>
+<li>Adapter: <code>openai_compatible.py</code>, <code>mdweb/cli_adapter.py</code>,
+<code>scanning/project_scanner.py</code>, language parsers</li>
+<li>Facade: <code>documentation_orchestrator.py</code>, <code>doc_writer.py</code></li>
+<li>Builder: <code>page_planner.py</code>, <code>markdown/site_builder.py</code></li>
+<li>Registry: <code>parser_registry.py</code></li>
+<li>Dependency injection: <code>composition/container.py</code></li>
+<li>Pipeline / graph: <code>application/pipeline/graph.py</code>, <code>nodes.py</code>, <code>state.py</code></li>
+</ul>
+<p>If you cannot remember a definition, open the file. The definition that
+matters is the one this codebase actually implemented.</p>
+<h2 id="common-misreadings-of-this-architecture">6.28 Common misreadings of this architecture</h2>
+<p>Misreading 1: “LangGraph is the agent.” LangGraph is the documentation
+procedure. The optional agent is inside the write node.</p>
+<p>Misreading 2: “DeepAgents scans the repo.” DeepAgents receives tools over
+an already-built <code>ApiModel</code> and <code>PagePlan</code>. Scanning already happened.</p>
+<p>Misreading 3: “The orchestrator is a God object.” It stores ports and runs
+one method. It does not parse C++. It does not format parameter tables. It
+does not invoke MDWeb. Nodes and adapters do those jobs.</p>
+<p>Misreading 4: “Factory plus Adapter plus Facade means three layers of
+useless wrapping.” Each wrapping has a different reason. Factory selects.
+Adapter translates a mechanism. Facade hides a cluster. If you collapse
+them into one class, you will re-split them the first time you add a
+second LLM host.</p>
+<p>Misreading 5: “Retry means the graph loops until the site is perfect.”
+Read <code>route_after_validate</code>. After a normal write, looping is off. Repair
+happens inside validate, once, subject to <code>max_write_retries</code>.</p>
+<p>Misreading 6: “Ports are for testing only.” Tests benefit, but the product
+reason is replaceability: MDWeb, llama.cpp, and language families change
+faster than <code>ApiModel</code>.</p>
+<h2 id="designing-your-own-agent-with-this-catalog">6.29 Designing your own agent with this catalog</h2>
+<p>If you are not documenting APIs — say you are writing a local-first
+changelog agent — you can still copy the catalog.</p>
+<p>Write ports for the capabilities you will replace: source of truth,
+planner, emitter, validator, optional model, optional publisher.</p>
+<p>Write a composition root that constructs adapters from settings.</p>
+<p>Write a facade that takes a request and returns a result.</p>
+<p>Write a graph or even a list of named functions for the procedure.</p>
+<p>Put any tool-using loop inside one stage, behind a writer-like facade,
+after a deterministic baseline.</p>
+<p>Keep core free of sockets.</p>
+<p>Add Strategy when the second extractor exists, not before.</p>
+<p>That paragraph is the whole architecture course this chapter is trying to
+leave you with. The LightDocBot files are a worked example, not a tax you
+must pay to use LangGraph.</p>
+<h2 id="what-to-read-next-in-the-source-tree">6.30 What to read next in the source tree</h2>
+<p>Read in this order if you want the catalog to stick:</p>
+<ol>
+<li><code>core/ports/*.py</code> — the vocabulary.</li>
+<li><code>composition/container.py</code> — the wiring map.</li>
+<li><code>documentation_orchestrator.py</code> — the job facade.</li>
+<li><code>application/pipeline/graph.py</code> then <code>nodes.py</code> then <code>state.py</code>.</li>
+<li><code>doc_writer.py</code> then <code>compact_writer.py</code> then <code>tools.py</code>.</li>
+<li><code>parser_registry.py</code> and <code>base.py</code> as a preview of Chapter 7.</li>
+</ol>
+<p>Skip HTML and FastAPI until those six stops make sense. Delivery
+mechanisms are rim concerns. Patterns live inward of the rim.</p>
+<h2 id="chapter-close">6.31 Chapter close</h2>
+<p>You now have a pattern catalog that maps to real files, an orchestrator
+that is actually a facade, a collaboration story that forbids the edges
+that ruin agent codebases, two writer loops behind one verb, a retry
+policy that is easy to misread, and an extensibility playbook that starts
+from seams rather than from prompts.</p>
+<p>Chapter 7 opens the parser seam in detail. That is where most of the
+agent’s honesty is either won or quietly surrendered. If this chapter
+taught you to keep planners ignorant of language syntax, the next chapter
+teaches the syntax workers how to stay replaceable without lying about
+what they can see.
+)</p>
+</div>
+          <footer class="doc-footer">
+            <p>Generated by MDWeb for LightDocBot ebook</p>
+          </footer>
+        </article>
+
+        
+                <aside class="toc" aria-label="On this page">
+                  <p class="toc-title">On this page</p>
+                  <ul>
+                    
+                        <li class="toc-h1">
+                          <a href="#chapter-6-architecture-patterns-and-agent-orchestration">Chapter 6 — Architecture Patterns and Agent Orchestration</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#61-what-a-pattern-is-in-beginner-language">6.1 What a pattern is, in beginner language</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#62-a-pattern-catalog-mapped-to-files">6.2 A pattern catalog mapped to files</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#63-ports-as-the-product-catalog">6.3 Ports as the product catalog</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#64-strategy-primer-three-parsers-one-shape">6.4 Strategy primer: three parsers, one shape</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#65-template-method-primer-shared-parse-ceremony">6.5 Template Method primer: shared parse ceremony</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#66-factory-primer-construction-is-a-separate-skill">6.6 Factory primer: construction is a separate skill</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#67-adapter-primer-making-the-outside-world-look-like-a-port">6.7 Adapter primer: making the outside world look like a port</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#68-facade-primer-one-verb-for-many-collaborators">6.8 Facade primer: one verb for many collaborators</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#69-builder-primer-assembling-a-site-in-steps">6.9 Builder primer: assembling a site in steps</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#610-registry-primer-ordered-lookup-not-plugin-magic">6.10 Registry primer: ordered lookup, not plugin magic</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#611-dependency-injection-primer-visible-wiring">6.11 Dependency injection primer: visible wiring</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#612-pipeline-and-graph-primer-named-stages-instead-of-a-script">6.12 Pipeline and graph primer: named stages instead of a script</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#613-when-not-to-introduce-a-pattern">6.13 When not to introduce a pattern</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#614-the-orchestrator-as-facade-line-by-line">6.14 The orchestrator as facade, line by line</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#615-why-cli-and-api-both-stop-at">6.15 Why CLI and API both stop at </a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#616-collaboration-without-circular-dependencies">6.16 Collaboration without circular dependencies</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#617-nested-collaboration-procedure-outside-specialist-inside">6.17 Nested collaboration: procedure outside, specialist inside</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#618-compact-loops-and-deep-harnesses-behind-one-writer-facade">6.18 Compact loops and deep harnesses behind one writer facade</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#619-the-compact-writer-loop-in-orchestration-terms">6.19 The compact writer loop in orchestration terms</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#620-the-deep-writer-loop-in-orchestration-terms">6.20 The deep writer loop in orchestration terms</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#621-repair-as-a-second-verb-on-the-same-facade">6.21 Repair as a second verb on the same facade</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#622-state-retries-and-repair-policy">6.22 State, retries, and repair policy</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#623-how-turns-state-into-a-result">6.23 How  turns state into a result</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#624-extensibility-playbook">6.24 Extensibility playbook</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#new-language">New language</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#new-writer-mode">New writer mode</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#new-llm-host">New LLM host</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#new-http-field">New HTTP field</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#new-html-theme">New HTML theme</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#new-validation-rule">New validation rule</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#new-graph-node">New graph node</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#625-a-worked-collaboration-walk-on">6.25 A worked collaboration walk on </a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#626-beginner-pattern-drills-you-can-do-in-this-repo">6.26 Beginner pattern drills you can do in this repo</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#627-pattern-names-versus-file-names">6.27 Pattern names versus file names</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#628-common-misreadings-of-this-architecture">6.28 Common misreadings of this architecture</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#629-designing-your-own-agent-with-this-catalog">6.29 Designing your own agent with this catalog</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#630-what-to-read-next-in-the-source-tree">6.30 What to read next in the source tree</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#631-chapter-close">6.31 Chapter close</a>
+                        </li>
+                        
+                  </ul>
+                </aside>
+                
+      </main>
+    </div>
+  </div>
+  <script src="assets/vendor/mermaid.min.js"></script>
+  <script src="assets/vendor/highlight.min.js"></script>
+  <script src="assets/js/site.js"></script>
+</body>
+</html>

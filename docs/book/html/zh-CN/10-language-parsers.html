@@ -1,0 +1,1326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>语言解析器机制 · LightDocBot 设计电子书</title>
+  <meta name="description" content="Generated documentation site">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/vendor/atom-one-dark.min.css">
+</head>
+<body>
+  <div class="site">
+    <header class="topbar">
+      <button class="sidebar-toggle" id="sidebar-toggle" aria-label="Toggle navigation">☰</button>
+      <a href="index.html" class="brand">LightDocBot 设计电子书</a>
+      <div class="search-wrap">
+        <input type="search" id="search" placeholder="Search docs…" autocomplete="off">
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="sidebar" id="sidebar">
+        <nav class="nav" aria-label="Documentation">
+          <ul class="nav-list">
+            
+                        <li class="nav-item depth-0">
+                          
+                            <a href="index.html" class="nav-link">LightDocBot 设计电子书</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="00-front-matter.html" class="nav-link">前置内容</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="01-overview.html" class="nav-link">LightDocBot 概览</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="02-architecture.html" class="nav-link">高层架构</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="03-fastapi-pydantic.html" class="nav-link">FastAPI 与 Pydantic 教程</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="04-langchain-langgraph.html" class="nav-link">LangChain 与 LangGraph 教程</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="05-deepagents.html" class="nav-link">DeepAgents 教程</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="06-typer-cli.html" class="nav-link">Typer CLI 作为智能体入口</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="07-llamacpp-llm.html" class="nav-link">llama.cpp 与 OpenAI 兼容适配</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="08-mdweb-config.html" class="nav-link">MDWeb、Markdown 站点与安全配置</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="09-patterns-orchestration.html" class="nav-link">架构模式与组件编排</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0 is-active">
+                          
+                            <a href="10-language-parsers.html" class="nav-link">语言解析器机制</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="11-doc-generation.html" class="nav-link">API 文档如何生成</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="99-back-matter.html" class="nav-link">附录</a>
+                            
+                        </li>
+                        
+          </ul>
+        </nav>
+      </aside>
+
+      <main class="content">
+        <article class="doc">
+          <header class="doc-header">
+            <h1>语言解析器机制</h1>
+          </header>
+          <div class="doc-body"><h1 id="pythoncc">第 7 章 — 语言解析器机制（Python、C#、C++）</h1>
+<p>解析器是 LightDocBot 配得上自称“混合”的地方。
+图、写作者与 HTML 主题能打动演示观众。
+若符号清单错了，每一段流畅散文都变成负债。
+本章走读共享契约与三种语言策略。
+深度应足以让你实现第四种语言时不必猜测隐藏假设。</p>
+<p>请把这些文件开在旁边：
+<code>src/lightdocbot/core/ports/parser.py</code>、
+<code>src/lightdocbot/infrastructure/parsing/base.py</code>、
+<code>parser_registry.py</code>、
+<code>python_parser.py</code>、
+<code>csharp_parser.py</code>、
+<code>cpp_parser.py</code>、
+<code>application/services/api_model_builder.py</code>、
+<code>infrastructure/scanning/project_scanner.py</code>、
+<code>samples/python_toy/calculator/ops.py</code>、
+<code>samples/csharp_toy/Calculator.cs</code>、
+<code>samples/cpp_toy/include/calculator.hpp</code>、
+<code>tests/test_parsers.py</code>、
+<code>tests/test_scanner.py</code>。</p>
+<p>例子全部来自它们。
+不引用网上的语法大全。
+三种解析器都是实用取向。
+边界会说清楚。
+说清楚，用户才原谅；装全能，用户才愤怒。</p>
+<h2 id="section">7.1 统一契约：两个问题</h2>
+<p><code>ILanguageParser</code> 只问两件事。
+这个解析器能否处理给定路径？
+该文件声明了哪些模块？</p>
+<pre><code class="language-python">class ILanguageParser(ABC):
+def language(self) -&gt; Language: ...
+def can_parse(self, path: Path) -&gt; bool: ...
+def parse_file(self, path: Path, source: str) -&gt; list[ApiModule]: ...
+</code></pre>
+<p><code>language</code> 是枚举：python、csharp、cpp。
+<code>can_parse</code> 通常看后缀。
+<code>parse_file</code> 接收路径与已经读好的文本，返回零个或多个 <code>ApiModule</code>。
+返回列表而不是单个模块，是因为一份文件理论上可贡献多个命名空间。
+当前三种实现都返回恰好一个模块包装。
+列表形状为将来留了门。</p>
+<p><code>IParserRegistry</code> 问三件事：注册、解析、列出全部。
+应用服务 <code>ApiModelBuilder</code> 只依赖这两个端口。
+它不 import <code>PythonParser</code>。
+第 6 章的策略在这里落地成类型。</p>
+<p><code>ApiModule</code> 的字段是跨语言公约。
+<code>name</code> 短名。
+<code>qualified_name</code> 点号或 <code>::</code> 连接的长名。
+<code>language</code> 枚举。
+<code>doc</code> 可选文档字符串。
+<code>source_path</code> 来源。
+<code>types</code> 与 <code>functions</code> 两张表。
+C# 样本的自由函数实际被收成静态类型上的方法，模块级 <code>functions</code> 为空。
+C++ 头文件则既有类型又有自由函数 <code>add</code>、<code>divide</code>。
+Python 两者都有。
+公约允许空列表。
+不允许换一套完全不同的嵌套 JSON。</p>
+<h2 id="section-1">7.2 模板方法：门闩、委托、软失败</h2>
+<p><code>BaseLanguageParser</code> 构造时收下扩展名集合并转小写。
+<code>can_parse</code> 比较 <code>path.suffix.lower()</code>。
+<code>parse_file</code> 包住 <code>_parse_source</code>：</p>
+<pre><code class="language-python">def parse_file(self, path: Path, source: str) -&gt; list[ApiModule]:
+try:
+    return self._parse_source(path, source)
+except Exception:
+    logger.exception(&quot;Failed to parse %s with %s&quot;, path, type(self).__name__)
+    return []
+</code></pre>
+<p>语法错误、正则意外、<code>ast.parse</code> 失败，都变成空贡献加一段 exception 日志。
+任务继续。
+这不是无视质量。
+这是拒绝让一个坏文件否决整棵树的文档。
+打开 <code>-v</code> 才能看见这些失败。
+统计软失败次数是第 6 章的练习，当前结果对象没有单独计数。</p>
+<p>子类禁止重写 <code>parse_file</code> 除非有极强理由。
+变化应发生在 <code>_parse_source</code>。
+共享错误策略是模板的全部意义。
+三种解析器因此把复杂度预算花在语言现实上，而不是各自发明 I/O 仪式。
+它们甚至不读磁盘。
+文本由构建器读入。
+解析器可以纯函数地测试。</p>
+<h2 id="section-2">7.3 注册表：顺序即策略</h2>
+<p><code>ParserRegistry.with_defaults</code> 按 Python、C#、C++ 顺序注册。
+<code>resolve</code> 返回第一个 <code>can_parse</code> 为真的解析器。
+扩展名几乎不重叠，顺序仍应刻意。
+<code>register</code> 追加到末尾。
+后注册的策略在重叠时不会赢，除非排在前面的都拒绝。
+把新语言插到列表前面是显式优先级，应写在 PR 说明里。</p>
+<p>没有解析器的文件在 debug 日志被跳过。
+<code>.md</code>、<code>.toml</code>、<code>.json</code> 不会让任务失败。
+扫描器已经按 <code>include_extensions</code> 过滤了一轮。
+注册表是第二道。
+两道一起，README 进不了 AST。</p>
+<p>第一天不要做插件发现。
+显式列表可审计。
+读取私有源码的工具，必须能讲清环境里到底有哪些解析器。
+<code>all_parsers</code> 返回副本，调用方修改列表不会捣毁注册表。
+小细节，测试友好。</p>
+<h2 id="sourcefile">7.4 扫描器如何把树变成 SourceFile</h2>
+<p>解析之前是盘点。
+<code>ProjectScanner.scan</code> 要求根是目录，否则 <code>FileNotFoundError</code>。
+它 <code>rglob(&quot;*&quot;)</code> 走路。
+目录名落在 <code>exclude_dirs</code> 时记入 <code>skipped_dirs</code> 并 continue。
+文件若相对路径的中间部件落在排除集合，也会被跳过。
+这就是 <code>.venv/lib/ignored.py</code> 进不了结果的原因。
+<code>tests/test_scanner.py</code> 写了这个夹具。</p>
+<p>后缀必须在 include 集合里。
+集合在构造时规范化：没有点则补点，再 lower。
+然后用 <code>_EXTENSION_LANGUAGE</code> 映射到 <code>Language</code>。
+未知后缀即便被 include 也会因 UNKNOWN 被丢弃。
+当前映射覆盖 py、cs、h、hpp、hh、cpp、cc、cxx。
+注意 <code>.hh</code> 在解析器扩展里，默认扫描 include 列表在 YAML 里未必含 <code>.hh</code>。
+这是可对齐的缝。
+对齐之前，<code>.hh</code> 文件可能根本到不了 C++ 解析器。</p>
+<p><code>SourceFile</code> 记录绝对路径、正斜杠相对路径、语言、字节大小。
+列表按相对路径排序。
+语言集合排序后放进 <code>ProjectScanResult</code>。
+稳定排序让测试与输出不因文件系统遍历顺序而闪烁。
+请保持排序。
+闪烁会让页面 order 以外的东西也看起来随机。</p>
+<p><code>test_scan_python_toy</code> 断言至少两个文件、含 PYTHON、存在 <code>ops.py</code>。
+<code>calculator/__init__.py</code> 与 <code>ops.py</code> 都会被扫到。
+<code>__init__.py</code> 几乎没有类，解析后模块仍会存在。
+构建器稍后按限定名合并。
+空模块可以合并进有类的模块，或并排存在，取决于限定名启发式。
+下一节会看到 Python 如何从路径推导模块名。</p>
+<h2 id="python-ast">7.5 Python：用标准库 ast，不要用正则</h2>
+<p><code>PythonParser</code> 只认 <code>.py</code>。
+<code>_parse_source</code> 第一句是 <code>ast.parse(source, filename=str(path))</code>。
+语法不合法就进模板的 except。
+合法则遍历 <code>tree.body</code> 的顶层节点。
+<code>ClassDef</code> 进 <code>_parse_class</code>。
+<code>FunctionDef</code> 与 <code>AsyncFunctionDef</code> 进 <code>_parse_function</code>，kind 为 FUNCTION。
+嵌套类、函数内函数默认不作为独立顶层 API 收割。
+这是公共表面的实用定义：模块顶层。
+装饰器工厂里的内部类不会出现。
+文档因此偏向“import 之后能看见的名字”。</p>
+<p>模块文档字符串用 <code>ast.get_docstring(tree)</code>。
+<code>ops.py</code> 的模块 doc 是 “Arithmetic helpers for the Python toy sample.”
+它会进入 <code>ApiModule.doc</code>，再进入确定性 Markdown 模块页。
+没有 docstring 则为 None，发射器跳过那段散文。
+模型可以补摘要，不得补假函数。</p>
+<h2 id="ops.py-python">7.6 从 ops.py 手工走一遍 Python 抽取</h2>
+<p>打开 <code>samples/python_toy/calculator/ops.py</code>。
+顶层函数 <code>add(left: float, right: float) -&gt; float</code>。
+<code>_params_from_args</code> 会跳过 <code>self</code> 与 <code>cls</code>，这里没有它们。
+两个参数都有注解，没有默认值，<code>is_optional</code> 为假。
+<code>ast.unparse</code> 把注解变成 <code>&quot;float&quot;</code>。
+签名字符串建成 <code>def add(left: float, right: float) -&gt; float</code>。
+文档字符串 “Return the sum of two numbers.” 进入 <code>doc</code>。
+<code>line_number</code> 来自 AST。
+<code>source_path</code> 是文件路径字符串。
+<code>visibility</code> 由 <code>_visibility(&quot;add&quot;)</code> 得到 <code>public</code>。</p>
+<p><code>divide</code> 类似，文档更长，含 Raises 段。
+解析器不把 Raises 解析成结构化异常表。
+整段 docstring 原样保留。
+发射器整段打印。
+这是诚实：我们抽取注释文本，不假装理解 reST 字段。</p>
+<p><code>Calculator</code> 是 <code>ClassDef</code>。
+基类列表为空。
+文档字符串说明它跟踪 last result。
+类体里的 <code>__init__</code> 被识别为 CONSTRUCTOR，因为名字等于 <code>__init__</code>。
+参数 <code>initial: float = 0.0</code>：有默认值，<code>is_optional</code> 为真，<code>default_value</code> 为 <code>&quot;0.0&quot;</code>。
+<code>self</code> 被跳过。
+签名不含 self：<code>def __init__(initial: float = 0.0) -&gt; None</code>。
+这是给文档看的形状，不是可粘贴回类体的原句。</p>
+<p><code>value</code> 带 <code>@property</code>。
+解析器看 <code>decorator_list</code> 里是否有名为 <code>property</code> 的 Name，或 attr 为 <code>getter</code> 的 Attribute。
+命中则不进 methods，而进 properties。
+<code>is_readonly=True</code>。
+类型来自返回注解 <code>float</code>。
+文档 “Current accumulator value.” 保留。</p>
+<p><code>add</code> 方法不是 property，也不是 staticmethod。
+它进 methods，kind METHOD。
+<code>reset</code> 同样。
+实例赋值 <code>self._value</code> 不会变成字段，因为解析器只看类体顶层的 <code>AnnAssign</code> 与 <code>Assign</code>。
+<code>self._value</code> 在 <code>__init__</code> 里面，当前实现不深入方法体找实例字段。
+于是 <code>Calculator</code> 的 properties 主要是 <code>value</code> 这个 property，而不是 <code>_value</code> 字段。
+<code>tests/test_parsers.py</code> 断言 props 含 <code>value</code>，不要求 <code>_value</code>。
+测试即规范：公开属性要在，私有实现细节可以不在。</p>
+<p><code>@staticmethod</code> 会把 <code>is_static</code> 设真。
+样本没有静态方法。
+<code>async def</code> 会设 <code>is_async</code>。
+样本也没有。
+这些分支仍应保留，因为真实仓库会用到。
+测试可以补一个迷你字符串夹具，不必放进 samples。</p>
+<h2 id="python">7.7 Python 可见性与模块名启发式</h2>
+<p><code>_visibility</code>：双下划线开头且不以双下划线结尾视为 private；
+单下划线开头视为 protected；其余 public。
+这是文档意义上的习惯，不是解释器强制。
+<code>__init__</code> 以双下划线开头也以双下划线结尾，因此是 public。
+<code>_value</code> 若被收成字段会是 protected。
+不要把这套规则当成安全模型。
+它只影响参考手册里怎么标注。</p>
+<p><code>_module_name</code> 从路径部件推导。
+去掉后缀。
+若第一段是 <code>/</code> 则丢掉（绝对路径根）。
+若部件含 <code>samples</code>，从 samples 之后截取。
+因此 <code>.../samples/python_toy/calculator/ops.py</code> 变成 <code>python_toy.calculator.ops</code>。
+若最后一段是 <code>__init__</code>，丢掉，包根更像包名。
+<code>samples/python_toy/calculator/__init__.py</code> 变成 <code>python_toy.calculator</code>。</p>
+<p>这些启发式为玩具样本与测试提供稳定名字。
+扫描任意大树时，限定名可能仍带多余前缀。
+链接能工作，因为规划器与发射器用同一限定名做 slug。
+看起来可能不像 Python 的 import 路径。
+若你要真正的包名，需要以含 <code>__init__.py</code> 的树去猜根，或接受配置里的 <code>package_root</code>。
+当前没有该配置。
+说出边界，比假装 <code>import python_toy.calculator.ops</code> 总是合法更重要。
+样本碰巧能 import，是因为玩具布局简单。
+不是解析器实现了包系统。</p>
+<h2 id="python-1">7.8 Python 参数表的边角</h2>
+<p>位置仅参数与普通位置参数拼在一起处理。
+默认值列表右对齐：<code>default_offset = len(positional) - len(defaults)</code>。
+这是 AST 的经典布局。
+<code>*args</code> 变成名字带星号的参数，可选。
+仅关键字参数与 <code>kw_defaults</code> 对齐，<code>None</code> 默认表示必填仅关键字。
+<code>**kwargs</code> 带双星号。
+<code>unparse</code> 失败时默认值写成 <code>&quot;...&quot;</code>，避免整函数失败。
+注解失败则类型为 None。</p>
+<p>签名重建用参数的 name、类型、默认值拼接，再加 <code>async def</code> 或 <code>def</code> 与返回箭头。
+它不是 <code>ast.unparse</code> 整个函数。
+因此装饰器不会出现在签名字符串里。
+property 已经分流，不会以 <code>def value</code> 出现在 Members。
+这是可读性选择。</p>
+<p>类体里的 <code>AnnAssign</code> 变成 FIELD 属性。
+普通 <code>Assign</code> 对每个 Name 目标收一个无类型字段。
+多元赋值、元组解包不处理。
+够用，且不会把 <code>x = y = 1</code> 搞成奇怪 API。
+过全的字段收割会让文档充满实现噪音。
+公共表面优先。</p>
+<h2 id="c-roslyn">7.9 C#：不托管 Roslyn 的结构扫描</h2>
+<p><code>csharp_parser.py</code> 开篇注释写明：教程友好，识别常见公共 API 形状，不嵌入完整 C# 语法。
+这是设计赌注。
+赌注允许日后换成 Roslyn 适配器，而不改 <code>ApiModel</code>。
+今天的实现是正则加花括号匹配。</p>
+<p>流程：
+<code>_strip_comments_keep_docs</code> 去掉块注释、处理 <code>//</code>，同时把 <code>///</code> XML 文档按行号存进字典。
+<code>_NAMESPACE_RE</code> 找 <code>namespace LightDocBot.Samples.CSharp</code>。
+找不到则用文件 stem。
+<code>_TYPE_RE</code> 找 class/interface/struct/enum。
+对每个类型找 <code>{</code>，再用 <code>_find_matching_brace</code> 切出类体。
+类体交给 <code>_parse_members</code> 与 <code>_parse_properties</code>。</p>
+<p>打开 <code>samples/csharp_toy/Calculator.cs</code>。
+命名空间是 <code>LightDocBot.Samples.CSharp</code>。
+两个类型：<code>MathOps</code> 静态类，<code>Calculator</code> 普通类。
+测试断言两者都在，<code>MathOps</code> 的 kind 是 CLASS，方法含 <code>Add</code> 与 <code>Divide</code>。
+XML <code>&lt;summary&gt;</code> 会进入 <code>doc</code>。
+解析器把 summary 标签尽量剥掉，留下正文。</p>
+<p><code>MathOps.Add</code> 匹配 <code>_METHOD_RE</code>。
+可见性 public，mods 含 static，返回 <code>int</code>，名字 <code>Add</code>，参数两个 int。
+<code>_parse_params</code> 按逗号切开，最后一个 token 当名字，前面当类型。
+<code>this</code>、<code>ref</code>、<code>out</code> 被粗糙替换掉。
+默认值在 <code>=</code> 右侧。
+签名字符串拼成返回类型、名字与参数类型加名字。</p>
+<p>构造函数用 <code>_CTOR_RE</code>，要求名字等于类型名。
+<code>Calculator(double initial = 0.0)</code> 会进 CONSTRUCTOR。
+方法正则会跳过名字等于类型名的匹配，避免把构造函数再当方法收一次。
+属性正则找 <code>{ get; }</code> 或 <code>{ get; set; }</code> 形状。
+<code>public double Value =&gt; _value;</code> 是表达式体属性，当前 <code>_PROP_RE</code> 要求花括号 accessors。
+因此 <code>Value</code> 可能进不了 properties。
+这是边界。
+测试没有断言 C# 的 <code>Value</code> 属性一定存在。
+Python 测试断言了 <code>value</code>。
+不对称是诚实：表达式体属性是扫描器尚未覆盖的形状。
+若你的仓库大量使用 <code>=&gt;</code> 属性，应先扩展正则或换成 Roslyn。
+不要假装已经覆盖。</p>
+<h2 id="c">7.10 C# 注释剥离如何保住文档行号</h2>
+<p>块注释用 <code>/* */</code> 扫描，跨行时用 <code>in_block</code> 状态机，被去掉的行用空行占位，尽量保持行号。
+<code>///</code> 行累积进 <code>pending</code>，在下一个非空代码行把 pending 写入 <code>docs[line]</code>。
+因此 summary 挂在声明行上。
+普通 <code>//</code> 在不处于字符串时截断到行尾。
+字符串切换靠未转义双引号的粗糙状态。
+原始字符串、插值、字符里的引号可以骗过它。
+教学样本没有这些花样。
+真实企业代码可能会。
+失败时模板返回空模块，而不是静默错挂文档到错误方法。
+错挂比空更危险。
+空至少让你去看日志。
+错挂让手册撒谎。</p>
+<p>方法正则会把 <code>if (</code> <code>for (</code> 当成方法吗？
+代码显式跳过返回类型为 <code>if</code>、<code>for</code>、<code>while</code>、<code>switch</code>、<code>using</code>、<code>catch</code> 的匹配。
+这是正则解析的创可贴。
+创可贴该留着，并配注释。
+完整文法才是摘掉创可贴的方式。
+在那之前，测试应包含一个带 if 的方法体，确保不冒出名为循环的假方法。
+样本的方法体很短，但仍有 <code>if (denominator == 0)</code>。
+测试通过，说明创可贴在样本上够用。</p>
+<h2 id="c-1">7.11 C++：头文件才是发布表面</h2>
+<p><code>CppParser</code> 认 <code>.h .hpp .hh .cpp .cc .cxx</code>。
+注释写明聚焦头文件与简单 class/function 形状。
+<code>samples/cpp_toy/include/calculator.hpp</code> 是主规范。
+<code>src/calculator.cpp</code> 也会被扫描，若扩展名在 include 列表里。
+<code>.cpp</code> 在 default.yaml 中。
+于是自由函数可能在头与源各出现一次。
+构建器按语言加限定名合并模块，函数列表是 extend，不去重。
+重叠声明会让 <code>add</code> 出现两次。
+这是已知保守行为。
+优先文档化头文件表面。
+若要去重，用名字加签名当键，并测试“头加源”夹具。
+现在没有去重，是为了不静默删掉重载。
+重载与重复声明在扫描器眼里长得很像。
+保守留下，比错误删除好。
+页面会吵一点。
+吵可以修。
+删错修不回。</p>
+<p><code>_detect_namespace</code> 找所有 <code>namespace X {</code>，用 <code>::</code> 连接。
+<code>lightdocbot::samples</code> 变成限定前缀。
+<code>Calculator</code> 的 qualified_name 是 <code>lightdocbot::samples::Calculator</code>。
+自由函数挂在模块 <code>lightdocbot::samples</code> 上。
+测试断言自由函数含 <code>add</code> 与 <code>divide</code>，类型含 <code>Calculator</code>，方法含 <code>add</code> 与 <code>reset</code>。</p>
+<p><code>_CLASS_RE</code> 允许可选 <code>template&lt;...&gt;</code>，然后 class 或 struct 名字与基类。
+花括号匹配切类体。
+类范围记下来，自由函数搜索时跳过类范围内的匹配，避免把方法再当自由函数。
+这是 C++ 解析器相对 C# 多出来的一步。
+C# 方法本就在类体里搜。
+C++ 还要在文件级搜自由函数。</p>
+<h2 id="c-2">7.12 C++ 可见性标签与字段</h2>
+<p>类体默认可见性：class 为 private。
+代码把每一行改写成 <code>public||原行</code> 这种注解，遇到 <code>public:</code> 标签就切换。
+然后在注解后的文本上跑函数正则与字段正则。
+方法拿到标签上的 vis。
+字段正则要求 <code>vis|| type name;</code> 形状。
+<code>value_</code> 在 private 段，应被收成 private 字段。
+<code>value()</code> 是方法。
+<code>explicit Calculator(double initial = 0.0);</code> 是构造，名字等于类型名，kind CONSTRUCTOR。
+析构 <code>~Calculator</code> 若存在会当 METHOD。
+样本没有析构。</p>
+<p>文档收集认 <code>///</code>、<code>//!</code>、<code>*</code> 续行、<code>/**</code> 开头。
+行号在剥离块注释时靠保留换行对齐。
+<code>/// Adds two floating point numbers.</code> 应挂到 <code>add</code> 声明。
+测试没断言 docstring 文本，只断言名字。
+你可以补断言，把样本变成更硬的规范。
+硬规范让未来重构正则时知道什么不能丢。</p>
+<p>参数解析把 <code>*</code> <code>&amp;</code> <code>&amp;&amp;</code> 拆开再拼回类型。
+<code>void</code> 参数当作无参。
+默认值在 <code>=</code> 右侧。
+复杂默认如构造函数调用会切坏。
+简单 <code>= 0.0</code> 没问题。
+模板与宏超出野心。
+说出这句话，放进操作者文档。
+用户原谅实用解析器。
+不原谅打扮成 clang 的正则。</p>
+<h2 id="apimodelbuilder">7.13 ApiModelBuilder：读盘、解析、合并</h2>
+<p>构建器遍历 <code>scan.files</code>。
+<code>resolve</code> 不到解析器则 debug 跳过。
+<code>Path.read_text(encoding=&quot;utf-8&quot;)</code> 失败则 warning 跳过。
+<code>parse_file</code> 得到模块列表，extend 进总表。
+然后 <code>_merge_modules</code>。</p>
+<p>合并键是 <code>(language.value, qualified_name)</code>。
+第一次见到则深拷贝放入字典。
+再见到则 <code>types.extend</code>、<code>functions.extend</code>。
+模块 doc：已有则保留，空则用后来的非空 doc。
+最后按语言与限定名排序。</p>
+<p>不去重类型名。
+同一模块两次贡献两个 <code>Calculator</code> 会并排出现。
+规划器会为每个 <code>ApiType</code> 建一页，可能产生同名路径冲突。
+<code>relative_path</code> 用 <code>api_type.name</code> 而不是完整限定名当文件名。
+同目录下两个 <code>Calculator.md</code> 会互相覆盖。
+这是合并保守与路径短名之间的张力。
+玩具样本每种语言一个 Calculator，路径按语言目录分开，不冲突。
+混合语言测试把 py 与 cs 放一起，页面在 <code>python/</code> 与 <code>csharp/</code> 下。
+同语言重复类型才是危险。
+扩展去重时，决定是按 <code>qualified_name</code> 覆盖还是按 name 报错。
+报错更安全。
+覆盖更安静。
+安静可能丢 API。
+教学项目里我建议报错或至少 warning。
+当前代码两者都不做。
+边界写在这里，避免你以为已经安全。</p>
+<p>项目名来自请求或 <code>scan.root.name</code>。
+空扫描得到空模块列表，语言列表也可能空。
+规划器仍会产出几乎只有根索引的站点。
+不崩溃。
+空站点能校验通过与否取决于是否仍有 index 页且发射器写出了它。
+规划器总是先写 index。
+空项目仍有一页。
+这是温和行为。</p>
+<h2 id="section-3">7.14 三种样本作为活规范</h2>
+<p>Python 玩具教：自由函数、类、构造、property、docstring、类型注解、默认参数、除零文档。
+C# 玩具教：命名空间、静态类、实例类、XML summary、异常注释、表达式体属性这一缺口。
+C++ 玩具教：命名空间、头文件声明、自由函数、explicit 构造、const 方法、private 字段、<code>::</code> 限定名。</p>
+<p><code>tests/conftest.py</code> 用仓库根下的 <code>samples/</code> 暴露三个 fixture。
+解析器测试读真实文件，不在测试里复制一份快照字符串。
+样本改了，测试会变。
+这是优点：样本与规范同步。
+也是约束：不要为了玩把样本改成宏地狱，否则教程崩。
+新语言当天加 <code>samples/&lt;lang&gt;_toy</code>。
+没有夹具的解析器会变成只在作者笔记本上管用的传说。</p>
+<p><code>__init__.py</code> 再导出 <code>Calculator, add, divide</code>。
+解析器会把这些当成……什么？
+赋值还是导入？
+顶层 <code>from calculator.ops import ...</code> 不是 ClassDef 也不是 FunctionDef，当前循环忽略它。
+<code>__all__</code> 赋值可能变成名为 <code>__all__</code> 的字段，若走 Assign 分支——但那是模块级循环，模块级只看 Class 与 Function，不看 Assign。
+于是 <code>__all__</code> 不进入 API 模型。
+很好。
+实现细节留在源码，不进参考。</p>
+<h2 id="section-4">7.15 精度边界，请大声说</h2>
+<p>这些解析器盘点结构。
+它们不证明两个签名语义等价。
+不展开宏。
+不以编译器方式解析重载。
+不跟踪运行时注册的插件。
+不替代 mypy、Roslyn 分析器或 clang-tidy。
+不执行代码。
+不导入被扫描项目。
+扫描别人的仓库时，不运行其中的 <code>setup.py</code>。</p>
+<p>它们存在，是为了不让语言模型凭感觉发明方法列表。
+因此当模型服务宕机时，基线 Markdown 仍可有用。
+有用的程度等于抽取的程度。
+漏掉的表达式体属性不会出现在基线里。
+模型也不该发明它，因为事实块里没有。
+混合抽取的诚实链条：解析器漏 → 模型不应补造 → 文档缺那一项。
+缺比谎好。
+补全解析器才能补那一项。
+不要训练提示词“若你记得 C# 常见写法就加上”。
+那会把谎言放回链路。</p>
+<h2 id="section-5">7.16 与规划器、发射器的交接</h2>
+<p>限定名进入 <code>PlannedPage.module_qualified_name</code> 与 <code>type_qualified_name</code>。
+slug 把 <code>::</code> 变成点。
+C++ 页面路径里会出现点号而不是双冒号，避免文件系统别扭。
+发射器按限定名找回模块与类型。
+找不回则 “not found” 页。
+解析器改了限定名启发式，路径与查找一起变。
+测试 <code>--skip-llm</code> generate 能抓住这种漂移：校验器要文件存在，发射器要找得到符号。
+三者测试分开写，集成测试把三者绑在 <code>test_deterministic_markdown_validates</code>。
+改解析器后请跑：
+<code>pytest tests/test_parsers.py tests/test_markdown.py tests/test_orchestrator.py</code>。
+不要只跑自己最爱的那一个。</p>
+<h2 id="section-6">7.17 第四种语言时你会复制什么</h2>
+<p>复制 <code>BaseLanguageParser</code> 子类。
+扩展名集合。
+<code>language</code> 枚举要先加值，否则设置与扫描映射也对不上。
+<code>_EXTENSION_LANGUAGE</code> 与 YAML include 列表一起改。
+<code>with_defaults</code> 注册。
+样本树。
+测试断言两三个稳定符号。
+跑离线 generate。
+打开 <code>index.md</code> 看新语言链接。</p>
+<p>抽取算法选最老实的：有官方 AST 就用官方 AST。
+没有就结构扫描。
+不要第一天接完整编译器，除非团队已经有该工具链。
+编译器适配器是合法未来，端口已经等着。
+今天先让玩具绿。</p>
+<p>语言若以头/源分离为习惯，先定义去重规则再扫描 <code>.c</code> 文件。
+语言若以包为模块，先定义包根启发式。
+语言若文档在外部 XML，先定义 doc 从哪来。
+这些决定进解析器，不进提示词。
+提示词只看见 <code>ApiFunction.doc</code> 是否为空。</p>
+<h2 id="section-7">7.18 常见失败</h2>
+<p>扫描到 0 文件。
+根不对，或扩展名不在 include，或全在 exclude 目录下。
+先跑扫描测试思路：打印 <code>relative_path</code>。</p>
+<p>模块名为空或怪。
+Python 路径启发式截错。
+看是否从 <code>samples</code> 截取，大树没有 samples 段则带一长串目录。
+可接受或加 package_root。</p>
+<p>C# 方法失踪。
+可能是表达式体、可能是泛型约束把正则切坏、可能是预处理器。
+用最小复现文件加测试，不要在提示词里描述失踪方法。</p>
+<p>C++ 自由函数重复。
+头加源。
+去重或扫描设置去掉 <code>.cpp</code> 只留头。
+只留头对库来说常常更正确。</p>
+<p>中文注释导致解码错误。
+构建器按 UTF-8 读，失败跳过。
+转码源文件。
+不要在解析器里猜 gbk，除非你愿意把猜测写成设置并测试。</p>
+<p><code>ast.parse</code> 因未来语法失败。
+升级运行 LightDocBot 的 Python，或放弃那份文件。
+解析器跑在 LightDocBot 的解释器里，不是被扫描项目的解释器。
+这是重要边界。
+扫描 3.12 才有的语法，若 LightDocBot 跑在 3.11，可能解析失败。
+<code>pyproject.toml</code> 要求 <code>&gt;=3.11</code>。
+对齐团队版本。</p>
+<h2 id="section-8">7.19 练习</h2>
+<p>给 Python 解析器加一个测试：嵌套类不出现在 <code>module.types</code>。
+给 C# 加表达式体属性支持，或显式测试标记 xfail 并写明缺口。
+给 C++ 加“仅头文件”模式的设置，默认仍当前行为。
+把 <code>.hh</code> 加进 default.yaml include，或从 CppParser 去掉，直到两边一致。
+为合并器写重复类型警告。
+用字符串夹具测试 <code>_visibility</code> 的三个分支。
+不要为了练习去网上下载别人的语法分析器教程当正文。
+练习必须改本仓库。</p>
+<h2 id="section-9">7.20 初学者问题</h2>
+<p>问：为什么不直接 import 被扫描的 Python 包再 <code>inspect</code>？
+因为 import 会执行模块顶层代码，可能连接数据库、可能很慢、可能不安全。
+AST 是静态的。
+静态适合文档机器人。</p>
+<p>问：C# 能不能用 <code>pythonnet</code> 调 Roslyn？
+能，那是新适配器。
+端口已准备好。
+不要把 Roslyn 类型漏进 <code>ApiType</code>。</p>
+<p>问：C++ 要不要 libclang？
+同样：未来适配器。
+今天的正则是教学与中小头文件的折中。</p>
+<p>问：能解析 JS 吗？
+能，当你加上策略、枚举、扫描扩展、样本与测试。
+规划器不需要知道 JS 的 <code>export</code>。
+它只需要模块与类型。
+JS 的“类型”可能是 class 或 typedef。
+映射进 <code>SymbolKind</code>。
+不够就加枚举值。
+加枚举是核心变更，要克制。</p>
+<p>问：文档字符串必须 Google 风格吗？
+不必。
+解析器当纯文本。
+发射器当纯文本。
+风格检查不是本产品。</p>
+<h2 id="section-10">7.21 对照测试把规范读出声</h2>
+<p><code>test_python_parser_extracts_calculator</code>：
+一个模块，语言 PYTHON，函数名集合含 add 与 divide，类型含 Calculator，
+方法含 add 与 <strong>init</strong>，属性含 value。</p>
+<p><code>test_csharp_parser_extracts_types</code>：
+模块语言 CSHARP，类型含 Calculator 与 MathOps，MathOps 是 CLASS，方法含 Add 与 Divide。</p>
+<p><code>test_cpp_parser_extracts_header</code>：
+语言 CPP，自由函数 add 与 divide，类型 Calculator，方法 add 与 reset。</p>
+<p>三份测试就是三种策略的验收合同。
+改正则导致合同红，应先怀疑正则，再怀疑样本是否被误改。
+不要改测试去迁就更弱的抽取，除非你在缩小产品范围并写进章节边界。
+缩小范围是合法产品决定。
+偷偷缩小是回归。</p>
+<h2 id="section-11">7.22 解析器日志怎么读</h2>
+<p>成功扫描：<code>Scanned &lt;root&gt;: N files, languages=[...]</code>。
+无解析器：debug <code>No parser for ...</code>。
+读失败：warning <code>Could not read</code>。
+解析异常：exception <code>Failed to parse ... with PythonParser</code>。
+这些字符串是排障索引。
+CLI <code>-v</code> 打开 debug。
+INFO 仍能看见扫描摘要。
+若 N=0，停在扫描，不要调模型。
+若 N&gt;0 但模块数为 0，停在解析。
+若模块&gt;0 但某方法缺失，写最小文件复现，加测试。
+分层停机，和 CLI 章、LLM 章同一礼貌。</p>
+<h2 id="section-12">7.23 中途收束</h2>
+<p>契约是 <code>can_parse</code> 与 <code>parse_file → list[ApiModule]</code>。
+模板方法统一软失败。
+注册表按顺序选策略。
+扫描器按扩展名与排除目录盘点。
+Python 用 ast，最强。
+C# 用结构扫描，承认表达式体缺口。
+C++ 用头文件与可见性标签，承认宏与重复声明。
+构建器合并但不去重符号。
+样本与测试是活规范。
+漏掉优于撒谎。
+第四种语言走同一缝：枚举、扫描、子类、注册、样本、测试、离线 generate。</p>
+<p>第 8 章接过这些解析器产出的 <code>ApiModel</code>，
+在 <code>python_toy</code> 上跟随它穿过规划、基线发射、增强、校验与 HTML。
+解析器若已经把 <code>divide</code> 放进模型，生成章就没有资格把它弄丢。
+请带着 <code>ops.py</code> 的方法名单进入下一章。
+名单是地板。
+地板不该被散文掀开。</p>
+<hr />
+<h2 id="ops.py-apifunction">7.24 把 <code>ops.py</code> 映射到 <code>ApiFunction</code> 字段</h2>
+<p>打开 <code>samples/python_toy/calculator/ops.py</code> 的 <code>divide</code>。
+源码是：</p>
+<pre><code class="language-python">def divide(numerator: float, denominator: float) -&gt; float:
+&quot;&quot;&quot;Divide *numerator* by *denominator*.
+
+Raises:
+    ZeroDivisionError: If *denominator* is zero.
+&quot;&quot;&quot;
+if denominator == 0:
+    raise ZeroDivisionError(&quot;denominator must not be zero&quot;)
+return numerator / denominator
+</code></pre>
+<p>解析器应当交出接近这样的对象（限定名随扫描根变化，字段精神不变）：</p>
+<ul>
+<li><code>name</code> 为 <code>&quot;divide&quot;</code></li>
+<li><code>kind</code> 为 <code>SymbolKind.FUNCTION</code></li>
+<li>两个参数，名字分别是 <code>numerator</code> 与 <code>denominator</code>，类型都是 <code>float</code></li>
+<li><code>return_type</code> 为 <code>&quot;float&quot;</code></li>
+<li><code>doc</code> 含 <code>Raises:</code> 与 <code>ZeroDivisionError</code></li>
+<li><code>signature</code> 含参数注解与返回注解</li>
+<li><code>is_async</code> 为假</li>
+<li><code>visibility</code> 为 <code>&quot;public&quot;</code></li>
+<li><code>line_number</code> 指向 <code>def divide</code> 那一行</li>
+<li><code>source_path</code> 为文件路径字符串</li>
+</ul>
+<p>请在笔记本里打印一次真实对象。
+对照这份清单。
+缺字段时，先怀疑 <code>_parse_function</code> 与 <code>_params_from_args</code>，不要怀疑 MDWeb。
+生成章会把这些字段画进参数表。
+表上的名字必须是 <code>numerator</code>，不能是 <code>a</code>。</p>
+<p><code>Calculator.__init__</code> 还应当让你看见默认值 <code>0.0</code> 与 <code>is_optional=True</code>。
+<code>self</code> 必须被跳过。
+跳过失败时，参数表会多出一列毫无意义的 <code>self</code>。
+文档读者会以为调用时要传它。
+那是解析器事故，不是文笔事故。</p>
+<hr />
+<h2 id="python-property">7.25 Python 类体里的 property 与字段分道</h2>
+<p><code>_parse_class</code> 对类体节点分三路。</p>
+<p>一路是函数。
+带 <code>@property</code> 或 <code>.getter</code> 的进入 <code>properties</code>，<code>is_readonly=True</code>。
+<code>Calculator.value</code> 走这里。
+<code>__init__</code> 的 kind 是构造。
+其余是方法。
+<code>@staticmethod</code> 只影响 <code>is_static</code>。</p>
+<p>二路是带注解的赋值 <code>AnnAssign</code>。
+目标是简单名字时，成为 <code>SymbolKind.FIELD</code>。
+玩具样本的类体里没有这种节点。
+<code>self._value = initial</code> 在方法体内，不会被当成类字段。</p>
+<p>三路是普通 <code>Assign</code>。
+多个目标各自成为字段。
+同样只看类体顶层。</p>
+<p>基类列表对每个 <code>node.bases</code> 做 <code>ast.unparse</code>。
+失败则跳过那个基类，不让整个类失败。
+这与参数注解的礼貌一致：能展示多少展示多少，不要因为一个奇怪的下标表达式毁掉整页。</p>
+<p>嵌套 <code>ClassDef</code> 被忽略。
+这是精度边界，不是疏忽到需要隐瞒。
+测试练习里已经建议你锁定「嵌套类不出现在 <code>module.types</code>」。
+锁定缺口，缺口才不会在某次「顺便重构」里悄悄变成另一种行为。</p>
+<hr />
+<h2 id="c-3">7.26 C# 方法正则为什么要黑名单关键字</h2>
+<pre><code class="language-python">if ret in {&quot;if&quot;, &quot;for&quot;, &quot;while&quot;, &quot;switch&quot;, &quot;using&quot;, &quot;catch&quot;}:
+continue
+</code></pre>
+<p>结构扫描把「类型名 + 名字 + 括号」当成方法。
+<code>if (denominator == 0)</code> 看起来也很像。
+黑名单是谦虚。
+谦虚比把控制流收进 <code>MathOps</code> 的方法列表更安全。
+列表一旦收进 <code>if</code>，发射器会为它画签名，写作者会为它写散文，站点就会出现一个不存在的 API。</p>
+<p>构造正则要求名字与类型名相同，并且后面有 <code>{</code>。
+<code>Calculator(double initial = 0.0)</code> 应被收成构造。
+<code>MathOps</code> 没有实例构造，静态类上的方法走方法正则。
+<code>Add</code> 与 <code>Divide</code> 的 <code>is_static</code> 应来自 <code>mods</code> 里的 <code>static</code>。
+测试没有断言 static 标志。
+实验室里请打印。
+打印是比断言名单更细的理解。</p>
+<p>参数分割按逗号，再按最后一个 token 当名字。
+<code>double numerator</code> 得到类型 <code>double</code>、名字 <code>numerator</code>。
+<code>this Foo other</code> 会先去掉 <code>this </code>。
+<code>ref</code> 与 <code>out</code> 同样被去掉前缀。
+复杂的 <code>in</code> 参数、元组参数、可选参数的完整属性，扫描器不追求。
+玩具用不到。
+用到那天加测试再加能力。</p>
+<hr />
+<h2 id="c-4">7.27 C++ 自由函数搜索必须跳过类体</h2>
+<pre><code class="language-python">for match in _FUNC_RE.finditer(cleaned):
+start = match.start()
+if any(lo &lt;= start &lt;= hi for lo, hi in class_ranges):
+    continue
+</code></pre>
+<p>没有这道门，<code>Calculator::add</code> 会同时出现在类型方法里和模块自由函数里。
+站点会假装库导出了两个 <code>add</code>。
+一个是真的自由函数，一个是误收的成员。
+读者无法分辨。
+类范围记录发生在类匹配循环里，必须先于自由函数循环。
+顺序写在源码里，也写在这里。
+改顺序就是改产品。</p>
+<p>函数正则还会误咬 <code>if</code>、<code>for</code>、<code>return</code>。
+实现用返回类型是否以 <code>class</code>/<code>struct</code> 结尾、名字是否控制流关键字、返回类型是否 <code>return</code>/<code>else</code> 来过滤。
+过滤是启发式。
+启发式会漏也会误伤。
+误伤时用最小头文件复现，不要一上来就换 libclang。
+能用十行头文件说明的 bug，先写十行头文件。</p>
+<p>访问标签的内部形式 <code>public||</code> 只存在于类体重建文本。
+它不应泄漏到 <code>signature</code> 字符串里。
+实现会把这些前缀从返回类型里替换掉。
+若你在生成的 Markdown 里看见 <code>public||double</code>，那是回归。
+回归测试可以断言签名不含 <code>||</code>。</p>
+<hr />
+<h2 id="section-13">7.28 构建器读文件的政策</h2>
+<pre><code class="language-python">try:
+    text = Path(source_file.path).read_text(encoding=&quot;utf-8&quot;)
+except OSError as exc:
+    logger.warning(&quot;Could not read %s: %s&quot;, source_file.path, exc)
+    continue
+</code></pre>
+<p>只认 UTF-8。
+只捕获 <code>OSError</code>。
+<code>UnicodeDecodeError</code> 是 <code>ValueError</code> 的表亲，在许多 Python 版本里不是 <code>OSError</code>。
+因此编码失败可能不被这层接住，而由解析器的 <code>parse_file</code> 或更外层处理。
+这是一处值得在 fork 里收紧的缝：把 <code>UnicodeDecodeError</code> 一并变成 warning 并跳过。
+收紧之前，操作者文档应写：源文件请用 UTF-8。</p>
+<p>扫描器已经按扩展名过滤。
+构建器仍可能遇到注册表返回 <code>None</code> 的文件，若扫描 include 比解析器认领更宽。
+两边扩展名集合应对齐。
+<code>.hh</code> 是历史缝：解析器认，默认 YAML include 列表要你自己核对。
+核对是第 7.19 练习的一部分。
+不一致时，文件会在第二道门被 debug 跳过，看起来像「扫描到了却没文档」。
+打开 DEBUG 才能看见。</p>
+<p>合并之后的排序保证两次运行模块顺序相同。
+相同顺序让 Markdown diff 稳定。
+稳定 diff 让 CI 快照成为可能。
+构建器不做盘点之外的事，却已经在为发布卫生工作。
+排序不是化妆品。</p>
+<hr />
+<h2 id="all_import">7.29 解析包的 <code>__all__</code> 与谁该 import 谁</h2>
+<pre><code class="language-python"># 来自 src/lightdocbot/infrastructure/parsing/__init__.py
+__all__ = [&quot;CppParser&quot;, &quot;CSharpParser&quot;, &quot;ParserRegistry&quot;, &quot;PythonParser&quot;]
+</code></pre>
+<p>测试可以点名具体解析器。
+应用服务不应。
+<code>ApiModelBuilder</code> 只拿 <code>IParserRegistry</code>。
+组合根调用 <code>ParserRegistry.with_defaults()</code>。
+这三条 import 规则被打破时，通常是有人在节点里写了 <code>PythonParser().parse_file</code>「为了调试快一点」。
+调试快一点会变成永久分叉。
+分叉后，注册表里的第四种语言永远走不到那条调试路径。</p>
+<p>把规则写成评审口令：
+解析器文件之间可以互相当普通函数引用吗？
+当前三个策略文件互不 import。
+共享的只有基类与核心模型。
+C# 与 C++ 各自复制了花括号匹配。
+复制难看。
+难看比过早抽取「万能扫描工具箱」更安全。
+工具箱一旦出现，就会引诱人把语言差异藏进布尔参数。
+布尔参数是策略模式失败的气味。</p>
+<hr />
+<h2 id="section-14">7.30 实验室：三种玩具一次打印</h2>
+<p>把第 7.13 节那种 <code>show()</code> 函数对三棵树都跑一遍。
+你应能用手指着屏幕说：</p>
+<ul>
+<li>Python：自由函数两个，类型一个，属性 <code>value</code> 在类型上而不是模块上。</li>
+<li>C#：没有自由函数（扫描器把静态方法留在类型上），类型两个。</li>
+<li>C++：自由函数两个，类型一个，方法含 <code>add</code> 与 <code>reset</code>。</li>
+</ul>
+<p>说得出来，策略就还是策略。
+说成「三种语言应该抽出完全一样的名字」，你就把标识符风格当成了库存形状。
+库存形状是 <code>ApiModule</code>。
+标识符是源码的。
+文档必须保留源码身份。
+<code>Add</code> 不要被改写成 <code>add</code> 去「统一体验」。
+统一是读者的工作，不是解析器的工作。</p>
+<p>若 C# 打印里没有 <code>Value</code>，不要立刻改测试去删属性断言——测试本来就没锁它。
+把它写进你的缺口笔记。
+缺口笔记比假装支持更像工程。</p>
+<p>读完这些对照，再进入第 8 章。
+第 8 章假设你已经相信 <code>divide</code> 在模型里。
+不相信就不要生成。
+生成只会把怀疑变成一整站的漂亮谣言。</p>
+<h2 id="section-15">7.31 把扫描排除再用一次人话解释</h2>
+<p><code>exclude_dirs</code> 匹配的是路径部件的名字，不是完整相对路径。
+名为 <code>obj</code> 的目录，无论嵌在哪一层，其中的 <code>.cs</code> 都不会进入 <code>files</code>。
+名为 <code>objective</code> 的目录不会被这条规则误伤，因为比较的是整个部件等于 <code>obj</code>。
+名为 <code>build</code> 的包则会误伤。
+默认名单偏向常见工具输出，不是语言学。</p>
+<p><code>skipped_dirs</code> 只在 <code>path.is_dir()</code> 且名字命中时追加相对路径。
+它是给日志与将来 UI 看的。
+当前 CLI 表格不展示跳过目录。
+排障时要看日志或在测试里断言。
+<code>test_scan_excludes_venv</code> 断言 file_count 为 1，相对路径为 <code>keep.py</code>。
+请再写一个嵌套排除测试：<code>src/bin/foo.cs</code> 应被跳过。
+嵌套是生产仓库更真实的样子。</p>
+<p><code>rglob</code> 会进入被排除目录去发现它们是目录。
+它不会把其中的文件加入结果，因为随后的 <code>parts</code> 检查。
+对巨大 <code>node_modules</code> 仍可能浪费时间。
+这是已知的简单实现代价。
+优化可以改成 os.walk 并在目录层 prune。
+那是扫描器内部的事，不改 <code>ProjectScanResult</code> 形状。
+形状稳定，解析器才稳。</p>
+<h2 id="python-unparse">7.32 Python unparse 失败时为什么仍要留下函数</h2>
+<p>注解节点偶尔会让 <code>ast.unparse</code> 抛错，尤其在极旧或极新的语法混合时。
+<code>_annotation_to_str</code> 捕获异常返回 None。
+函数仍然进入模型，只是类型空。
+默认值同样：失败则 <code>&quot;...&quot;</code>。
+产品选择是“名字在，类型可空”，而不是“类型一失败整函数消失”。
+参考手册缺类型仍能告诉人有 <code>divide</code> 这个名字。
+消失才会让模型或人类以为 API 里没有除法。
+名字优先。
+类型尽力。
+文档字符串尽力。
+三层尽力，以名字为地板。</p>
+<p><code>line_number</code> 用 <code>getattr(node, &quot;lineno&quot;, None)</code>。
+几乎总有。
+没有也不炸。
+发射器当前不一定把行号写进 Markdown。
+行号存在模型里，是为了工具 <code>get_symbol</code> JSON 与将来的“跳回源码”功能。
+尚未做跳转。
+字段先在，功能后到。
+这与 <code>JobStatus.cancelled</code> 预留同一风格。</p>
+<h2 id="c-5">7.33 C# 类型正则实际吃进了什么</h2>
+<p><code>_TYPE_RE</code> 允许可选可见性、一串修饰符、然后 kind 与 name，再可选冒号基类。
+<code>public static class MathOps</code> 会命中。
+<code>sealed</code>、<code>abstract</code>、<code>partial</code>、<code>readonly</code> 列在 mods 的字符类里。
+<code>record</code> 不在 kind 列表。
+<code>record class</code> 不会当 class 收。
+这是边界。
+样本不用 record。
+若团队全是 record，解析器会沉默。
+沉默表现为类型计数偏低。
+用 <code>--skip-llm</code> 看模块页是否列出你记得的名字。
+记得的不在，不是模型问题。</p>
+<p>基类部分是 <code>[^{]+</code> 直到 <code>{</code>。
+泛型约束 <code>where T : class</code> 可能把正则弄乱，尤其当 <code>{</code> 距离很远。
+花括号匹配相对可靠，前提是字符串里的花括号被简单处理。
+<code>_find_matching_brace</code> 跟踪双引号与单引号。
+原始字符串 <code>&quot;&quot;&quot;</code> 与插值 <code>$&quot;...{...}&quot;</code> 可以骗过深度计数。
+教学样本没有插值进类型声明。
+企业代码有。
+把这句话放进 README 的 C# 段。</p>
+<p>enum 与 interface 会进 <code>kind_map</code>。
+样本只有 class。
+加一个接口玩具是好练习。
+接口方法可能以分号结束，方法正则已允许 <code>)</code> 后是 <code>{</code> 或 <code>;</code> 或 <code>=&gt;</code>。
+接口应能部分工作。
+请用测试证明，不要用感觉。</p>
+<h2 id="c-6">7.34 C++ 函数正则的假阳性过滤</h2>
+<p><code>_FUNC_RE</code> 很贪心。
+过滤靠：跳过类范围、跳过 ret 以 class/struct 结尾、跳过名字为 if/for/while、跳过 ret 为 return/else。
+仍可能把宏调用当成函数。
+<code>ASSERT(x)</code> 不一定匹配，因为要有返回类型 token。
+<code>void ASSERT(x)</code> 这种宏会进来。
+头文件里的宏地狱是正则的天敌。
+对策是缩小扫描范围到 <code>include/</code>，或换 libclang。
+产品默认包含 <code>.cpp</code>，对样本无害，对某些仓库有害。
+有害时先改扫描扩展，再考虑换解析器。
+改提示词无效。</p>
+<p><code>const</code> 方法：qualifiers 组会吃掉 const/noexcept/override/final。
+当前 <code>ApiFunction</code> 没有 <code>is_const</code> 字段。
+信息丢了。
+丢在模型层，发射器无法写出 <code>const</code>。
+若 C++ 文档必须区分 const 重载，要扩展模型。
+扩展模型是核心变更。
+克制。
+样本的 <code>value() const</code> 仍会出现在方法名单里，只是签名字符串可能含 const，取决于正则把 qualifiers 放哪。
+看 <code>_parse_class_body</code> 如何拼 signature：<code>f&quot;{ret} {name}({params})&quot;</code>，没把 qualifiers 拼回去。
+于是 const 在签名里也可能丢。
+这是比表达式体属性更安静的缺口。
+写进边界。
+补签名拼接是小修复。
+配测试：<code>value() const</code> 的 signature 含 const。
+好练习。</p>
+<h2 id="section-16">7.35 混合树测试在教合并键</h2>
+<p><code>test_orchestrator_multi_language_tree</code> 把 <code>ops.py</code> 与 <code>Calculator.cs</code> 拷进临时目录。
+成功结果 languages 含 python 与 csharp。
+两个模块限定名不同、语言不同，合并键不会撞。
+页面分居 <code>python/</code> 与 <code>csharp/</code>。
+这是注册表加规划器的联合胜利。
+解析器各自为政，模型仍是一个 <code>ApiModel</code>。
+一个模型喂一个规划器。
+一个规划器喂一个发射器。
+混合不是“跑两次 LightDocBot”。
+混合是一次任务里的多策略。
+请不要为每种语言做一条 CLI 命令。
+那会回到双引擎。
+一次 <code>generate</code> 必须能吞混合树。
+测试已经锁住这一点。
+改注册表时跑它。</p>
+<h2 id="section-17">7.36 源路径与行号给工具看</h2>
+<p>deep 工具 <code>get_symbol</code> dump 整个模块或类型 JSON，包含 <code>source_path</code> 与 <code>line_number</code>。
+模型可以在散文里写“见 ops.py”，但提示词要求不发明 API，没要求必须引用路径。
+路径存在于事实块，compact 对类型页 dump JSON 时也会带上。
+<code>max_context_chars</code> 截断可能切掉后部字段。
+行号若在 JSON 尾部，可能被截掉。
+截断优先保住名字与签名。
+<code>model_dump_json</code> 字段顺序由 Pydantic 模型定义顺序决定。
+<code>ApiFunction</code> 把 signature 放在较后，行号更后。
+截断时可能留下名字与参数，切掉签名。
+compact 仍要求不发明，草稿里已有确定性签名。
+事实块是辅助。
+草稿是地板。
+解析器既喂事实块也喂草稿（经发射器）。
+双重喂养，截断才不可怕。
+可怕的是解析器没把名字放进模型，于是草稿也没有。
+又回到名字优先。</p>
+<h2 id="crlf">7.37 编码、换行与 CRLF</h2>
+<p>读取 UTF-8。
+Windows 仓库若是 CRLF，AST 与正则通常仍可工作。
+行号按 <code>splitlines</code> 或 <code>\n</code> 计数，C# 剥离用 <code>splitlines</code>，C++ 文档收集也是。
+CRLF 下 <code>splitlines</code> 去掉 <code>\n</code> 也去掉 <code>\r</code>，行号仍按逻辑行。
+花括号匹配在整段文本上，<code>\r</code> 当普通字符，一般无害。
+不要在解析器里转换换行，除非测试证明有害。
+转换会让行号与编辑器对不齐。
+对不齐的行号比没有行号更烦。</p>
+<p>UTF-8 BOM 可能导致 Python <code>ast.parse</code> 仍成功，第一行偏移。
+少见。
+若遇到，在构建器读盘时 <code>encoding=&quot;utf-8-sig&quot;</code>。
+那是构建器变更，三种解析器同时受益。
+好的分层。</p>
+<h2 id="section-18">7.38 小结补强</h2>
+<p>扫描盘点，注册选择，模板护栏，策略抽取，构建器合并。
+Python 最可信。
+C# 可信于常见 class 方法。
+C++ 可信于简单头文件。
+样本锁住可信区。
+测试是合同。
+合同之外的语法不是 bug，是未实现。
+未实现应写进本章与 README。
+写进提示词去猜，才是 bug。</p>
+<p>带着 <code>add</code>、<code>divide</code>、<code>Calculator</code> 三份名单进入生成章。
+三份名单应出现在三份语言的模块页或类型页上。
+若生成章弄丢它们，回头查发射器，而不是先怪模型。
+<code>--skip-llm</code> 是证人。
+证人先出庭。
+模型后出庭。
+解析器是证人的笔录。
+笔录在 <code>ApiModel</code>。
+请保存好。
+下一章只许在笔录上写散文，不许改名单。
+这就是混合抽取的法庭比喻。
+比喻到此为止。
+去跑 pytest。
+绿了，再打开第 8 章。
+红了，先修名单。
+名单不对，后面全是戏剧。
+戏剧很好看。
+参考手册不能靠戏剧。
+靠名单。
+靠测试。
+靠样本。
+三靠之后，才轮到 MDWeb 的皮肤。
+皮肤再美，没有 <code>divide</code>，API 参考就是假的。
+假的文档比没有文档更贵。
+解析器章存在，就是为了把假挡在门外。
+门是 <code>parse_file</code>。
+门外是正则与 AST。
+门内是 <code>ApiModule</code>。
+请守门。
+守门人可以很土。
+土是职业。
+职业做完，生成章才能优雅。
+优雅不在本章。
+本章结束在测试绿。
+去吧。</p>
+<h2 id="section-19">7.39 三个限定名，写在纸上对照生成结果</h2>
+<p>跑完 <code>--skip-llm</code> 之后，打开 Markdown，把限定名抄下来。
+Python：模块名应含 <code>calculator</code> 与样本启发式带来的前缀，类型为 <code>....Calculator</code>。
+C#：模块 <code>LightDocBot.Samples.CSharp</code>，类型 <code>LightDocBot.Samples.CSharp.Calculator</code> 与 <code>...MathOps</code>。
+C++：模块 <code>lightdocbot::samples</code>，类型 <code>lightdocbot::samples::Calculator</code>。</p>
+<p>规划器 slug 会把 C++ 的 <code>::</code> 变点。
+链接里看到点，模型里仍可能是 <code>::</code>。
+事实块 JSON 用模型里的限定名。
+deep 工具 <code>get_symbol</code> 必须传入模型里的那个字符串，不是路径里的 slug。
+这是初学者易混的两点。
+路径是文件。
+限定名是符号。
+解析器产出符号。
+规划器产出路径。
+发射器两边都用。
+搞混会导致工具永远 Symbol not found。
+生成章会再提一次。
+这里先钉死：C++ 查符号用 <code>::</code>。</p>
+<p>把三行限定名贴在显示器边。
+生成走读时用它们当路标。
+路标来自解析器，不是来自 LLM。
+路标错了，全城迷路。
+路标对了，散文只是路旁的树。
+树可以修剪。
+路标不能编。
+本章讲路标怎么钉。
+钉的工具是 ast、正则、测试。
+钉完验收是 pytest 与一次离线 generate。
+两份验收都绿，才算钉住。
+只绿测试、从不 generate，可能漏掉 slug 与限定名的裂缝。
+只 generate、不写测试，样本一改就无人看守。
+两份都要。
+你现在应当两份都能跑。
+若不能，停在本章。
+不要带着红测试去写提示词。
+提示词修不好红测试。
+红测试修不好的，只有解析器。
+去修。
+修完再翻页。
+翻页之后，名单只许被引用，不许被改写。
+这是给生成章的交接仪式。
+仪式很短。
+内容很硬。
+硬的是符号。
+软的是句子。
+请把硬的留下。
+软的交给下一章在硬的周围生长。
+生长不是替换。
+替换名单就是本章失败。
+失败很常见。
+常见到需要整章预防。
+预防结束。
+名单在。
+可以生成了。</p>
+<h2 id="section-20">7.40 解析器文件该有多长</h2>
+<p><code>python_parser.py</code> 大约二百七十行。
+<code>csharp_parser.py</code> 大约三百行。
+<code>cpp_parser.py</code> 大约三百行。
+它们已经比 <code>main.py</code> 长。
+这是健康的。
+语言现实比 CLI 更吵。
+再长到上千行仍无测试，就不健康。
+健康标准是：样本合同绿、边界写清、软失败统一。
+不是行数竞赛。</p>
+<p>若你添加第四种语言，新文件允许土，不允许绕过 <code>ApiModule</code>。
+土在子类内部。
+公约在端口。
+公约一破，规划器开始 if language。
+if language 是解析器失败的气味。
+闻到就抽回去。
+抽回到策略。
+策略交同一形状。
+形状在 <code>core/models/api.py</code>。
+请再扫一眼那些字段名。
+字段名就是三种土法必须翻译成的词汇表。
+词汇表短，翻译才可能。
+短词汇表是礼物。
+用它。
+不要为每一种语言加一套平行模型。
+平行模型是双引擎在领域层的表亲。
+拒绝表亲。
+接受土法。
+接受缺口。
+接受测试。
+然后把土法的产物交给第 8 章。
+第 8 章会把产物变成页面。
+页面上的名字，应能在本章的测试断言里找到。
+找不到，就还没准备好生成。
+找到了，生成只是投影。
+投影可以很美。
+美不增加函数。
+函数来自这里。
+这里结束。
+真的可以生成了。
+请打开 <code>page_planner.py</code> 作为第 8 章第一扇门。
+规划器不读源码。
+它只读 <code>ApiModel</code>。
+那正是守门成功的标志。
+源码已被关在解析器一侧。
+生成一侧只看见模型。
+看见模型，就可以规划站点。
+站点在下一章长出来。
+长出来的每一页，都应能回溯到本章的一个符号。
+回溯断了，回来修解析器。
+回溯在，前进。
+前进吧。</p>
+</div>
+          <footer class="doc-footer">
+            <p>Generated by MDWeb for LightDocBot ebook</p>
+          </footer>
+        </article>
+
+        
+                <aside class="toc" aria-label="On this page">
+                  <p class="toc-title">On this page</p>
+                  <ul>
+                    
+                        <li class="toc-h1">
+                          <a href="#7-pythoncc">第 7 章 — 语言解析器机制（Python、C#、C++）</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#71">7.1 统一契约：两个问题</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#72">7.2 模板方法：门闩、委托、软失败</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#73">7.3 注册表：顺序即策略</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#74-sourcefile">7.4 扫描器如何把树变成 SourceFile</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#75-python-ast">7.5 Python：用标准库 ast，不要用正则</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#76-opspy-python">7.6 从 ops.py 手工走一遍 Python 抽取</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#77-python">7.7 Python 可见性与模块名启发式</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#78-python">7.8 Python 参数表的边角</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#79-c-roslyn">7.9 C#：不托管 Roslyn 的结构扫描</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#710-c">7.10 C# 注释剥离如何保住文档行号</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#711-c">7.11 C++：头文件才是发布表面</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#712-c">7.12 C++ 可见性标签与字段</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#713-apimodelbuilder">7.13 ApiModelBuilder：读盘、解析、合并</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#714">7.14 三种样本作为活规范</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#715">7.15 精度边界，请大声说</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#716">7.16 与规划器、发射器的交接</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#717">7.17 第四种语言时你会复制什么</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#718">7.18 常见失败</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#719">7.19 练习</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#720">7.20 初学者问题</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#721">7.21 对照测试把规范读出声</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#722">7.22 解析器日志怎么读</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#723">7.23 中途收束</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#724">7.24 把  映射到  字段</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#725-python-property">7.25 Python 类体里的 property 与字段分道</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#726-c">7.26 C# 方法正则为什么要黑名单关键字</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#727-c">7.27 C++ 自由函数搜索必须跳过类体</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#728">7.28 构建器读文件的政策</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#729-import">7.29 解析包的  与谁该 import 谁</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#730">7.30 实验室：三种玩具一次打印</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#731">7.31 把扫描排除再用一次人话解释</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#732-python-unparse">7.32 Python unparse 失败时为什么仍要留下函数</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#733-c">7.33 C# 类型正则实际吃进了什么</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#734-c">7.34 C++ 函数正则的假阳性过滤</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#735">7.35 混合树测试在教合并键</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#736">7.36 源路径与行号给工具看</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#737-crlf">7.37 编码、换行与 CRLF</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#738">7.38 小结补强</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#739">7.39 三个限定名，写在纸上对照生成结果</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#740">7.40 解析器文件该有多长</a>
+                        </li>
+                        
+                  </ul>
+                </aside>
+                
+      </main>
+    </div>
+  </div>
+  <script src="assets/vendor/mermaid.min.js"></script>
+  <script src="assets/vendor/highlight.min.js"></script>
+  <script src="assets/js/site.js"></script>
+</body>
+</html>

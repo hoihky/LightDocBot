@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LightDocBot Design Ebook · LightDocBot Design Ebook</title>
+  <meta name="description" content="Generated documentation site">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/vendor/atom-one-dark.min.css">
+</head>
+<body>
+  <div class="site">
+    <header class="topbar">
+      <button class="sidebar-toggle" id="sidebar-toggle" aria-label="Toggle navigation">☰</button>
+      <a href="index.html" class="brand">LightDocBot Design Ebook</a>
+      <div class="search-wrap">
+        <input type="search" id="search" placeholder="Search docs…" autocomplete="off">
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="sidebar" id="sidebar">
+        <nav class="nav" aria-label="Documentation">
+          <ul class="nav-list">
+            
+                        <li class="nav-item depth-0 is-active">
+                          
+                            <a href="index.html" class="nav-link">LightDocBot Design Ebook</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="00-front-matter.html" class="nav-link">Front Matter</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="01-overview.html" class="nav-link">Overview of LightDocBot</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="02-architecture.html" class="nav-link">High-Level Architecture</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="03-fastapi-pydantic.html" class="nav-link">FastAPI and Pydantic Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="04-langchain-langgraph.html" class="nav-link">LangChain and LangGraph Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="05-deepagents.html" class="nav-link">DeepAgents Tutorial</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="06-typer-cli.html" class="nav-link">Typer CLI as an Agent Entry Point</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="07-llamacpp-llm.html" class="nav-link">llama.cpp and OpenAI-Compatible LLM Adapters</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="08-mdweb-config.html" class="nav-link">MDWeb, Markdown Sites, and Safe Configuration</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="09-patterns-orchestration.html" class="nav-link">Architecture Patterns and Agent Orchestration</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="10-language-parsers.html" class="nav-link">Language Parser Mechanisms</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="11-doc-generation.html" class="nav-link">How API Documentation Is Generated</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="99-back-matter.html" class="nav-link">Back Matter</a>
+                            
+                        </li>
+                        
+          </ul>
+        </nav>
+      </aside>
+
+      <main class="content">
+        <article class="doc">
+          <header class="doc-header">
+            <h1>LightDocBot Design Ebook</h1>
+          </header>
+          <div class="doc-body"><h1 id="lightdocbot-design-ebook-english">LightDocBot Design Ebook (English)</h1>
+<p>This site is the HTML edition of the LightDocBot design ebook. Read in order if you are new to AI agent development. Keep the repository open beside the chapters, and run <code>samples/python_toy</code> with <code>--skip-llm</code> before you involve a model server.</p>
+<h2 id="chapters">Chapters</h2>
+<ol>
+<li><a href="00-front-matter.html">Front Matter</a> — how to read this book, agent primers, conventions</li>
+<li><a href="01-overview.html">Overview of LightDocBot</a> — problem, goals, stack, repository map</li>
+<li><a href="02-architecture.html">High-Level Architecture</a> — clean architecture, ports, pipeline, config</li>
+<li><a href="03-fastapi-pydantic.html">FastAPI and Pydantic</a> — typed boundaries and the HTTP surface</li>
+<li><a href="04-langchain-langgraph.html">LangChain and LangGraph</a> — chat models versus workflow graphs</li>
+<li><a href="05-deepagents.html">DeepAgents</a> — optional tool-using writer and fallbacks</li>
+<li><a href="06-typer-cli.html">Typer CLI</a> — thin CLI adapter over the orchestrator</li>
+<li><a href="07-llamacpp-llm.html">llama.cpp and OpenAI-Compatible LLMs</a> — local-first model hosting</li>
+<li><a href="08-mdweb-config.html">MDWeb and Safe Configuration</a> — Markdown sites, privacy, merge order</li>
+<li><a href="09-patterns-orchestration.html">Architecture Patterns</a> — patterns mapped to real modules</li>
+<li><a href="10-language-parsers.html">Language Parsers</a> — Python, C#, and C++ extraction</li>
+<li><a href="11-doc-generation.html">How API Docs Are Generated</a> — end-to-end <code>python_toy</code> walkthrough</li>
+<li><a href="99-back-matter.html">Back Matter</a> — glossary, file index, practice projects</li>
+</ol>
+<p>The Simplified Chinese edition lives under <code>docs/book/zh-CN/</code> (HTML: sibling <code>../zh-CN/</code> site when built).</p>
+</div>
+          <footer class="doc-footer">
+            <p>Generated by MDWeb for LightDocBot ebook</p>
+          </footer>
+        </article>
+
+        
+                <aside class="toc" aria-label="On this page">
+                  <p class="toc-title">On this page</p>
+                  <ul>
+                    
+                        <li class="toc-h1">
+                          <a href="#lightdocbot-design-ebook-english">LightDocBot Design Ebook (English)</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#chapters">Chapters</a>
+                        </li>
+                        
+                  </ul>
+                </aside>
+                
+      </main>
+    </div>
+  </div>
+  <script src="assets/vendor/mermaid.min.js"></script>
+  <script src="assets/vendor/highlight.min.js"></script>
+  <script src="assets/js/site.js"></script>
+</body>
+</html>
