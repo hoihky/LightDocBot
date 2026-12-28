@@ -180,17 +180,15 @@ a:hover { color: var(--accent-hover); text-decoration: underline; }
   line-height: 1.75;
 }
 
-.about-body code,
-.career-card code,
-.project-card code,
-.arch-box code,
-li code {
+.portfolio-main :not(pre) > code {
   font-family: var(--font-mono);
   font-size: 0.88em;
   background: #f1f5f9;
   padding: 0.15em 0.4em;
   border-radius: 5px;
   color: #be185d;
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
 }
 
 .career-grid {
@@ -297,24 +295,42 @@ li code {
   border-radius: 999px;
 }
 
-.code-block {
-  margin: 1.25rem 0;
-  padding: 1rem 1.15rem;
-  background: var(--code-bg);
-  color: var(--code-text);
+/* Match MDWeb tutorial code blocks: styled pre > code, not the pre shell. */
+.portfolio-main pre,
+pre.code-block {
+  margin: 1rem 0;
+  padding: 0;
+  background: transparent;
   border-radius: var(--radius);
+  overflow: hidden;
   box-shadow: var(--shadow);
-  overflow-x: auto;
-  font-family: var(--font-mono);
-  font-size: 0.85rem;
-  line-height: 1.55;
 }
 
-.code-block .kw { color: #c084fc; }
-.code-block .attr { color: #67e8f9; }
-.code-block .type { color: #86efac; }
-.code-block .cm { color: #94a3b8; }
-.code-block .str { color: #fcd34d; }
+.portfolio-main pre > code,
+pre.code-block > code {
+  display: block;
+  padding: 1rem 1.15rem;
+  overflow-x: auto;
+  line-height: 1.55;
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
+  white-space: pre;
+}
+
+.portfolio-main pre > code:not(.hljs),
+pre.code-block > code:not(.hljs) {
+  background: var(--code-bg);
+  color: var(--code-text);
+}
+
+pre.code-block .kw { color: #c084fc; }
+pre.code-block .attr { color: #67e8f9; }
+pre.code-block .type { color: #86efac; }
+pre.code-block .cm { color: #94a3b8; }
+pre.code-block .str { color: #fcd34d; }
 
 .arch-flow {
   display: flex;
