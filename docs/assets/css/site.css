@@ -297,6 +297,7 @@ a:hover { color: var(--accent-hover); text-decoration: underline; }
 
 /* Match MDWeb tutorial code blocks: styled pre > code, not the pre shell. */
 .portfolio-main pre,
+.doc-body pre,
 pre.code-block {
   margin: 1rem 0;
   padding: 0;
@@ -307,6 +308,7 @@ pre.code-block {
 }
 
 .portfolio-main pre > code,
+.doc-body pre > code,
 pre.code-block > code {
   display: block;
   padding: 1rem 1.15rem;
@@ -321,16 +323,51 @@ pre.code-block > code {
 }
 
 .portfolio-main pre > code:not(.hljs),
+.doc-body pre > code:not(.hljs),
 pre.code-block > code:not(.hljs) {
   background: var(--code-bg);
   color: var(--code-text);
 }
 
-pre.code-block .kw { color: #c084fc; }
-pre.code-block .attr { color: #67e8f9; }
-pre.code-block .type { color: #86efac; }
-pre.code-block .cm { color: #94a3b8; }
-pre.code-block .str { color: #fcd34d; }
+.portfolio-main pre code.hljs,
+.doc-body pre code.hljs {
+  display: block;
+  padding: 1rem 1.15rem;
+  overflow-x: auto;
+  line-height: 1.55;
+  border-radius: var(--radius);
+}
+
+pre.code-block > code:not(.hljs) .cm,
+.portfolio-main pre > code:not(.hljs) .cm,
+.doc-body pre > code:not(.hljs) .cm {
+  color: #5c6370;
+  font-style: italic;
+}
+
+pre.code-block > code:not(.hljs) .kw,
+.portfolio-main pre > code:not(.hljs) .kw,
+.doc-body pre > code:not(.hljs) .kw {
+  color: #c678dd;
+}
+
+pre.code-block > code:not(.hljs) .type,
+.portfolio-main pre > code:not(.hljs) .type,
+.doc-body pre > code:not(.hljs) .type {
+  color: #e6c07b;
+}
+
+pre.code-block > code:not(.hljs) .attr,
+.portfolio-main pre > code:not(.hljs) .attr,
+.doc-body pre > code:not(.hljs) .attr {
+  color: #d19a66;
+}
+
+pre.code-block > code:not(.hljs) .str,
+.portfolio-main pre > code:not(.hljs) .str,
+.doc-body pre > code:not(.hljs) .str {
+  color: #98c379;
+}
 
 .arch-flow {
   display: flex;
